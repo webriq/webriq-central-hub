@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Clock3 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PhaseChip } from "../../dashboard/_components/dashboard-shared";
+import { Chip, PhaseChip } from "../../dashboard/_components/dashboard-shared";
 import type { OnboardingProjectListItem } from "./_onboarding-list";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
 
@@ -70,6 +70,8 @@ export function ProjectPhaseLine({ item, className }: { item: OnboardingProjectL
         <>
           {item.current_phase_number && item.current_phase_name ? (
             <PhaseChip phaseNumber={item.current_phase_number} phaseName={item.current_phase_name} />
+          ) : item.active_milestone_name ? (
+            <Chip tone="neutral">{item.active_milestone_name}</Chip>
           ) : (
             <span>Onboarding</span>
           )}
