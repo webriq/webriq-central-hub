@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Performance Prototype</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: serious daily-use ops tooling; the score is read at a glance on Monday morning, then acted on.
+   IDEA: a bedside patient monitor for the team, running live. Every beat's height is today's quarter-to-date score; the rhythm quickens as the state worsens.
+   PICTURE: the navy monitor panel (Hub chrome colour) with the ECG trace, the big score readout and six vital channels.
+   COLOUR and TYPE: live Hub shell (light only: #0F172A sidebar, slate-50 page, white rounded-xl cards, 13px semibold section headers). Monitor navy and vital colours live only inside the monitor. Space Grotesk numbers and titles, Inter text, JetBrains Mono dates/IDs.
+   LAYOUT: Hub shell (navy sidebar), monitor first, then attention queues and the measures table; inner pages by hash. */
+:root{color-scheme:light;
+--bg:#F8FAFC;--sf:#FFFFFF;--line:#E2E8F0;--soft:#F1F5F9;
+--ink:#0F172A;--body:#334155;--muted:#64748B;
+--blue:#0063D6;--blue50:#F0F7FF;--navy:#071133;
+--ok:#177E48;--okb:#E3F5EA;--warn:#8A5A00;--warnb:#FFF3D6;
+--late:#C0392B;--lateb:#FDE8E6;
+--vs:#46E39A}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--body);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+::selection{background:#CFE3FF}
+a{color:var(--blue);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em;font-variant-numeric:tabular-nums}
+.shell{display:grid;grid-template-columns:264px minmax(0,1fr);min-height:100vh}
+aside{background:#0F172A;color:#94A3B8;padding:0 0 16px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{font:700 16px "Space Grotesk",sans-serif;letter-spacing:-.01em;color:#fff;height:64px;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid #1E293B;margin-bottom:16px}.brand span{color:#F97316}
+aside a{display:flex;align-items:center;gap:10px;color:#94A3B8;text-decoration:none;padding:9px 24px 9px 21px;border-left:3px solid transparent;font-size:14px;min-height:40px;transition:background-color .15s,color .15s}
+aside a:hover{background:#1E293B;color:#F1F5F9}
+aside a[aria-current=page]{background:#1E293B;color:#F1F5F9;border-left-color:#2563EB;font-weight:500}
+aside svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sub{margin:0 0 6px}.sub a{min-height:36px;font-size:13px;padding:8px 24px 8px 43px}
+.count{margin-left:auto;font:600 10px Inter;background:#2563EB;color:#fff;border-radius:999px;padding:2px 6px;min-width:20px;text-align:center}
+main{padding:24px clamp(16px,3vw,36px) 64px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;margin-bottom:18px}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;color:var(--ink);margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(24px,2.6vw,32px);letter-spacing:-.015em}
+h2{font-size:18px}
+.sub-t{color:var(--muted);font-size:14px;margin-top:4px}
+.sample{font-size:12px;color:var(--muted);border:1px dashed var(--line);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.tools{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;background:var(--sf);padding:3px;gap:2px}
+.seg button{font:500 13px Inter;border:0;background:none;color:var(--body);padding:0 10px;min-height:32px;border-radius:7px;cursor:pointer;transition:background-color .15s}
+.seg button:hover{background:var(--soft)}
+.seg button[aria-pressed=true]{background:#0F172A;color:#fff}
+select{font:500 14px Inter;color:var(--ink);background:var(--sf);border:1px solid var(--line);border-radius:10px;min-height:40px;padding:0 10px}
+.panel{background:var(--sf);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.05);overflow:hidden}
+.ph{display:flex;align-items:baseline;gap:10px;padding:14px 20px;border-bottom:1px solid var(--soft)}.ph h2{font:600 13px Inter,sans-serif;color:var(--ink)}.ph a{margin-left:auto;font-size:13.5px}
+/* monitor */
+.mon{background:#071133;border-radius:12px;color:#C9D3F0;padding:18px;display:grid;grid-template-columns:minmax(0,1fr) 280px;grid-template-areas:"trace read" "ch ch";gap:16px 22px;border:1px solid #071133;box-shadow:0 1px 2px rgba(11,21,51,.2);--vs:#46E39A}
+.mon[data-s=watch]{--vs:#FFD25E}.mon[data-s=risk]{--vs:#FF9A85}.mon[data-s=flat]{--vs:#FF5A6A}
+.trace{grid-area:trace;position:relative;height:clamp(300px,50vh,480px);border-radius:10px;background:#0A1844;overflow:hidden}
+.trace>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--vs);margin-right:8px;vertical-align:1px;animation:blink 1.2s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}.mon.paused .live{animation:none}
+@media (prefers-reduced-motion:reduce){.pause{display:none}.live{animation:none}}
+.tlab{position:absolute;z-index:2;left:12px;top:10px;right:52px;font-size:12.5px;color:#93A3D4}
+.pause{position:absolute;z-index:2;right:8px;top:6px;width:36px;height:36px;border-radius:8px;border:1px solid #23376F;background:#0C1B4A;color:#C9D3F0;cursor:pointer;display:grid;place-items:center}
+.pause:hover{background:#16296B}.pause svg{width:16px;height:16px;fill:currentColor}
+.read{grid-area:read;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.read .lbl{font-size:13px;color:#93A3D4}
+.upd{font-size:12.5px;color:#93A3D4;margin:0}
+.big{font:700 clamp(56px,6vw,76px)/1 "Space Grotesk",sans-serif;color:var(--vs);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.big small{font-size:.38em;color:#93A3D4;font-weight:500;margin-left:4px}
+.state{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:#071133;background:var(--vs);border-radius:999px;padding:4px 12px 4px 8px;width:max-content;font-size:14px}
+.state svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2}
+.rl{font-size:14px;color:#C9D3F0}.rl b{color:#fff;font-weight:600}
+.chs{grid-area:ch;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.ch{display:block;text-decoration:none;color:#C9D3F0;background:#0C1B4A;border:1px solid #1B2C66;border-radius:10px;padding:10px 12px;transition:border-color .15s,background-color .15s}
+.ch:hover{border-color:#3D5BB8;background:#102259}
+.ch .n{font-size:12.5px;color:#93A3D4;display:flex;justify-content:space-between;gap:6px}
+.ch .v{font:600 24px/1.2 "Space Grotesk",sans-serif;color:#fff;font-variant-numeric:tabular-nums}
+.ch .p{font-size:12.5px;display:flex;justify-content:space-between;gap:6px;margin-top:2px}
+.ch .p b{font-weight:600}.ch .p b.ok{color:#46E39A}.ch .p b.lo{color:#FFD25E}.ch .p b.bad{color:#FF9A85}
+.meter{height:4px;border-radius:4px;background:#1B2C66;margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;background:currentColor}
+/* below */
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.q{list-style:none;margin:0;padding:6px 8px 10px}
+.q li a,.q li>div{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;text-decoration:none;color:var(--body);min-height:44px}
+.q li a:hover{background:var(--blue50)}
+.q .pill{flex:none}.q .what{color:var(--ink);font-weight:500}.q .r{margin-left:auto;white-space:nowrap}
+.pill{display:inline-block;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.p-ok{background:var(--okb);color:var(--ok)}.p-warn{background:var(--warnb);color:var(--warn)}.p-late{background:var(--lateb);color:var(--late)}.p-n{background:var(--soft);color:var(--body)}
+.p-crit{background:var(--late);color:#fff}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:12.5px;font-weight:600;color:var(--muted);text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--soft);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.link{cursor:pointer;transition:background-color .15s}tr.link:hover{background:var(--blue50)}
+td .t{color:var(--ink);font-weight:500}
+.bar{height:6px;border-radius:6px;background:var(--soft);min-width:70px;overflow:hidden}.bar i{display:block;height:100%;border-radius:6px}
+/* inner */
+.back{font-size:14px;text-decoration:none;display:inline-flex;gap:6px;align-items:center;margin-bottom:8px}
+.calc{font:500 clamp(18px,2vw,22px)/1.4 "Space Grotesk",sans-serif;color:var(--ink);padding:18px 20px}
+.calc b{color:var(--blue)}
+.ladder{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 18px}
+.ladder span{border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13.5px}
+.ladder span.now{background:#071133;color:#fff;border-color:#071133}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:16px}
+.rules .panel{padding:16px 18px}.rules h3{font-size:15px;margin-bottom:6px}.rules p{margin:0}
+.ex{font-size:13.5px;color:var(--muted);margin-top:8px!important}
+.btn{font:500 14px Inter;min-height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:var(--sf);color:var(--ink);cursor:pointer;transition:background-color .15s}
+.btn:hover{background:var(--soft)}
+.btn.blue{background:#0063D6;border-color:#0063D6;color:#fff}.btn.blue:hover{background:#0052B3}
+
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+details.sc{border-bottom:1px solid var(--soft)}details.sc:last-child{border-bottom:0}
+details.sc summary{display:flex;gap:10px;align-items:center;padding:12px 18px;cursor:pointer;min-height:48px;list-style:none}
+details.sc summary::-webkit-details-marker{display:none}
+details.sc summary:hover{background:var(--blue50)}
+.cl{list-style:none;margin:0;padding:0 18px 14px 18px}
+.cl li{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--soft)}
+.cl label{flex:1}
+.tog{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tog button{border:0;background:var(--sf);color:var(--body);font:500 13px Inter;padding:0 12px;min-height:32px;cursor:pointer}
+.tog button[aria-pressed=true].y{background:var(--okb);color:var(--ok)}.tog button[aria-pressed=true].x{background:var(--lateb);color:var(--late)}
+.calcbox{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px}
+input[type=range]{width:100%;accent-color:#0063D6;min-height:44px}
+.qchart{padding:20px 24px 14px 52px}.qplot{position:relative;height:240px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;border-bottom:1px solid var(--line)}.qline{position:absolute;left:0;right:0;border-top:1px dashed var(--muted);pointer-events:none}.qline.m{border-top-color:var(--late)}.qline span{position:absolute;left:-36px;top:-8px;font:11px "JetBrains Mono",monospace;color:var(--muted)}.qline.m span{color:var(--late)}.qb{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;position:relative}.qb i{display:block;width:min(72px,60%);border-radius:6px 6px 0 0}.qb b{font:700 15px "Space Grotesk";color:var(--ink);margin-bottom:4px}.qb .note{margin-bottom:8px}.qx{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;text-align:center;padding-top:6px}td.qn{min-width:170px}td.qn .pill{margin-top:4px}
+.note{font-size:13px;color:var(--muted)}
+td.mono{white-space:nowrap}
+.view[hidden]{display:none}
+.mtop{margin-top:16px}
+@media (max-width:1180px){.chs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:900px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;display:flex;gap:4px;overflow-x:auto;padding:10px}aside .brand{padding:8px 10px}aside a{flex:none}.sub{display:contents}.hidem{display:none}
+.mon{grid-template-columns:1fr;grid-template-areas:"read" "trace" "ch"}.cols,.rules,.calcbox{grid-template-columns:1fr}}
+@media (max-width:560px){.tg{display:none}.q li a{flex-wrap:wrap}.q .r{margin-left:0;flex-basis:100%;white-space:normal}.stack thead{display:none}.stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--soft)}.stack td{display:flow-root;border:0;padding:3px 14px 3px 112px;white-space:normal}.stack td::before{content:attr(data-l);float:left;width:92px;margin-left:-98px;color:var(--muted);font:600 12.5px Inter,sans-serif}.stack td:empty{display:none}.stack .acts .btn{flex:1;min-height:44px}.hm{display:none}.brand{display:none}.chs{grid-template-columns:repeat(2,minmax(0,1fr))}.trace{height:260px}table{font-size:13px}td,th{padding:8px 10px}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="shell">
+<aside aria-label="Hub navigation">
+<div class="brand">WebriQ&nbsp;<span>Central Hub</span></div>
+<a class="hidem" href="#overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>Dashboard</a>
+<a class="hidem" href="#overview"><svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>Projects</a>
+<a class="hidem" href="#overview"><svg viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v7H2v-7z"/></svg>Desk</a>
+<a href="#overview" data-nav="overview"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Team performance</a>
+<div class="sub">
+<a href="#escalations" data-nav="escalations">Escalations <span class="count" id="escCount">3</span></a>
+<a href="#exceptions" data-nav="exceptions">Exceptions</a>
+<a href="#spot-check" data-nav="spot-check">Spot-checks</a>
+<a href="#improvements" data-nav="improvements">Improvements</a>
+<a href="#quarter" data-nav="quarter">Quarter history</a>
+</div>
+<a class="hidem" href="#overview"><svg viewBox="0 0 24 24"><path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2"/></svg>Wiki</a>
+</aside>
+<main id="main"></main>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>(Math.round(n*10)/10).toFixed(1);
+// Measures: hi=higher is better. Points mirror the deck formulas (spec artifact, "Scoring").
+const M=[
+{k:"ontime",name:"On-time delivery",short:"On-time",w:30,tgt:.9,unit:"deliveries",hi:1,tgtTxt:"90% on time",
+ counts:"Work is finished and accepted by the date we committed to.",not:"The date moves because of a scope change or client delay, recorded before the original deadline.",ex:"The client sends content a week late and we log it, so the new date is fair."},
+{k:"sla",name:"SLA compliance",short:"SLA",w:20,tgt:.95,unit:"tickets",hi:1,tgtTxt:"95% within SLA",
+ counts:"We meet both the response time and the resolution time.",not:"Time spent waiting on the client, if we record it when it happens.",ex:"A ticket is paused 2 days while we wait for the client's login details."},
+{k:"firstpass",name:"First-pass acceptance",short:"First pass",w:20,tgt:.9,unit:"submissions",hi:1,tgtTxt:"90% accepted first time",
+ counts:"The client accepts the work without a major correction.",not:"Small wording or cosmetic tweaks that don't change the result.",ex:"The client asks to change a button colour. It still counts as accepted first time."},
+{k:"rework",name:"Rework",short:"Rework",w:10,tgt:.1,unit:"deliverables",hi:0,tgtTxt:"Under 10% reworked",
+ counts:"The client gave complete instructions, we did the task, and it came back because it wasn't done as instructed.",not:"The client forgot to mention something, changed their mind, or asked for something new.",ex:"The client asked for 3 product pages and we built 2. Fixing it counts as rework."},
+{k:"process",name:"Process compliance",short:"Process",w:10,tgt:.9,unit:"spot-checked items",hi:1,tgtTxt:"90% pass the spot-check",
+ counts:"The monthly spot-check finds required fields, reviews, checklists and documentation complete.",not:"Work that's done but missing its checklist or documentation still fails.",ex:"A StackShift I site was built but the agents pages don't populate for blog posts after the build."},
+{k:"improve",name:"Verified improvements",short:"Improvements",w:10,tgt:3,unit:"improvements",hi:1,count:1,tgtTxt:"3 a quarter",
+ counts:"A change that is live, used in real work, documented, and shows a measurable benefit.",not:"Ideas that weren't put in place, or documents no one uses.",ex:"A new launch checklist that cuts go-live errors in half."}];
+// [good, total] per measure, per preview state. Sample data.
+const STATES={
+stable:{label:"Stable",weeks:[88.4,90.1,91.6,92.2,93.1],d:{ontime:[16,20],sla:[96,100],firstpass:[34,40],rework:[5,40],process:[9,10],improve:[3]}},
+watch:{label:"Watch",weeks:[90.2,88.6,87.0,85.1,83.9],d:{ontime:[14,20],sla:[90,100],firstpass:[32,40],rework:[6,40],process:[8,10],improve:[2]}},
+risk:{label:"At risk",weeks:[84.0,81.2,78.9,76.5,75.3],d:{ontime:[13,20],sla:[86,100],firstpass:[30,40],rework:[7,40],process:[8,10],improve:[1]}},
+flat:{label:"Below 70",weeks:[79.5,76.0,72.8,70.4,68.1],d:{ontime:[11,20],sla:[80,100],firstpass:[28,40],rework:[9,40],process:[7,10],improve:[1]}}};
+const pts=(m,d)=>{if(m.count)return m.w*Math.min(1,d[0]/m.tgt);const[g,n]=d;if(!n)return m.w;
+ if(m.hi)return m.w*Math.min(1,g/(m.tgt*n));return g===0?m.w:m.w*Math.min(1,(m.tgt*n)/g)};
+const total=st=>M.reduce((s,m)=>s+pts(m,STATES[st].d[m.k]),0);
+const band=s=>s>=90?"stable":s>=80?"watch":s>=70?"risk":"flat";
+let cur="stable",paused=false;
+const ICON={stable:'<path d="M20 6 9 17l-5-5"/>',watch:'<path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/>',risk:'<path d="M12 3 2 20h20zM12 10v4M12 17h.01"/>',flat:'<path d="M3 12h18"/>'};
+const STATE_HELP={stable:"At or above the 90 target. Keep going.",watch:"Above the 70 minimum, under the 90 target. Look at the weakest channel.",risk:"Close to the 70 minimum. Act this week.",flat:"Below the 70 minimum. Act this week."};
+
+function channel(m,d){const p=pts(m,d);const r=p/m.w;const cls=r>=.999?"ok":r>=.85?"lo":"bad";
+ const v=m.count?`${d[0]}<small style="font-size:.6em;color:#93A3D4"> of 3</small>`:m.hi?Math.round(d[0]/d[1]*100)+"%":Math.round(d[0]/d[1]*100)+"%";
+ return `<a class="ch" href="#m-${m.k}" style="color:${cls==="ok"?"#46E39A":cls==="lo"?"#FFD25E":"#FF9A85"}"><span class="n"><span>${esc(m.short)}</span><span class="tg">${m.count?"target 3":(m.hi?"target ":"limit ")+Math.round(m.tgt*100)+"%"}</span></span><div class="v">${v}</div><div class="p"><span style="color:#93A3D4">${fmt(p)} of ${m.w} pts</span><b class="${cls}">${cls==="ok"?"Full":cls==="lo"?"Short":"Low"}</b></div><div class="meter"><i style="width:${(r*100).toFixed(0)}%"></i></div></a>`}
+
+function monitor(){const s=STATES[cur],sc=total(cur),b=band(sc),dl=sc-s.weeks[s.weeks.length-1];
+ return `<section class="mon${paused?" paused":""}" data-s="${b}" aria-label="Team vital signs">
+ <div class="trace"><canvas id="ecg" role="img" aria-label="Live trace. Each beat's height is today's team score: ${fmt(sc)}, ${STATES[b].label}."></canvas><span class="tlab">Live · each beat's height is today's score</span>
+ <button class="pause" id="pause" aria-label="${paused?"Resume":"Pause"} animation" aria-pressed="${paused}"><svg viewBox="0 0 24 24">${paused?'<path d="M7 5v14l12-7z"/>':'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>'}</svg></button></div>
+ <div class="read"><span class="lbl"><span class="live" aria-hidden="true"></span>Today · Q1 2027 score to date</span><div class="big">${fmt(sc)}<small>/ 100</small></div>
+ <span class="state"><svg viewBox="0 0 24 24">${ICON[b]}</svg>${STATES[b].label}</span>
+ <p class="rl" style="margin:6px 0 0">${esc(STATE_HELP[b])}</p>
+ <p class="rl" style="margin:0">${dl>=0?"Up":"Down"} <b>${fmt(Math.abs(dl))}</b> since yesterday</p>
+ <p class="rl" style="margin:0">Quarter 1 ends <b>Wed, Mar 31</b> · 51 days left</p>
+ <p class="upd">Updated <span class="mono" id="upd">${UPD()}</span> · recalculates every 5 minutes</p></div>
+ <div class="chs">${M.map(m=>channel(m,s.d[m.k])).join("")}</div></section>`}
+const UPD=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getMinutes()%5);return d.toTimeString().slice(0,5)};
+setInterval(()=>{const u=$("#upd");if(u)u.textContent=UPD()},30000);
+
+// Bedside-monitor trace: a write head sweeps left to right, erasing a gap ahead of it; older trace fades.
+const ECG={buf:null,head:0,t:0,acc:0,last:0,raf:0},BASE=63,BPM={stable:66,watch:78,risk:92,flat:108};
+const gs=(x,m,w)=>Math.exp(-((x-m)**2)/(2*w*w));
+const wave=ph=>.11*gs(ph,.16,.03)-.1*gs(ph,.35,.01)+gs(ph,.39,.011)-.24*gs(ph,.43,.012)+.24*gs(ph,.64,.05);
+const RM=matchMedia("(prefers-reduced-motion: reduce)");
+function sample(t){const sc=total(cur),per=60/BPM[band(sc)];return BASE+wave((t%per)/per)*(sc-BASE)+(Math.random()-.5)*.3}
+function ecgSetup(){cancelAnimationFrame(ECG.raf);const cv=$("#ecg");if(!cv)return;const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;
+ const W=Math.round(r.width),H=Math.round(r.height);if(!W)return;cv.width=W*dpr;cv.height=H*dpr;
+ Object.assign(ECG,{cv,W,H,ctx:cv.getContext("2d"),padL:W<520?8:40,padR:10});ECG.ctx.setTransform(dpr,0,0,dpr,0,0);
+ const n=W-ECG.padL-ECG.padR;if(!ECG.buf||ECG.buf.length!==n){ECG.buf=new Float32Array(n).fill(NaN);ECG.head=0}
+ ECG.speed=Math.max(110,n/5); // one sweep across ~5 s
+ if(RM.matches){for(let i=0;i<n;i++)ECG.buf[i]=sample(i/ECG.speed);ECG.head=-1;drawFrame();return}
+ ECG.last=0;ECG.raf=requestAnimationFrame(ecgTick)}
+function ecgTick(ts){const dt=ECG.last?Math.min(.05,(ts-ECG.last)/1000):0;ECG.last=ts;
+ if(!paused){ECG.acc+=dt*ECG.speed;while(ECG.acc>=1){ECG.acc--;ECG.t+=1/ECG.speed;ECG.buf[ECG.head]=sample(ECG.t);ECG.head=(ECG.head+1)%ECG.buf.length}}
+ drawFrame();ECG.raf=requestAnimationFrame(ecgTick)}
+function drawFrame(){const{ctx,W,H,buf,head,padL,padR}=ECG,n=buf.length,top=34,bot=H-16;
+ const y=v=>bot-(Math.max(60,Math.min(100,v))-60)/40*(bot-top),col=getComputedStyle(ECG.cv).getPropertyValue("--vs").trim();
+ ctx.clearRect(0,0,W,H);ctx.shadowBlur=0;
+ ctx.lineWidth=1;for(let x=padL,i=0;x<=W-padR;x+=20,i++){ctx.strokeStyle=i%5?"rgba(40,66,150,.18)":"rgba(40,66,150,.42)";ctx.beginPath();ctx.moveTo(x+.5,top-14);ctx.lineTo(x+.5,bot);ctx.stroke()}
+ for(let yy=bot,i=0;yy>=top-14;yy-=20,i++){ctx.strokeStyle=i%5?"rgba(40,66,150,.18)":"rgba(40,66,150,.42)";ctx.beginPath();ctx.moveTo(padL,yy+.5);ctx.lineTo(W-padR,yy+.5);ctx.stroke()}
+ ctx.fillStyle="rgba(92,121,214,.08)";ctx.fillRect(padL,y(90),W-padL-padR,y(70)-y(90));
+ [[90,"Target 90","#5C79D6","#93A3D4",[4,4]],[70,"Minimum 70","#FF5A6A","#FF9AA4",[2,3]]].forEach(([v,l,lc,tc,da])=>{ctx.setLineDash(da);ctx.strokeStyle=lc;ctx.beginPath();ctx.moveTo(padL,y(v)+.5);ctx.lineTo(W-padR,y(v)+.5);ctx.stroke();ctx.setLineDash([]);
+  ctx.font="11px Inter";ctx.fillStyle=tc;ctx.textAlign="right";ctx.fillText(l,W-padR-4,y(v)-5);if(W>=520){ctx.font="11px 'JetBrains Mono'";ctx.fillStyle="#93A3D4";ctx.fillText(v,padL-6,y(v)+4)}});
+ const gap=head<0?0:Math.max(18,n*.03);ctx.strokeStyle=col;ctx.lineWidth=2;ctx.lineJoin="round";ctx.shadowColor=col;ctx.shadowBlur=6;
+ for(let c=0;c<n;c+=24){const age=head<0?0:((head-c+n)%n)/n;ctx.globalAlpha=1-age*.65;ctx.beginPath();let pen=false;
+  for(let i=c;i<=Math.min(n-1,c+24);i++){const v=buf[i];if(isNaN(v)||(head>=0&&(i-head+n)%n<gap)){pen=false;continue}const X=padL+i,Y=y(v);pen?ctx.lineTo(X,Y):ctx.moveTo(X,Y);pen=true}ctx.stroke()}
+ ctx.globalAlpha=1;const hi=(head-1+n)%n;if(head>=0&&!isNaN(buf[hi])){ctx.fillStyle=col;ctx.shadowBlur=14;ctx.beginPath();ctx.arc(padL+hi,y(buf[hi]),3.5,0,7);ctx.fill()}ctx.shadowBlur=0}
+const ro=new ResizeObserver(()=>ecgSetup());
+
+const ESC=[
+{lvl:"Critical",id:"TSK-1187",t:"Checkout page fails on mobile Safari",p:"Harbor Dental · StackShift II",who:"Mara",due:"Feb 9",act:"2h ago",ch:"In-app, push, Cliq"},
+{lvl:"Critical",id:"TKT-412",t:"Login loop after password reset (Show stopper)",p:"Northfield Realty · Support",who:"Paolo",due:"today 15:00",act:"35m ago",ch:"Cliq dev channel, all-hands"},
+{lvl:"Overdue",id:"PH-3 · Build",t:"Phase 3 build past committed date, no extension logged",p:"Cedar Lane Bakery",who:"Team B",due:"Feb 5",act:"1 day ago",ch:"Daily digest, Cliq"},
+{lvl:"High risk",id:"TSK-1190",t:"Product page template, 3 of 5 variants",p:"Pinecrest Outdoors",who:"Lia",due:"Feb 10",act:"5h ago",ch:"In-app, push"},
+{lvl:"High risk",id:"TSK-1176",t:"Blog agents pages not populating after build",p:"Summit Physio",who:"Jonah",due:"Feb 10",act:"1 day ago",ch:"In-app, push"},
+{lvl:"Stale",id:"TSK-1102",t:"Migrate legacy contact forms",p:"Bayview Law",who:"Rico",due:"Feb 19",act:"4 days ago",ch:"In-app"},
+{lvl:"Stale",id:"TSK-1131",t:"Image compression pipeline",p:"Internal",who:"Mara",due:"Feb 26",act:"3 days ago",ch:"In-app"}];
+const LV={"Critical":"p-crit","Overdue":"p-late","High risk":"p-warn","Stale":"p-n"};
+let EXC=[
+{id:"DC-57",what:"Phase 2 · Migrate & Rebrand",p:"Harbor Dental",reason:"Client delay",note:"Brand assets arrived 6 days late (email Jan 22).",from:"Jan 30",to:"Feb 5",logged:"Jan 24",before:true,st:"Pending"},
+{id:"DC-58",what:"TSK-1150 · Booking widget",p:"Summit Physio",reason:"Scope change",note:"Client added Google Calendar sync; new task TSK-1188 created.",from:"Feb 3",to:"Feb 8",logged:"Feb 1",before:true,st:"Pending"},
+{id:"DC-59",what:"Phase 3 · Build",p:"Cedar Lane Bakery",reason:"Internal",note:"Underestimated the menu import.",from:"Feb 5",to:"Feb 12",logged:"Feb 6",before:false,st:"Pending"},
+{id:"WC-21",what:"TKT-398 · Waiting on client",p:"Bayview Law",reason:"Waiting on client",note:"Paused 2 days for hosting login details.",from:"Jan 27 10:12",to:"Jan 29 09:40",logged:"Jan 27",before:true,st:"Approved"}];
+const SPOT=[["TSK-1044","StackShift I build · Pinecrest Outdoors"],["TSK-1051","Support fix · Bayview Law"],["TSK-1063","Content change · Harbor Dental"],["TSK-1070","StackShift I build · Summit Physio"],["TSK-1077","Support fix · Northfield Realty"],["TSK-1081","Checkout update · Cedar Lane Bakery"],["TSK-1090","Content change · Pinecrest Outdoors"],["TSK-1093","Support fix · Harbor Dental"],["TSK-1098","SEO pass · Summit Physio"],["TSK-1101","StackShift I build · Bayview Law"]];
+const LINES=["Required fields filled (estimate, due date, assignee)","Peer review recorded","Checklist complete","Handover documentation linked","No Supabase errors in logs after release","Login, checkout and cart smoke-tested"];
+const spot=SPOT.map((s,i)=>LINES.map((_,j)=>i<4?(i===2&&j===3?0:1):null));
+let IMP=[
+{t:"Go-live checklist v2",st:"Verified",ev:"Used on 6 launches",m:"Go-live defects 8 → 3 per launch",by:"Jonah",ver:"Mara",doc:"Wiki: Go-live checklist"},
+{t:"Saved Desk replies for top 10 questions",st:"Verified",ev:"212 uses in January",m:"Median first response 3.1h → 1.2h",by:"Lia",ver:"Paolo",doc:"Wiki: Desk saved replies"},
+{t:"Automated image compression on upload",st:"Live",ev:"Running on 4 sites",m:"Awaiting 4 weeks of page-weight data",by:"Mara",ver:"",doc:"Wiki: Image pipeline"},
+{t:"Client brief template with acceptance criteria",st:"Proposed",ev:"",m:"Target: rework under 5%",by:"Rico",ver:"",doc:""}];
+const ITEMS={
+ontime:[["Harbor Dental","Phase 1 · Onboard","Jan 15","Jan 14","On time"],["Summit Physio","Phase 1 · Onboard","Jan 18","Jan 18","On time"],["Harbor Dental","Phase 2 · Migrate & Rebrand","Feb 5","—","Excused · client delay logged Jan 24"],["Cedar Lane Bakery","Phase 2 · Migrate & Rebrand","Jan 25","Jan 29","Late"],["Pinecrest Outdoors","Handover","Jan 29","Jan 28","On time"],["Bayview Law","Phase 1 · Onboard","Jan 20","Jan 23","Late"]],
+sla:[["TKT-398","Normal · Bayview Law","1d / 3d","0.4d / 2.1d (2d paused)","Met"],["TKT-401","High · Harbor Dental","4h / 1d","2.5h / 6h","Met"],["TKT-405","Critical · Northfield Realty","1h / 4h","0.5h / 5.2h","Missed resolution"],["TKT-407","Low · Pinecrest Outdoors","1d / 5d","0.2d / 1.0d","Met"]],
+firstpass:[["TSK-1063","Homepage copy update","Accepted","—","Counts"],["TSK-1070","Services page","Minor tweak","Button colour","Counts"],["TSK-1081","Checkout update","Major correction","Tax not applied as instructed","Fails"],["TSK-1094","About page","New request","Client wants a team carousel","Not counted"]],
+rework:[["TSK-1081","Checkout update","Not as instructed","Rework"],["TSK-1066","Product pages","Built 2 of 3 pages asked","Rework"],["TSK-1094","About page","Client changed mind","Not counted"],["TSK-1072","Contact form","Client forgot a field","Not counted"]],
+process:SPOT.slice(0,4).map((s,i)=>[s[0],s[1],i===2?"5 of 6":"6 of 6",i===2?"Fail · handover docs missing":"Pass"]),
+improve:IMP.map(x=>[x.t,x.st,x.m,x.ver||"—"])};
+const HEAD={ontime:["Client","Delivery","Committed","Accepted","Outcome"],sla:["Ticket","Severity · client","Target resp. / resol.","Actual","Outcome"],firstpass:["Task","Work","Client outcome","Note","Result"],rework:["Task","Work","Return reason","Result"],process:["Task","Work","Checklist","Result"],improve:["Improvement","Status","Benefit","Verified by"]};
+const tone=t=>/^(On time|Met|Counts|Pass|Verified)/.test(t)?"p-ok":/^(Late|Missed|Fails|Fail|Rework)/.test(t)?"p-late":/^(Excused|Live)/.test(t)?"p-warn":"p-n";
+
+function overview(){const s=STATES[cur];const pend=EXC.filter(e=>e.st==="Pending").length;
+ return `<div class="top"><div><h1>Team performance</h1><div class="sub-t">Q1 2027 · day 39 of 90 · live, recalculates every 5 minutes · tracks the team, never individuals</div></div>
+ <span class="sample">Prototype · sample data</span>
+ <div class="tools"><div class="seg" role="group" aria-label="Preview monitor state">${Object.keys(STATES).map(k=>`<button data-st="${k}" aria-pressed="${k===cur}">${STATES[k].label}</button>`).join("")}</div>
+ <label class="note" for="qsel" style="position:absolute;left:-9999px">Quarter</label><select id="qsel"><option>Q1 2027</option><option disabled>Q2 2027</option></select></div></div>
+ ${monitor()}
+ <div class="cols"><section class="panel"><div class="ph"><h2>Needs attention</h2><a href="#escalations">All escalations</a></div><ul class="q">${ESC.slice(0,4).map(e=>`<li><a href="#escalations"><span class="pill ${LV[e.lvl]}">${e.lvl}</span><span><span class="what">${esc(e.t)}</span><br><span class="note"><span class="mono">${e.id}</span> · ${esc(e.p)}</span></span><span class="r note">due <span class="mono">${e.due}</span></span></a></li>`).join("")}</ul></section>
+ <section class="panel"><div class="ph"><h2>Waiting on a decision</h2></div><ul class="q">
+ <li><a href="#exceptions"><span class="pill p-warn">${pend}</span><span class="what">Deadline changes to approve</span><span class="r note">1 logged after deadline</span></a></li>
+ <li><a href="#m-firstpass"><span class="pill p-warn">5</span><span class="what">Client outcomes not recorded</span><span class="r note">left client approval this week</span></a></li>
+ <li><a href="#spot-check"><span class="pill p-n">4 of 10</span><span class="what">February spot-check reviewed</span><span class="r note">due <span class="mono">Feb 12</span></span></a></li>
+ <li><a href="#improvements"><span class="pill ${s.d.improve[0]>=3?"p-ok":"p-n"}">${s.d.improve[0]} of 3</span><span class="what">Improvements verified this quarter</span><span class="r note">1 live, awaiting data</span></a></li></ul></section></div>
+ <section class="panel mtop"><div class="ph"><h2>Six measures</h2><span class="note">Click a row for every counted item</span></div><div class="tbl"><table><thead><tr><th>Measure</th><th class="hm">Target</th><th class="n">Result</th><th class="hm">Points</th><th class="n">Earned</th></tr></thead><tbody>
+ ${M.map(m=>{const d=s.d[m.k],p=pts(m,d),r=p/m.w;return `<tr class="link" data-go="#m-${m.k}" tabindex="0"><td><span class="t">${m.name}</span><br><span class="note">${m.count?d[0]+" verified":d[0]+" of "+d[1]+" "+m.unit+(m.hi?"":" reworked")}</span></td><td class="hm">${m.tgtTxt}</td><td class="n">${m.count?d[0]:Math.round(d[0]/d[1]*100)+"%"}</td><td class="hm"><div class="bar" role="img" aria-label="${fmt(p)} of ${m.w}"><i style="width:${(r*100).toFixed(0)}%;background:${r>=.999?"var(--ok)":r>=.85?"#D99A00":"var(--late)"}"></i></div></td><td class="n"><b style="color:var(--ink)">${fmt(p)}</b> / ${m.w}</td></tr>`}).join("")}
+ <tr><td><span class="t">Team score</span></td><td class="hm">70 minimum · 90 target</td><td></td><td class="hm"></td><td class="n"><b style="color:var(--ink);font-size:16px">${fmt(total(cur))}</b> / 100</td></tr></tbody></table></div></section>`}
+
+function measure(k){const m=M.find(x=>x.k===k),d=STATES[cur].d[k],p=pts(m,d);let sent,ladder="";
+ if(m.count)sent=`<b>${d[0]}</b> of 3 improvements verified, so we get <b>${fmt(p)} of ${m.w}</b> points.`;
+ else if(m.hi){const need=Math.ceil(m.tgt*d[1]-1e-9);sent=`Target is ${Math.round(m.tgt*100)}% of ${d[1]} = <b>${fmt(m.tgt*d[1])}</b>. We have <b>${d[0]}</b>, so ${d[0]} ÷ ${fmt(m.tgt*d[1])} gives <b>${fmt(p)} of ${m.w}</b> points.`;
+  ladder=[need,need-1,need-2,need-3].filter(g=>g>=0).map((g,i)=>`<span class="${(i===0?d[0]>=need:g===d[0])?"now":""}">${g}${i===0?" or more":""} → ${fmt(pts(m,[g,d[1]]))} pts</span>`).join("")}
+ else{const al=m.tgt*d[1];sent=`Allowed: 10% of ${d[1]} = <b>${fmt(al)}</b> reworked. We have <b>${d[0]}</b>, so ${fmt(al)} ÷ ${d[0]} gives <b>${fmt(p)} of ${m.w}</b> points.`;
+  ladder=[Math.floor(al),Math.floor(al)+1,Math.floor(al)+2,Math.floor(al)+4].map(g=>`<span class="${g===d[0]?"now":""}">${g}${g===Math.floor(al)?" or fewer":""} → ${fmt(pts(m,[g,d[1]]))} pts</span>`).join("")}
+ const H=HEAD[k],rows=ITEMS[k];
+ return `<a class="back" href="#overview">← Team performance</a><div class="top"><div><h1>${m.name}</h1><div class="sub-t">Weight ${m.w} points · target ${m.tgtTxt} · Q1 2027 to date</div></div><span class="sample">Prototype · sample data</span></div>
+ <section class="panel"><p class="calc" style="margin:0">${sent}</p>${ladder?`<div class="ladder" aria-label="What if">${ladder}</div>`:""}</section>
+ <div class="rules"><div class="panel"><h3>Counts</h3><p>${esc(m.counts)}</p></div><div class="panel"><h3>Not held against us</h3><p>${esc(m.not)}</p><p class="ex">Example: ${esc(m.ex)}</p></div></div>
+ <section class="panel mtop"><div class="ph"><h2>Counted this quarter</h2><span class="note">${rows.length} sample rows</span></div><div class="tbl"><table><thead><tr>${H.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>i===r.length-1?`<td><span class="pill ${tone(c)}">${esc(c)}</span></td>`:`<td>${i===0&&/^T(SK|KT)/.test(c)?`<span class="mono">${esc(c)}</span>`:esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`}
+
+let escF="All";
+function escalations(){const L=["All","Critical","Overdue","High risk","Stale"],rows=ESC.filter(e=>escF==="All"||e.lvl===escF);
+ return `<a class="back" href="#overview">← Team performance</a><div class="top"><div><h1>Escalations</h1><div class="sub-t">Raised daily on business days (Manila, holidays skipped). Risk level is separate from the priority a person set.</div></div><span class="sample">Prototype · sample data</span>
+ <div class="tools"><div class="seg" role="group" aria-label="Filter by level">${L.map(l=>`<button data-esc="${l}" aria-pressed="${l===escF}">${l}${l==="All"?"":" "+ESC.filter(e=>e.lvl===l).length}</button>`).join("")}</div></div></div>
+ <section class="panel"><div class="tbl"><table class="stack"><thead><tr><th>Level</th><th>Item</th><th>Project</th><th>Assignee</th><th>Due</th><th>Last activity</th><th>Notified</th></tr></thead><tbody>
+ ${rows.length?rows.map(e=>`<tr><td><span class="pill ${LV[e.lvl]}">${e.lvl}</span></td><td><span class="mono">${e.id}</span><br><span class="t">${esc(e.t)}</span></td><td>${esc(e.p)}</td><td>${esc(e.who)}</td><td class="mono">${e.due}</td><td class="note">${e.act}</td><td class="note">${e.ch}</td></tr>`).join(""):`<tr><td colspan="7" style="padding:28px;text-align:center" class="note">Nothing at this level. Every item is on track.</td></tr>`}</tbody></table></div></section>
+ <section class="panel mtop" style="padding:16px 18px"><h2 style="margin-bottom:6px">The ladder</h2><p class="note" style="margin:0">No activity for 2 business days → Stale (assignee). 2 business days left → High risk (assignee, PM). 1 day left → Critical (all PMs, Jun, Cliq). Past due with no excused extension → Overdue (daily digest). Critical tickets unresolved after 2 hours → all-hands on the Cliq dev channel.</p></section>`}
+
+function exceptions(){return `<a class="back" href="#overview">← Team performance</a><div class="top"><div><h1>Exceptions</h1><div class="sub-t">Deadline changes and waiting-on-client pauses. Only scope changes and client delays logged before the original deadline are excused.</div></div><span class="sample">Prototype · sample data</span></div>
+ <section class="panel"><div class="tbl"><table class="stack"><thead><tr><th>ID</th><th>What moved</th><th>Reason</th><th>From → to</th><th>Logged</th><th>Status</th><th></th></tr></thead><tbody>
+ ${EXC.map((e,i)=>{const excusable=e.before&&e.reason!=="Internal";return `<tr><td class="mono">${e.id}</td><td><span class="t">${esc(e.what)}</span><br><span class="note">${esc(e.p)} · ${esc(e.note)}</span></td><td>${esc(e.reason)}</td><td class="mono" style="white-space:nowrap">${e.from} → ${e.to}</td><td><span class="mono">${e.logged}</span><br><span class="note">${e.before?"before deadline":"after deadline"}</span></td>
+ <td><span class="pill ${e.st==="Approved"?"p-ok":e.st==="Rejected"?"p-late":"p-warn"}">${e.st}</span>${!excusable?`<br><span class="note">${e.reason==="Internal"?"Tracked, not excused":"Logged too late to excuse"}</span>`:""}</td>
+ <td>${e.st==="Pending"?`<div class="acts">${excusable?`<button class="btn blue" data-ex="${i}" data-v="Approved">Approve</button>`:`<button class="btn blue" data-ex="${i}" data-v="Acknowledged">Acknowledge</button>`}<button class="btn" data-ex="${i}" data-v="Rejected">Reject</button></div>`:""}</td></tr>`}).join("")}</tbody></table></div></section>
+ <p class="note">You can't approve changes on projects you own. Approvals are recorded with your name and the time.</p>`}
+
+function spotcheck(){const done=spot.filter(r=>r.every(v=>v!==null)).length,pass=spot.filter(r=>r.every(v=>v===1)).length;
+ return `<a class="back" href="#overview">← Team performance</a><div class="top"><div><h1>Spot-check · February 2027</h1><div class="sub-t">10 items drawn at random from January's closed work on <span class="mono">Feb 1</span>. Reviewer: a PM not on the project. Due <span class="mono">Feb 12</span>.</div></div><span class="sample">Prototype · sample data</span></div>
+ <section class="panel"><div class="ph"><h2>${done} of 10 reviewed · ${pass} passing</h2><span class="note">An item passes only if every line passes</span></div>
+ ${SPOT.map((s,i)=>{const r=spot[i],dn=r.every(v=>v!==null),ok=r.every(v=>v===1);return `<details class="sc"${i===4?" open":""}><summary><span class="pill ${!dn?"p-n":ok?"p-ok":"p-late"}">${!dn?"To review":ok?"Pass":"Fail"}</span><span class="mono">${s[0]}</span><span>${esc(s[1])}</span></summary><ul class="cl">${LINES.map((l,j)=>`<li><label>${esc(l)}</label><span class="tog" role="group" aria-label="${esc(l)}"><button class="y" data-sp="${i}-${j}-1" aria-pressed="${r[j]===1}">Pass</button><button class="x" data-sp="${i}-${j}-0" aria-pressed="${r[j]===0}">Fail</button></span></li>`).join("")}</ul></details>`}).join("")}</section>`}
+
+function improvements(){const v=IMP.filter(x=>x.st==="Verified").length;
+ return `<a class="back" href="#overview">← Team performance</a><div class="top"><div><h1>Improvements</h1><div class="sub-t">${v} of 3 verified this quarter. Verified means live, used, documented in the wiki, with a measured benefit, checked by someone who didn't submit it.</div></div><span class="sample">Prototype · sample data</span></div>
+ <section class="panel"><div class="tbl"><table class="stack"><thead><tr><th>Improvement</th><th>Status</th><th>Evidence of use</th><th>Measured benefit</th><th>Docs</th><th>Submitted</th><th>Verified by</th><th></th></tr></thead><tbody>
+ ${IMP.map((x,i)=>`<tr><td class="t">${esc(x.t)}</td><td><span class="pill ${tone(x.st)}">${x.st}</span></td><td>${esc(x.ev||"—")}</td><td>${esc(x.m)}</td><td>${x.doc?`<a href="#improvements">${esc(x.doc)}</a>`:"—"}</td><td>${esc(x.by)}</td><td>${esc(x.ver||"—")}</td><td>${x.st==="Live"?`<button class="btn blue" data-imp="${i}">Verify</button>`:""}</td></tr>`).join("")}</tbody></table></div></section>
+ <p class="note">Verify asks for the before/after number and a link to the wiki page; the submitter can't verify their own entry.</p>`}
+
+const QS=[["Q1 2027","Jan 1 – Mar 31","Wed, Mar 31"],["Q2 2027","Apr 1 – Jun 30","Wed, Jun 30"],["Q3 2027","Jul 1 – Sep 30","Thu, Sep 30"],["Q4 2027","Oct 1 – Dec 31","Fri, Dec 31"]];
+function quarter(){const sc=total(cur),b=band(sc),d=STATES[cur].d;
+ const chip=v=>{const k=band(v);return `<span class="pill ${k==="stable"?"p-ok":k==="flat"?"p-late":"p-warn"}">${STATES[k].label}</span>`};
+ const H=v=>Math.max(0,Math.min(100,v)).toFixed(1)+"%"; // bars start at 0: a truncated axis would misstate the score
+ const bars=QS.map((q,i)=>`<div class="qb">${i===0?`<b>${fmt(sc)}</b><i style="height:${H(sc)};background:${b==="stable"?"var(--ok)":b==="flat"?"var(--late)":"#D99A00"}"></i>`:`<span class="note">Not started</span>`}</div>`).join("");
+ return `<a class="back" href="#overview">← Team performance</a><div class="top"><div><h1>Quarter history</h1><div class="sub-t">The team score for every quarter. Scores to date update every Monday. A quarter's score is provisional until disputes close, then it freezes.</div></div><span class="sample">Prototype · sample data</span></div>
+ <section class="panel"><div class="ph"><h2>Team score by quarter, 2027</h2><span class="note">Lines: 70 minimum · 90 target</span></div><div class="qchart" role="img" aria-label="Q1 2027 ${fmt(sc)} to date; Q2 to Q4 not started"><div class="qplot"><div class="qline" style="bottom:${H(90)}"><span>90</span></div><div class="qline m" style="bottom:${H(70)}"><span>70</span></div>${bars}</div><div class="qx note">${QS.map(q=>`<span>${q[0].slice(0,2)}</span>`).join("")}</div></div></section>
+ <section class="panel mtop"><div class="tbl"><table class="stack"><thead><tr><th>Quarter</th>${M.map(m=>`<th class="n">${m.short} <span class="note">/${m.w}</span></th>`).join("")}<th class="n">Team score</th><th>State</th></tr></thead><tbody>
+ ${QS.map((q,i)=>i===0?`<tr><td class="qn"><span class="t">${q[0]}</span><br><span class="note">Ends ${q[2]}</span><br><span class="pill p-n">In progress · week 6 of 13</span></td>${M.map(m=>`<td class="n">${fmt(pts(m,d[m.k]))}</td>`).join("")}<td class="n"><b style="color:var(--ink)">${fmt(sc)}</b> <span class="note">to date</span></td><td>${chip(sc)}</td></tr>`
+ :`<tr><td class="qn"><span class="t">${q[0]}</span><br><span class="note">Ends ${q[2]}</span><br><span class="pill p-n">Not started</span></td>${M.map(()=>`<td class="n note">—</td>`).join("")}<td class="n note">—</td><td></td></tr>`).join("")}
+ </tbody></table></div></section>
+ <p class="note">Each quarter keeps its six measure scores, so a quarter can be compared with the next. Targets for the next quarter are set when a quarter ends.</p>`}
+
+const VIEWS={overview,escalations,exceptions,"spot-check":spotcheck,improvements,quarter};
+function render(){const h=(location.hash||"#overview").slice(1);const main=$("#main");
+ main.innerHTML=h.startsWith("m-")&&M.some(m=>"m-"+m.k===h)?measure(h.slice(2)):(VIEWS[h]||overview)();
+ document.querySelectorAll("aside [data-nav]").forEach(a=>a.toggleAttribute("aria-current",false));
+ const nav=document.querySelector(`aside [data-nav="${h.startsWith("m-")?"overview":h}"]`)||document.querySelector('aside [data-nav="overview"]');nav.setAttribute("aria-current","page");
+ $("#escCount").textContent=ESC.filter(e=>e.lvl==="Critical"||e.lvl==="Overdue").length;
+ const cv=$("#ecg");ro.disconnect();cancelAnimationFrame(ECG.raf);if(cv){ro.observe(cv);ecgSetup()}
+}
+document.addEventListener("click",e=>{const t=e.target.closest("button,tr[data-go]");if(!t)return;
+ if(t.dataset.st){cur=t.dataset.st;render()}
+ else if(t.id==="pause"){paused=!paused;render()}
+ else if(t.dataset.esc){escF=t.dataset.esc;render()}
+ else if(t.dataset.ex){EXC[+t.dataset.ex].st=t.dataset.v;render()}
+ else if(t.dataset.sp){const[i,j,v]=t.dataset.sp.split("-").map(Number);spot[i][j]=v;const open=t.closest("details");render();document.querySelectorAll("details.sc")[i].open=true}
+ else if(t.dataset.imp){IMP[+t.dataset.imp].st="Verified";IMP[+t.dataset.imp].ver="You";render()}
+ else if(t.dataset.go)location.hash=t.dataset.go});
+document.addEventListener("keydown",e=>{const r=e.target.closest&&e.target.closest("tr[data-go]");if(r&&(e.key==="Enter"||e.key===" ")){e.preventDefault();location.hash=r.dataset.go}});
+addEventListener("hashchange",()=>{render();scrollTo(0,0)});
+render();
+}
+</script>
+</body>
+</html>

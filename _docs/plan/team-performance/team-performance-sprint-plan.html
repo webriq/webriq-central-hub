@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Performance Sprint Plan</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working sprint board for three agent sessions and their reviewer: who does what, by when, and how it is checked.
+   IDEA: the Hub's own task list, grouped by sprint, filterable by owner.
+   PICTURE: the timeline strip from today to January 4, with the five review gates on it.
+   COLOUR and TYPE: Hub Design System v2. Owner colours are fixed: backend cobalt, UI/UX violet, QA teal, Orchestrator navy.
+   LAYOUT: one column; timeline first, filters, then sprint tables. */
+:root{color-scheme:light;
+--bg:#F6F8FC;--sf:#FFFFFF;--line:#D9DEE8;--soft:#EAF0FB;
+--ink:#071133;--body:#1F2847;--muted:#5A6478;
+--blue:#0563C1;--navy:#071133;
+--ok:#177E48;--okb:#E3F5EA;--warn:#8A5A00;--warnb:#FFF3D6;
+--late:#C0392B;--lateb:#FDE8E6;--be:#1B4FCC;--beb:#EAF0FB;--ux:#9A4E1C;--uxb:#FFEBDD;--qa:#47507C;--qab:#E4E6E9;--or:#FFFFFF;--orb:#071133}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--body);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+::selection{background:#C3CAE0}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,16px)}
+h1,h2,h3{font-family:Inter,system-ui,sans-serif;font-weight:800;letter-spacing:-.02em;color:var(--ink);line-height:1.15;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,40px);margin:0 0 12px;color:#fff;letter-spacing:-.02em}
+h2{font-size:24px;margin:44px 0 6px}
+p.lede{font-size:17px;color:var(--ink);max-width:70ch}
+.meta{font-size:14px;color:var(--muted)}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
+code{background:var(--soft);padding:1px 5px;border-radius:5px}
+.tl{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-top:24px;box-shadow:0 1px 2px rgba(11,21,51,.05)}
+.bar{position:relative;height:56px;margin:8px 0 4px}
+.seg{position:absolute;top:18px;height:20px;border-radius:6px;font-size:12px;font-weight:600;color:#fff;display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden}
+.gate{position:absolute;top:0;bottom:0;width:2px;background:#071133}
+.gate span{position:absolute;top:-2px;left:6px;font-size:11px;font-weight:600;color:var(--ink);white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;margin-top:10px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:28px 0 4px}
+.filters button{font:500 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--sf);color:var(--body);cursor:pointer;transition:background-color .15s,color .15s}
+.filters button:hover{background:var(--soft)}
+.filters button[aria-pressed=true]{background:#071133;color:#fff;border-color:transparent}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.tbl{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--sf);margin-top:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th{font-size:13px;font-weight:600;color:#fff;background:#071133;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid var(--soft);vertical-align:top}
+td.id{font-family:"JetBrains Mono",monospace;font-size:13px;white-space:nowrap;color:var(--ink)}
+.who{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.be{background:var(--beb);color:var(--be)}.ux{background:var(--uxb);color:var(--ux)}.qa{background:var(--qab);color:var(--qa)}.or{background:var(--orb);color:var(--or)}
+.dep{font-size:13px;color:var(--muted)}
+.done{font-size:13.5px}
+.crit{display:inline-block;font-size:11px;font-weight:600;color:var(--late);background:var(--lateb);padding:1px 7px;border-radius:999px;margin-left:6px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:12px}
+ol,ul{padding-left:22px}li{margin:4px 0}
+.hd{background:#071133;padding:44px 0 32px;border-bottom:4px solid #FB914E}.hd .lede{color:#DDE3F2}.hd .meta{color:#B4BCD6}h2{padding-bottom:6px;border-bottom:2px solid #FB914E;display:inline-block}footer{padding:40px 0 60px;font-size:14px;color:var(--muted)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--soft)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-6.8em;color:var(--muted);font-weight:600}.stack td:empty{display:none}.gate span{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="hd"><div class="wrap"><h1>Team Performance: live in production before 2027</h1>
+<p class="lede">The whole feature ships in December so Q1 2027 is scored from January 1. The capture layer goes first (by Dec 11) because the records the score reads only exist from the day it goes live; scoring, pages and escalation follow, and a December dry run in production proves the numbers before the break.</p>
+<p class="meta">Sprint plan and TODOs · Owners are the three live agent sessions; the Orchestrator verifies every gate · Planned December 3, 2026 · Decisions D1–D15 and rules R1–R20 signed off December 3 (see the spec)</p></div></header>
+<div class="wrap">
+
+<div class="tl" aria-label="Timeline from December 3, 2026 to January 4, 2027">
+<div class="bar" id="bar"></div>
+<div class="legend"><span><span class="who be">Backend</span></span><span><span class="who ux">UI/UX</span></span><span><span class="who qa">QA</span></span><span><span class="who or">Orchestrator gate</span></span><span class="meta">Grey: holidays (Dec 24–25, Dec 30–Jan 1) · Live by Tue, Dec 29</span></div>
+</div>
+
+<div class="card" style="margin-top:16px">
+<strong style="color:var(--ink)">Working rules for every session</strong>
+<ul>
+<li>Plan before code: each task gets a <code>_docs/task/NNN-*.md</code> doc and a TASKS.md row; the Orchestrator approves the doc before implementation starts.</li>
+<li>Follow CLAUDE.md: pnpm only, no git commands, <code>excludingChecklist()</code> on task counts, <code>loadTestScope()</code> on every scorecard read, 1000-row pagination, new migrations degrade on <code>42703</code>, crons read secrets from Vault.</li>
+<li>Ponytail rules apply: reuse <code>status-report.ts</code>, <code>dashboard-shared.tsx</code>, the notifications lib and <code>sendCliqNotification()</code> before writing anything new.</li>
+<li>"Done" means: <code>npx tsc --noEmit</code> clean, the task's <code>.check.ts</code> passes with <code>npx tsx</code>, QA has signed the acceptance criteria, and the Orchestrator has reviewed the diff.</li>
+</ul>
+</div>
+
+<div class="filters" role="group" aria-label="Filter by owner">
+<button aria-pressed="true" data-f="all">Everyone</button>
+<button aria-pressed="false" data-f="be">Senior Backend Dev</button>
+<button aria-pressed="false" data-f="ux">UI/UX Expert</button>
+<button aria-pressed="false" data-f="qa">QA Specialist</button>
+<button aria-pressed="false" data-f="or">Orchestrator</button>
+</div>
+<div id="sprints"></div>
+
+<h2>How the Orchestrator verifies a task</h2>
+<div class="grid">
+<div class="card"><strong style="color:var(--ink)">1. Task doc review</strong><p class="dep">Matches the signed decisions and the spec; scope is the smallest complete change; names every caller, migration and permission it touches.</p></div>
+<div class="card"><strong style="color:var(--ink)">2. Diff review</strong><p class="dep">Run the code review at the end of each task. Check reuse of existing helpers, test-data exclusion, pagination, RLS helpers, LLM logging if any.</p></div>
+<div class="card"><strong style="color:var(--ink)">3. Evidence</strong><p class="dep">tsc output, check-script output, QA's report in <code>_docs/testing/</code>, screenshots for UI at 1440 and 390 wide.</p></div>
+<div class="card"><strong style="color:var(--ink)">4. Gate sign-off</strong><p class="dep">A gate passes only when every task in it is verified. Anything open becomes a named carry-over with an owner.</p></div>
+</div>
+<footer>Companion artifacts: Feature spec and data audit, Analytics dashboard prototype. Nothing is implemented yet.</footer>
+</div>
+<script>
+{
+const T=[
+{s:0,id:"G0",w:"or",t:"Decisions D1–D15 and rule details R1–R20 signed off (done Dec 3, recorded in the spec)",dep:"",ok:"Every decision and rule has an answer in the spec"},
+{s:0,id:"510",w:"or",t:"Umbrella task doc from the spec; split into the task docs below",dep:"G0",ok:"Docs 511–533 exist with acceptance criteria and TASKS.md rows"},
+{s:0,id:"511",w:"be",t:"status_events + triggers on tasks (incl. checklist rows and subtasks), inbox, tickets, project_phases, project_deliverables; on-hold reason and note carried; stamp tasks.completed_on on close, clear on reopen",dep:"510",ok:"Every status change writes one row with actor and time; on-time can read each item's first completion"},
+{s:0,id:"512",w:"be",t:"baseline_due_date (set once) on tasks, tickets, phases, programme deliverables; deadline_changes log; set_due_date RPC with reason (422 date_change_required on a later or cleared date); approval by a PM who isn't the project owner, or an admin (D5); MCP update_task gated",dep:"510",ok:"Changing a due date always writes a log row; the original date never changes; the owner and the recorder can't approve"},
+{s:0,id:"513",w:"be",t:"sla_policies (D3 targets, 7:00–19:00 Mon–Fri window, business-day units), severity mapping (D9), first_response_at stamped by the first public staff reply in the Hub Desk; Desk poll and import stop writing it",dep:"510",ok:"A Hub reply sets first_response_at once; every open ticket resolves to a policy"},
+{s:0,id:"532",w:"be",t:"Programme: phase and deliverable original dates fixed at kickoff confirmation, running programmes back-filled (R2); apply_programme_dates RPC shared by kickoff and deliverable schedule, one reason per change (D14)",dep:"512, 429 (B9)",ok:"A kickoff edit moving N items writes N log rows with the same reason in one transaction"},
+{s:0,id:"533",w:"be",t:"On-hold reason (D12): inbox.hold_reason, hold_note, hold_since; status route rejects On hold without a reason (422); only 'waiting on client' pauses SLA",dep:"511, 513",ok:"Cannot set On hold without a reason; the reason is recorded with the status change"},
+{s:0,id:"514",w:"ux",t:"Reason-for-date-change dialog everywhere a due date moves later or is cleared: task, ticket, phase, deliverable schedule, kickoff (R12, R13); On-hold reason prompt and \"On hold, no reason\" Inbox filter (533 UI)",dep:"512, 532, 533",ok:"No date moves later without a reason; moving earlier asks nothing; the owner sees why they can't approve"},
+{s:0,id:"515",w:"ux",t:"User approves the prototype (live monitor); monitor rules go from _docs/plan/team-performance-vital-signs-monitor.md into DESIGN.md",dep:"G0",ok:"Prototype approved; monitor states, motion and accessibility documented"},
+{s:0,id:"516",w:"qa",t:"Test plan and fixtures for the whole feature (done in planning; kept in step with every change)",dep:"510",ok:"_docs/testing plan covers all six measures, permissions, test data, escalation; fixtures type-check"},
+{s:0,id:"517",w:"qa",t:"Capture layer walk-through on staging (W1–W8), then read-only production checks with the user's go-ahead, incl. the Desk poll cron check (W7)",dep:"511–514, 532, 533",ok:"Every event writes the expected row on staging and production"},
+{s:0,id:"G1",w:"or",t:"Capture layer live in production (S1 migrations applied)",dep:"511–517, 532, 533",ok:"Production rows observed for each event type"},
+{s:1,id:"518",w:"be",t:"src/lib/scorecard/score.ts (pure formulas, sum unrounded and round once, R4) + score.check.ts with the deck examples",dep:"G1",ok:"26.7, 28.3, 25, 8, 6.7, 5 and 93.7 reproduce exactly; no payout code"},
+{s:1,id:"519",w:"be",t:"Measure loaders: on-time (tasks at the lowest dated level R17, programme deliverables, checklist on Phase 1's date, tickets D2; first completion R5) and SLA (slaDeadline with business time B(), pauses, reopen R9); live score with a 5-minute cache; test data excluded, paginated",dep:"518",ok:"Numbers match a hand count on staging; QA's on-time, subtask and SLA fixtures pass"},
+{s:1,id:"520",w:"be",t:"Permission catalog: nav.team_performance + view; seed migration (S7); sidebar link",dep:"G0",ok:"Settings grid shows the new rows; developers see the page; approve stays with 512's rule"},
+{s:1,id:"523",w:"be",t:"Client outcome recorded when work leaves for_client_approval (project PM, D5); first-pass and rework loaders (D4, R5)",dep:"G1",ok:"Outcome required on that transition; loaders follow D4"},
+{s:1,id:"525",w:"be",t:"Spot-check tables, checklist template, monthly repeatable draw of 10 items or 10% (D6, R14); process loader (R7 unreviewed = fail, R8/R17 missing-date flags)",dep:"G1",ok:"A draw for a month always returns the same sample"},
+{s:1,id:"529",w:"be",t:"Improvements register; daily scorecard_snapshots (00:05 Manila); quarter provisional for 5 business days after it ends, then frozen (D15)",dep:"518",ok:"\"Since yesterday\" reads yesterday's snapshot; a frozen quarter never changes"},
+{s:1,id:"521",w:"ux",t:"Overview: live bedside monitor (canvas, today's score, 5-minute refresh; \"Trial · December 2026\" until Jan 1, R18), six measure channels, change since yesterday, needs-attention list",dep:"515, 519",ok:"Matches the prototype; loading, stale, empty states; pause, reduced motion and 390px pass"},
+{s:1,id:"522",w:"qa",t:"Scoring and loader fixtures (516) run against the lib and the API",dep:"518, 519, 523, 525",ok:"All fixtures green"},
+{s:1,id:"G2",w:"or",t:"Score lib, all loaders and the overview verified on staging",dep:"518–523, 525, 529",ok:"Reviewed diffs and QA report"},
+{s:2,id:"524",w:"be",t:"Escalation cron (business days, hr_holidays): 2 days left High risk, 1 day Critical, overdue digest, stale after 2 business days (D10), Critical-ticket all-hands after 2 real hours (R10); in-app now, Cliq behind its flag; test projects to Test Users only (R15)",dep:"G1",ok:"Alert timings match the ladder; one alert per new level"},
+{s:2,id:"526",w:"ux",t:"Measure pages (tasks, deliverables and tickets labelled), Escalations, Exceptions approval (owner can't approve), risk chips in task and ticket lists (cut first if 523 or 524 slips), client-outcome prompt",dep:"523, 524",ok:"Every counted item visible with its outcome; approve/reject with inline errors"},
+{s:2,id:"527",w:"ux",t:"Spot-check review page (checklist per item, pass/fail, note)",dep:"525",ok:"A reviewer can complete a month's check"},
+{s:2,id:"530",w:"ux",t:"Improvements page, Quarter history (in progress, provisional, final; no payout anywhere), rules page linked to the wiki (S8)",dep:"529",ok:"Matches the prototype; no payout or peso text on any page"},
+{s:2,id:"528",w:"qa",t:"Permissions, RLS and test-data matrix; escalation timing across weekends and holidays; notification dry run",dep:"524–527, 530",ok:"Matrix all green; alert timings match the ladder"},
+{s:2,id:"G3",w:"or",t:"Every page and job verified on staging",dep:"524–528, 530",ok:"Reviewed diffs and QA report"},
+{s:3,id:"531",w:"qa",t:"December trial dry run in production (R18): hand count vs dashboard for every measure on December data; accessibility and 390px pass",dep:"G3",ok:"Differences explained or fixed; report in _docs/testing"},
+{s:3,id:"G4",w:"or",t:"Live in production before 2027: flags on, PMs briefed on recording outcomes and delays (S9), every held ticket has a reason (R3)",dep:"531",ok:"Q1 2027 is measured from Jan 1; sign-off in the umbrella task doc"}
+];
+const S=[["Sprint 0 · Capture layer","Dec 4 – Dec 11, 2026","The records the score reads only exist from the day this goes live."],["Sprint 1 · Score, measures, overview","Dec 14 – Dec 18, 2026","All six measures calculated; UI/UX lays out the inner pages against the agreed APIs meanwhile."],["Sprint 2 · Escalation and inner pages","Dec 21 – Dec 23, 2026","Everything verified on staging before the Christmas break (Dec 24–25)."],["Sprint 3 · Dry run and go-live","Dec 28 – Dec 29, 2026","Rizal Day and New Year's Eve (Dec 30–31) stay free; Q1 starts Jan 1."]];
+const N={be:"Backend",ux:"UI/UX",qa:"QA",or:"Orchestrator"};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const box=document.getElementById("sprints");
+const render=f=>{box.innerHTML=S.map((s,i)=>{const rows=T.filter(t=>t.s===i&&(f==="all"||t.w===f));if(!rows.length)return"";return `<h2>${esc(s[0])}</h2><p class="meta"><span class="mono">${esc(s[1])}</span> · ${esc(s[2])}</p><div class="tbl scroll"><table class="stack"><thead><tr><th>ID</th><th>Owner</th><th>Task</th><th>Depends on</th><th>Done when</th></tr></thead><tbody>${rows.map(t=>`<tr><td class="id">${esc(t.id)}</td><td><span class="who ${t.w}">${N[t.w]}</span></td><td>${esc(t.t)}</td><td class="dep">${esc(t.dep||"—")}</td><td class="done">${esc(t.ok)}</td></tr>`).join("")}</tbody></table></div>`}).join("")};
+render("all");
+document.querySelectorAll(".filters button").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filters button").forEach(x=>x.setAttribute("aria-pressed",x===b));render(b.dataset.f)}));
+const start=new Date(2026,11,3),end=new Date(2027,0,5),span=end-start,pct=d=>((d-start)/span*100).toFixed(2)+"%";
+const segs=[[new Date(2026,11,4),new Date(2026,11,12),"#1B4FCC","S0"],[new Date(2026,11,14),new Date(2026,11,19),"#14205A","S1"],[new Date(2026,11,21),new Date(2026,11,24),"#47507C","S2"],[new Date(2026,11,24),new Date(2026,11,26),"#C3CAE0",""],[new Date(2026,11,28),new Date(2026,11,30),"#B85512","S3"],[new Date(2026,11,30),new Date(2027,0,2),"#C3CAE0",""],[new Date(2027,0,2),new Date(2027,0,5),"#5A6478","Q1"]];
+const gates=[[new Date(2026,11,4),"G0"],[new Date(2026,11,11),"G1"],[new Date(2026,11,18),"G2"],[new Date(2026,11,23),"G3"],[new Date(2026,11,29),"G4"]];
+document.getElementById("bar").innerHTML=segs.map(s=>`<div class="seg" style="left:${pct(s[0])};width:calc(${pct(s[1])} - ${pct(s[0])});background:${s[2]}">${s[3]}</div>`).join("")+gates.filter(g=>g[1]).map(g=>`<div class="gate" style="left:${pct(g[0])}"><span>${g[1]}</span></div>`).join("");
+}
+</script>
+</body>
+</html>
