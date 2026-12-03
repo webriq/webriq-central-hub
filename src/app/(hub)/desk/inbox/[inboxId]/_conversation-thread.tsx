@@ -212,7 +212,7 @@ function MessageDeleteControl({ inboxId, messageId }: { inboxId: string; message
         onClick={() => setConfirming(true)}
         aria-label="Delete message"
         title="Delete message"
-        className="shrink-0 inline-flex items-center justify-center size-7 rounded-full text-[#5F6A88] transition-colors hover:bg-[#FDF1EF] hover:text-[#C0392B] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C0392B]/30"
+        className="shrink-0 inline-flex items-center justify-center size-7 max-md:size-11 rounded-full text-[#5F6A88] transition-colors hover:bg-[#FDF1EF] hover:text-[#C0392B] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#C0392B]/30"
       >
         <Trash2 size={13} />
       </button>
@@ -260,15 +260,17 @@ function MessageCard({
   return (
     <div className={cn("px-5 py-3", tint)}>
       {/* Toggle is its own <button>; "File a ticket" (task 333/364) is a sibling — never nest buttons. */}
-      <div className="flex w-full items-center gap-2">
+      <div className="flex w-full flex-wrap items-center gap-x-2 gap-y-1">
         <button
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 basis-60 flex-wrap items-center gap-x-2 gap-y-1 text-left"
         >
           <Avatar name={m.authorName} url={m.avatarUrl} />
-          <span className="text-[13px] font-semibold text-[#0B1533] shrink-0">{m.authorName}</span>
+          <span className="min-w-0 max-w-full truncate text-[13px] font-semibold text-[#0B1533]" title={m.authorName}>
+            {m.authorName}
+          </span>
           {isOutboundReply(m) && (
             <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#007BFF] shrink-0">
               Reply from us
@@ -299,11 +301,11 @@ function MessageCard({
           {m.recipients && <RecipientLines recipients={m.recipients} />}
           {m.isHtml ? (
             <div
-              className="text-[13px] text-[#3A4565] leading-relaxed [&_a]:text-[#007BFF] [&_a]:underline"
+              className="text-[13px] text-[#3A4565] leading-relaxed break-words overflow-x-auto [&_a]:text-[#007BFF] [&_a]:underline [&_img]:max-w-full [&_img]:h-auto"
               dangerouslySetInnerHTML={{ __html: sanitizeMessageHtml(m.body) }}
             />
           ) : (
-            <div className="text-[13px] text-[#3A4565] leading-relaxed whitespace-pre-wrap">{m.body}</div>
+            <div className="text-[13px] text-[#3A4565] leading-relaxed whitespace-pre-wrap break-words">{m.body}</div>
           )}
           {m.attachments.length > 0 && (
             <div className="mt-2.5">

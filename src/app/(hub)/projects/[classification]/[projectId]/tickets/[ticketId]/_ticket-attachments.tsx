@@ -143,7 +143,7 @@ export function TicketAttachments({
 
   if (loading) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-4 gap-3">
         {[0, 1, 2].map((i) => (
           <div key={i} className="aspect-square rounded-[10px] bg-[#F4F6FB] animate-pulse" />
         ))}
@@ -161,7 +161,7 @@ export function TicketAttachments({
           <p className="text-[12px] text-[#5F6A88]">No attachments yet</p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-4 gap-3">
           {attachments.map((file) => {
             const actions: AttachmentAction[] = [
               { label: "View", icon: ExternalLink, onClick: () => setViewing(file) },

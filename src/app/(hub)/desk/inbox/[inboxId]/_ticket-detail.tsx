@@ -419,7 +419,7 @@ export default function TicketDetail({
 
   return (
     <div className="h-full overflow-y-auto">
-      <div className="max-w-[1400px] mx-auto px-8 py-6">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-8 py-6">
         <Link
           href={V2_ROUTES.DESK_INBOX}
           className="inline-flex items-center gap-1.5 text-[12px] text-[#5F6A88] hover:text-[#0B1533] transition-colors mb-5"
@@ -427,9 +427,9 @@ export default function TicketDetail({
           <ArrowLeft size={13} /> Back to Inbox
         </Link>
 
-        <div className="grid grid-cols-[280px_1fr] gap-5 items-start">
-          {/* Left: Ticket Properties */}
-          <div className="space-y-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-5 items-start">
+          {/* Left: Ticket Properties (below the thread under lg) */}
+          <div className="space-y-4 min-w-0 order-2 lg:order-1">
             <div className="rounded-[14px] border border-[#E2E7F2] bg-white p-4">
               <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#5F6A88] mb-3">Contact Info</h2>
               <div className="space-y-1.5 text-[13px] text-[#3A4565]">
@@ -515,7 +515,7 @@ export default function TicketDetail({
           </div>
 
           {/* Right: Subject + Conversation */}
-          <div className="space-y-4 min-w-0">
+          <div className="space-y-4 min-w-0 order-1 lg:order-2">
             {ticket.deletedAt && (
               <div className="flex items-center justify-between gap-3 flex-wrap rounded-[14px] border border-[#F5C6C0] bg-[#FDF1EF] px-4 py-3">
                 <div className="flex items-center gap-2 text-[13px] text-[#8A2A1F]">

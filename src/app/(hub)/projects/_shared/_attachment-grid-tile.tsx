@@ -211,7 +211,7 @@ export function CommentAttachmentGrid<T extends { id: string }>({
 
   return (
     <div className="mt-1.5">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-4 gap-3">
         {visible.map(renderItem)}
       </div>
       {items.length > INITIAL_VISIBLE && (
