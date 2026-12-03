@@ -158,7 +158,7 @@ export default function AllTasksIndex({
             <div className="flex-1 min-w-0" />
 
             {showPagination && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 max-md:max-w-full max-md:flex-wrap">
                 <select
                   value={pageSize}
                   onChange={(e) => navigate({ pageSize: Number(e.target.value), page: 1 })}

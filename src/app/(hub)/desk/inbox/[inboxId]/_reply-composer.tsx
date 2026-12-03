@@ -18,12 +18,15 @@ function RecipientRow({
   onChange,
   disabled,
   autoFocus,
+  trailing,
 }: {
   label: string;
   emails: string[];
   onChange: (next: string[]) => void;
   disabled: boolean;
   autoFocus?: boolean;
+  // Task 518 — rendered after the input inside the chip row, so below md the Cc/Bcc toggles share the input's line.
+  trailing?: React.ReactNode;
 }) {
   const [draft, setDraft] = useState("");
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -103,10 +106,23 @@ function RecipientRow({
             onBlur={() => commit(draft)}
             className="min-w-32 max-md:min-w-16 flex-1 bg-transparent py-0.5 text-[12px] text-[#3A4565] outline-none placeholder:text-[#9AA3BC] disabled:cursor-not-allowed"
           />
+          {trailing}
         </div>
         {invalid && <div className="mt-0.5 text-[11px] text-[#C0392B]">Not a valid email: {invalid}</div>}
       </div>
     </div>
+  );
+}
+
+// Cc / Bcc reveal toggles (task 518). Rendered twice with the same state and setters: inline in the To
+// row's chip line below md (`md:hidden` wrapper), and in the side block from md up (`max-md:hidden`).
+function CcBccToggles({ showCc, showBcc, onShowCc, onShowBcc }: { showCc: boolean; showBcc: boolean; onShowCc: () => void; onShowBcc: () => void }) {
+  const cls = "text-[#5F6A88] transition-colors hover:text-[#007BFF] max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center";
+  return (
+    <>
+      {!showCc && <button type="button" onClick={onShowCc} className={cls}>Cc</button>}
+      {!showBcc && <button type="button" onClick={onShowBcc} className={cls}>Bcc</button>}
+    </>
   );
 }
 
@@ -167,27 +183,15 @@ export default function ReplyComposer({
                   emails={recipients.to}
                   onChange={(to) => onRecipientsChange({ ...recipients, to })}
                   disabled={saving}
+                  trailing={
+                    <span className="flex shrink-0 gap-2 text-[11px] font-medium empty:hidden md:hidden">
+                      <CcBccToggles showCc={showCc} showBcc={showBcc} onShowCc={() => setShowCc(true)} onShowBcc={() => setShowBcc(true)} />
+                    </span>
+                  }
                 />
               </div>
-              <div className="flex shrink-0 gap-2 pt-1 text-[11px] font-medium max-md:ml-9 max-md:pt-0">
-                {!showCc && (
-                  <button
-                    type="button"
-                    onClick={() => setShowCc(true)}
-                    className="text-[#5F6A88] transition-colors hover:text-[#007BFF] max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center"
-                  >
-                    Cc
-                  </button>
-                )}
-                {!showBcc && (
-                  <button
-                    type="button"
-                    onClick={() => setShowBcc(true)}
-                    className="text-[#5F6A88] transition-colors hover:text-[#007BFF] max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center"
-                  >
-                    Bcc
-                  </button>
-                )}
+              <div className="flex shrink-0 gap-2 pt-1 text-[11px] font-medium max-md:hidden">
+                <CcBccToggles showCc={showCc} showBcc={showBcc} onShowCc={() => setShowCc(true)} onShowBcc={() => setShowBcc(true)} />
               </div>
             </div>
             {showCc && (

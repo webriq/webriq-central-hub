@@ -50,7 +50,7 @@ function filterLabel(f: DueFilter): string {
 }
 
 const iconButton =
-  "p-1.5 rounded-full text-[#5F6A88] hover:bg-[#F0F7FF] hover:text-[#007BFF] cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40";
+  "p-1.5 max-md:inline-flex max-md:min-h-11 max-md:min-w-9 max-md:items-center max-md:justify-center rounded-full text-[#5F6A88] hover:bg-[#F0F7FF] hover:text-[#007BFF] cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40";
 
 export function DueDateFilter({ value, onChange }: { value: DueFilter | null; onChange: (next: DueFilter | null) => void }) {
   const [open, setOpen] = useState(false);
@@ -112,14 +112,14 @@ export function DueDateFilter({ value, onChange }: { value: DueFilter | null; on
   );
 
   return (
-    <div className="relative inline-block shrink-0">
+    <div className="relative inline-block shrink-0 max-md:max-w-full">
       {value === null ? (
         <button
           type="button"
           onClick={() => (open ? setOpen(false) : openPicker())}
           aria-haspopup="dialog"
           aria-expanded={open}
-          className="inline-flex items-center gap-1.5 px-3 py-[6.5px] rounded-full border border-[#E2E7F2] bg-white text-[11px] font-semibold text-[#5F6A88] hover:border-[#A8C6F5] hover:text-[#0B1533] cursor-pointer transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#007BFF]/[0.14] focus-visible:border-[#007BFF]"
+          className="inline-flex items-center gap-1.5 px-3 py-[6.5px] max-md:min-h-11 rounded-full border border-[#E2E7F2] bg-white text-[11px] font-semibold text-[#5F6A88] hover:border-[#A8C6F5] hover:text-[#0B1533] cursor-pointer transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-[#007BFF]/[0.14] focus-visible:border-[#007BFF]"
         >
           <Calendar size={12} />
           Due date: <span className="font-mono font-normal">Any</span>
@@ -128,7 +128,7 @@ export function DueDateFilter({ value, onChange }: { value: DueFilter | null; on
       ) : (
         // Applied — the Time Logs stepper shell, tinted as an active filter. Presets that aren't a
         // calendar period (Overdue / No due date) have nothing to step, so no arrows.
-        <div className="inline-flex items-center gap-0.5 rounded-full border border-[#007BFF] bg-[#F0F7FF] px-1 py-0.5">
+        <div className="inline-flex items-center gap-0.5 rounded-full border border-[#007BFF] bg-[#F0F7FF] px-1 py-0.5 max-md:min-w-0 max-md:max-w-full">
           {isDuePeriod(value) && (
             <button type="button" onClick={() => onChange(stepPeriod(value, -1))} aria-label="Previous period" className={iconButton}>
               <ChevronLeft size={13} />
@@ -140,11 +140,12 @@ export function DueDateFilter({ value, onChange }: { value: DueFilter | null; on
             aria-haspopup="dialog"
             aria-expanded={open}
             aria-label={`Due date: ${filterLabel(value)}. Change due date filter`}
-            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-semibold text-[#0063D6] hover:bg-white cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40"
+            title={filterLabel(value)}
+            className="inline-flex items-center gap-1.5 px-2 py-1 max-md:min-h-11 max-md:min-w-0 max-md:flex-1 rounded-full text-[11px] font-semibold text-[#0063D6] hover:bg-white cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40"
           >
             {value.mode === "overdue" ? <AlertCircle size={12} /> : value.mode === "none" ? <CalendarX2 size={12} /> : <Calendar size={12} />}
             <span className="font-normal text-[#5F6A88]">Due</span>
-            {filterLabel(value)}
+            <span className="max-md:min-w-0 max-md:truncate">{filterLabel(value)}</span>
           </button>
           {isDuePeriod(value) && (
             <button type="button" onClick={() => onChange(stepPeriod(value, 1))} aria-label="Next period" className={iconButton}>

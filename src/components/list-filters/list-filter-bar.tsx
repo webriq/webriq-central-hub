@@ -91,7 +91,7 @@ export function ListFilterBar({
         <button
           type="button"
           onClick={() => { onClear?.(); filters.clearFilters(); }}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold text-[#5F6A88] hover:text-[#0B1533] hover:bg-white cursor-pointer transition-colors shrink-0"
+          className="inline-flex items-center gap-1 px-2 py-1 max-md:min-h-11 rounded-full text-[11px] font-semibold text-[#5F6A88] hover:text-[#0B1533] hover:bg-white cursor-pointer transition-colors shrink-0"
         >
           <X size={12} /> Clear filters
         </button>

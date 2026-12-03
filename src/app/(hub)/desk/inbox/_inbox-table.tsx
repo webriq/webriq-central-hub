@@ -115,7 +115,7 @@ export function InboxTable({
           </div>
           <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0 max-xl:order-4 max-xl:flex max-xl:max-w-full max-xl:items-baseline max-xl:gap-1.5">
             <span className={STACKED_LABEL}>Account</span>
-            <span className="text-[13px] text-[#3A4565] truncate block">{t.accountName ?? "-"}</span>
+            <span className="text-[13px] text-[#3A4565] truncate block" title={t.accountName ?? undefined}>{t.accountName ?? "-"}</span>
           </Link>
           <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0 max-xl:order-2 max-xl:shrink-0">
             <span className="text-[11px] font-mono text-[#5F6A88] truncate block" title={formatFullDateTime(t.receivedAt)}>
