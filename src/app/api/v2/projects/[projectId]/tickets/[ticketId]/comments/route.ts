@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { uploaderNamesById } from "@/lib/uploads/asset-uploader";
 import { adminClient } from "@/lib/supabase/admin";
 import { touchProject } from "@/lib/projects/touch-project";
 import { scheduleCommentMentionNotifications } from "@/lib/comments/notify-mentions";
@@ -79,17 +80,19 @@ export async function GET(
   }
 
   const commentIds = (comments ?? []).map((c) => c.id);
-  const attachmentsByComment = new Map<string, { id: string; filename: string; size: number | null }[]>();
+  const attachmentsByComment = new Map<string, { id: string; filename: string; size: number | null; uploader_name: string | null }[]>();
   if (commentIds.length > 0) {
     const { data: attachments } = await supabase
       .from("attachments")
-      .select("id, filename, size, entity_id")
+      .select("id, filename, size, entity_id, uploaded_by")
       .eq("entity_type", "comment")
       .in("entity_id", commentIds)
       .order("created_at", { ascending: true });
+    // Task 514 — uploader names via one RLS-scoped lookup; unknown/unreadable -> null ("by Unknown").
+    const uploaderNames = await uploaderNamesById(supabase, (attachments ?? []).map((a) => a.uploaded_by));
     for (const a of attachments ?? []) {
       const list = attachmentsByComment.get(a.entity_id) ?? [];
-      list.push({ id: a.id, filename: a.filename, size: a.size });
+      list.push({ id: a.id, filename: a.filename, size: a.size, uploader_name: (a.uploaded_by && uploaderNames.get(a.uploaded_by)) || null });
       attachmentsByComment.set(a.entity_id, list);
     }
   }

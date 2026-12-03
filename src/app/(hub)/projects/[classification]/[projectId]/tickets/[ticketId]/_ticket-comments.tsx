@@ -45,7 +45,7 @@ const COMMENT_ATTACHMENT_MIME_TYPES = [
   ...POWERPOINT_MIME_TYPES,
 ];
 
-type CommentAttachment = { id: string; filename: string; size: number | null };
+type CommentAttachment = { id: string; filename: string; size: number | null; uploader_name?: string | null };
 // Task 257, Requirement E — Zoho-imported comments carry attachment *metadata* only
 // (`issue_comments.source_meta.attachments`, populated by zoho-import/ticket-comments/route.ts)
 // with no download URL and no matching `attachments` table row — the actual files were never
@@ -397,6 +397,7 @@ export function TicketComments({
                           key={file.id}
                           filename={file.filename}
                           size={file.size}
+                          uploaderName={file.uploader_name}
                           thumbnail={<AttachmentThumbnail filename={file.filename} fetchUrl={fetchUrl} />}
                           actions={actions}
                           onClick={() => setViewing({ commentId: c.id, attachment: file })}

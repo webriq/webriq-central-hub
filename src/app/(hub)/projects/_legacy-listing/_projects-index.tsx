@@ -88,7 +88,9 @@ export default function ProjectsIndex({
 
   // URL-driven filter values — server is the source of truth.
   const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
-  const statusSelected = parseMultiParam(searchParams.get("status"), STATUS_OPTIONS);
+  const statusSelected = parseMultiParam(searchParams.get("status"), STATUS_OPTIONS, "archived");
+  // Default = every status except Archived (what "All" covers); the URL param is absent then.
+  const statusIsDefault = statusSelected.length === STATUS_OPTIONS.length - 1 && !statusSelected.includes("archived");
   const sortValue = searchParams.get("sort") ?? "recent";
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -154,11 +156,12 @@ export default function ProjectsIndex({
     window.history.pushState(null, "", buildUrl({ view: next === "grid" ? "grid" : null }));
   }
 
-  // Encodes a checkbox-group selection back into the URL: a full selection clears the
+  // Encodes a checkbox-group selection back into the URL: the default selection (all but Archived) clears the
   // param entirely (equivalent "All"/unfiltered state, keeps URLs clean), an empty
   // selection writes an explicit empty string, otherwise a comma-separated list.
   function handleMultiChange(key: "status", next: string[], optionsCount: number) {
-    const value = next.length === optionsCount ? null : next.length === 0 ? "" : next.join(",");
+    const isDefault = next.length === optionsCount - 1 && !next.includes("archived");
+    const value = isDefault ? null : next.length === 0 ? "" : next.join(",");
     navigate(buildUrl({ [key]: value, page: 1 }));
   }
 
@@ -166,7 +169,7 @@ export default function ProjectsIndex({
   const hasPrev = page > 1;
   const showPagination = total > 0;
   const isFiltered = !!searchInput
-    || statusSelected.length !== STATUS_OPTIONS.length
+    || !statusIsDefault
     || !!customerFilter;
 
   return (
@@ -233,6 +236,7 @@ export default function ProjectsIndex({
               options={STATUS_OPTIONS}
               selected={statusSelected}
               onChange={(next) => handleMultiChange("status", next, STATUS_OPTIONS.length)}
+              excludeFromAll="archived"
             />
 
             {/* Sort */}

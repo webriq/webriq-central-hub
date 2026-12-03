@@ -81,7 +81,7 @@ export function SharePickerMenu(p: Props) {
                   p.activeId === id && "bg-[#F0F7FF] outline-2 -outline-offset-2 outline-[#007BFF]",
                 )}
               >
-                <PersonAvatar id={person.id} name={person.name} size={24} avatarUrl={person.avatarUrl} />
+                <PersonAvatar id={person.id} name={person.name} size={24} avatarUrl={person.avatarUrl} presence />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium text-[#0B1533]">{person.name}</span>
                   <span className="block truncate text-[11px] text-[#5F6A88]">{roleLabelOf(person, p.allRoles)}</span>

@@ -20,6 +20,7 @@ type FlatAttachment = {
   id: string;
   filename: string;
   size: number | null;
+  uploaderName: string | null;
   fetchUrl: string;
 };
 
@@ -43,6 +44,7 @@ export default function AttachmentsTab({
       id: a.id,
       filename: a.filename,
       size: a.size,
+      uploaderName: a.uploaderName,
       fetchUrl: `/api/desk/tickets/${inboxId}/messages/${m.id}/attachments/${a.id}/file-url`,
     }))
   );
@@ -75,7 +77,7 @@ export default function AttachmentsTab({
 
   return (
     <div className="px-5 py-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-4 gap-3">
         {attachments.map((file) => {
           const actions: AttachmentAction[] = [
             { label: "View", icon: ExternalLink, onClick: () => setViewing(file) },
@@ -87,6 +89,7 @@ export default function AttachmentsTab({
               key={file.id}
               filename={file.filename}
               size={file.size}
+              uploaderName={file.uploaderName}
               thumbnail={<AttachmentThumbnail filename={file.filename} fetchUrl={file.fetchUrl} />}
               actions={actions}
               onClick={() => setViewing(file)}

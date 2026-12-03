@@ -112,7 +112,9 @@ export default function V2ProjectsListing({
 
   const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const statusSelected = parseMultiParam(searchParams.get("status"), STATUS_OPTIONS);
+  const statusSelected = parseMultiParam(searchParams.get("status"), STATUS_OPTIONS, "archived");
+  // Default = every status except Archived (what "All" covers); the URL param is absent then.
+  const statusIsDefault = statusSelected.length === STATUS_OPTIONS.length - 1 && !statusSelected.includes("archived");
   const sortValue = searchParams.get("sort") ?? "recent";
   // Derived from activeTabId rather than taken as a separate prop — the label is fully
   // determined by the tab id, so a second prop would just be state that could drift from it.
@@ -166,11 +168,12 @@ export default function V2ProjectsListing({
     startTransition(() => router.push(url));
   }
 
-  // Encodes a checkbox-group selection back into the URL: a full selection clears the param
+  // Encodes a checkbox-group selection back into the URL: the default selection (all but Archived) clears the param
   // entirely (equivalent "All"/unfiltered state, keeps URLs clean), an empty selection writes
   // an explicit empty string, otherwise a comma-separated list. Mirrors /projects.
   function handleMultiChange(key: "status", next: string[], optionsCount: number) {
-    const value = next.length === optionsCount ? null : next.length === 0 ? "" : next.join(",");
+    const isDefault = next.length === optionsCount - 1 && !next.includes("archived");
+    const value = isDefault ? null : next.length === 0 ? "" : next.join(",");
     navigate(buildUrl({ [key]: value, page: 1 }));
   }
 
@@ -188,7 +191,7 @@ export default function V2ProjectsListing({
   // The active tab is not a "filter" for this purpose — an empty tab with no search/status
   // narrowing is the "nothing here yet" empty state, not the "no match" one.
   const isFiltered = (searchParams.get("search") ?? "").length > 0
-    || statusSelected.length !== STATUS_OPTIONS.length;
+    || !statusIsDefault;
 
   const roleEditable = role === "marketing" || role === "admin" || role === "super_admin" || role === "pm";
   // A gated role (marketing, as of task 291 — pm moved into roleEditable above) that's a
@@ -214,7 +217,7 @@ export default function V2ProjectsListing({
     <div>
       {/* ── Sticky header (title row + toolbar row) ─────────────────────────── */}
       <div className={cn("sticky top-0 z-20 bg-[#F4F6FB] transition-shadow duration-150", scrolled && "shadow-[0_1px_0_0_rgba(7,17,51,0.06)]")}>
-        <div className="max-w-350 mx-auto px-8 pt-6 pb-4">
+        <div className="max-w-350 mx-auto px-4 sm:px-8 pt-6 pb-4">
           <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
             <div>
               <p className="text-[13px] text-[#5F6A88]">
@@ -225,10 +228,10 @@ export default function V2ProjectsListing({
                 {`${total} ${classificationLabel} project${total === 1 ? "" : "s"}`}
               </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 flex-wrap">
               <Link
                 href={classificationStatusReportHref(activeTabId)}
-                className="inline-flex items-center gap-2 px-[15px] py-2 rounded-full border text-[12px] font-semibold transition-colors cursor-pointer border-[#E2E7F2] bg-white text-[#3A4565] hover:border-[#A8C6F5] hover:text-[#0B1533]"
+                className="inline-flex items-center gap-2 px-[15px] py-2 min-h-11 sm:min-h-0 rounded-full border text-[12px] font-semibold transition-colors cursor-pointer border-[#E2E7F2] bg-white text-[#3A4565] hover:border-[#A8C6F5] hover:text-[#0B1533]"
               >
                 <ClipboardList size={14} /> Status Report
               </Link>
@@ -236,13 +239,13 @@ export default function V2ProjectsListing({
                 <>
                   <Link
                     href={V2_ROUTES.PROJECTS_IMPORT}
-                    className="inline-flex items-center gap-2 px-[15px] py-2 rounded-full border text-[12px] font-semibold transition-colors cursor-pointer border-[#E2E7F2] bg-white text-[#3A4565] hover:border-[#A8C6F5] hover:text-[#0B1533]"
+                    className="inline-flex items-center gap-2 px-[15px] py-2 min-h-11 sm:min-h-0 rounded-full border text-[12px] font-semibold transition-colors cursor-pointer border-[#E2E7F2] bg-white text-[#3A4565] hover:border-[#A8C6F5] hover:text-[#0B1533]"
                   >
                     <Upload size={14} /> Import Project
                   </Link>
                   <Link
                     href={V2_ROUTES.PROJECTS_NEW}
-                    className="inline-flex items-center gap-2 px-[15px] py-2 rounded-full text-[12px] font-semibold transition-colors cursor-pointer bg-[#FB914E] text-[#471F02] hover:bg-[#E2762F] hover:text-white"
+                    className="inline-flex items-center gap-2 px-[15px] py-2 min-h-11 sm:min-h-0 rounded-full text-[12px] font-semibold transition-colors cursor-pointer bg-[#FB914E] text-[#471F02] hover:bg-[#E2762F] hover:text-white"
                   >
                     <Plus size={14} /> New Project
                   </Link>
@@ -277,6 +280,7 @@ export default function V2ProjectsListing({
               options={STATUS_OPTIONS}
               selected={statusSelected}
               onChange={(next) => handleMultiChange("status", next, STATUS_OPTIONS.length)}
+              excludeFromAll="archived"
             />
 
             {/* Sort — pill style matching /projects' SortSelect (task 224 follow-up amendment;
@@ -355,7 +359,7 @@ export default function V2ProjectsListing({
       </div>
 
       {/* ── Scrollable content ───────────────────────────────────────────────── */}
-      <div className="max-w-350 mx-auto px-8 py-5">
+      <div className="max-w-350 mx-auto px-4 sm:px-8 py-5">
       {isPending ? (
         view === "list" ? <RowSkeletonList count={pageSize} /> : <CardSkeletonGrid count={pageSize} />
       ) : projects.length === 0 && !isFiltered ? (

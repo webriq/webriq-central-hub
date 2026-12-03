@@ -82,6 +82,7 @@ export default async function HubLayout({ children }: { children: React.ReactNod
   return (
     <PermissionsProvider value={permissionsByRole}>
       <V2HubShell
+        userId={userId}
         userRole={userRole}
         departmentName={departmentName}
         displayName={userDisplayName}

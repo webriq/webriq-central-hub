@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { ASSET_UPLOADER_SELECT, withUploaderName } from "@/lib/uploads/asset-uploader";
 
 async function getRequesterRole(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
@@ -33,18 +34,39 @@ export async function GET(
 
     const myRole = await getRequesterRole(supabase, user.id);
     const { customerId } = await params;
-    const { data, error } = await supabase
+    type AssetListRow = Record<string, unknown> & {
+      allowed_roles: string[] | null;
+      allowed_user_ids: string[] | null;
+      uploader?: { full_name: string | null } | null;
+    };
+    let rows = null as AssetListRow[] | null;
+    const first = await supabase
       .from("customer_assets")
-      .select("*, uploader:profiles!customer_assets_uploaded_by_fkey(full_name)")
+      .select(ASSET_UPLOADER_SELECT)
       .eq("customer_id", customerId)
       .order("created_at", { ascending: true });
+    let error = first.error;
+    rows = first.data as unknown as AssetListRow[] | null;
+
+    // Migration 096 may be unapplied (missing column/FK): retry without the uploader embed so
+    // the listing still loads; uploader_name then falls back to null ("Unknown" in the UI).
+    if (error) {
+      console.warn("GET /api/customers/[customerId]/assets: uploader embed failed, retrying without it:", error.message);
+      const retry = await supabase
+        .from("customer_assets")
+        .select("*")
+        .eq("customer_id", customerId)
+        .order("created_at", { ascending: true });
+      rows = retry.data as unknown as AssetListRow[] | null;
+      error = retry.error;
+    }
 
     if (error) {
       console.error("GET /api/customers/[customerId]/assets error:", error);
       return NextResponse.json({ error: "Failed to fetch assets" }, { status: 500 });
     }
 
-    const visible = (data ?? [])
+    const visible = (rows ?? [])
       .filter((a) => canSeeAsset(myRole, user.id, a.allowed_roles, a.allowed_user_ids))
       .map(({ uploader, ...a }) => ({ ...a, uploader_name: uploader?.full_name ?? null }));
     return NextResponse.json(visible);
@@ -122,9 +144,7 @@ export async function POST(
       return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
     }
 
-    const { data, error } = await supabase
-      .from("customer_assets")
-      .insert({
+    const row = {
         customer_id: customerId,
         type,
         label: label.trim(),
@@ -140,17 +160,27 @@ export async function POST(
         phase_number: Number.isInteger(phase_number) ? phase_number : null,
         project_id: project_id ?? null,
         folder_id: folder_id ?? null,
-        uploaded_by: user.id,
-      })
+    };
+    let { data, error } = await supabase
+      .from("customer_assets")
+      .insert({ ...row, uploaded_by: user.id })
       .select()
       .single();
 
-    if (error) {
+    // Migration 096 may be unapplied on this environment: 42703 (Postgres) or PGRST204 (PostgREST
+    // schema cache) means `uploaded_by` doesn't exist. Retry once without it; the row then reads
+    // back with no uploader ("Unknown" in the UI).
+    if (error && (error.code === "42703" || error.code === "PGRST204")) {
+      console.warn("POST /api/customers/[customerId]/assets: uploaded_by missing, retrying without it:", error.message);
+      ({ data, error } = await supabase.from("customer_assets").insert(row).select().single());
+    }
+
+    if (error || !data) {
       console.error("POST /api/customers/[customerId]/assets error:", error);
       return NextResponse.json({ error: "Failed to create asset" }, { status: 500 });
     }
 
-    return NextResponse.json(data, { status: 201 });
+    return NextResponse.json(await withUploaderName(supabase, data), { status: 201 });
   } catch (err) {
     console.error("POST /api/customers/[customerId]/assets unexpected error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

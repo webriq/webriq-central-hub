@@ -208,7 +208,7 @@ export default function NotificationBell() {
       <button
         aria-label="Notifications"
         onClick={openDrawer}
-        className={`relative p-1.5 rounded-lg text-[#5F6A88] hover:bg-[#F4F6FB] hover:text-[#3A4565] ${HOVER_TRANSITION} cursor-pointer ${FOCUS_RING}`}
+        className={`relative p-1.5 max-md:flex max-md:size-11 max-md:items-center max-md:justify-center rounded-lg text-[#5F6A88] hover:bg-[#F4F6FB] hover:text-[#3A4565] ${HOVER_TRANSITION} cursor-pointer ${FOCUS_RING}`}
       >
         <Bell size={18} />
         {unreadCount > 0 && (

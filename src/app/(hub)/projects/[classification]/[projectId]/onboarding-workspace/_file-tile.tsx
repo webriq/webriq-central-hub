@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileText, Trash2, ExternalLink, Pencil, FolderInput, Lock, History, Download, Link2 } from "lucide-react";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { AssetRow, StaffPerson } from "./_wizard-v2-types";
-import { textPrimary, textMuted, formatFileSize } from "./_shared-ui";
+import { textPrimary, textMuted, formatFileSize, uploaderByLabel } from "./_shared-ui";
 import { InlinePermissionsPanel, permissionSummary } from "./_permission-picker";
 import { FileTypeTile, HtmlPreview, MarkdownPreview, CsvPreview, FilePreviewModal } from "./_file-previews";
 import { isBrowserImage } from "@/config/design-file-types";
@@ -225,7 +225,11 @@ export function FileTile({
             </div>
             <div className="min-w-0 flex-1">
               <p className={cn("text-[12.5px] font-medium truncate", textPrimary)} title={asset.file_name ?? asset.label}>{asset.file_name ?? asset.label}</p>
-              <p className={cn("text-[10.5px]", textMuted)}>{formatFileSize(asset.file_size)} · Uploaded {formatRelativeTime(asset.created_at)}</p>
+              <p className={cn("text-[10.5px] md:truncate", textMuted)}>
+                <span className="block truncate md:inline">{formatFileSize(asset.file_size)} · Uploaded {formatRelativeTime(asset.created_at)}</span>
+                {" "}
+                <span className="block truncate md:inline" title={uploaderByLabel(asset.uploader_name)}>{uploaderByLabel(asset.uploader_name)}</span>
+              </p>
             </div>
             {hasVersions ? <VersionBadge versionCount={versionCount!} olderVersions={olderVersions ?? []} /> : null}
             <PermissionBadge allowedRoles={asset.allowed_roles} allowedUserIds={asset.allowed_user_ids} />
@@ -259,12 +263,15 @@ export function FileTile({
           <div className="flex-1 min-h-0 mx-2 mb-2 rounded-md overflow-hidden bg-[#F4F6FB]">
             <FileThumbnail asset={asset} customerId={customerId} />
           </div>
-          <div className="flex items-center justify-between gap-1 px-2 pb-2 shrink-0">
-            <span className={cn("text-[9.5px] truncate", textMuted)}>{formatFileSize(asset.file_size)}</span>
-            <span className="flex items-center gap-1 shrink-0">
-              {hasVersions ? <VersionBadge versionCount={versionCount!} olderVersions={olderVersions ?? []} /> : null}
-              <PermissionBadge allowedRoles={asset.allowed_roles} allowedUserIds={asset.allowed_user_ids} />
-            </span>
+          <div className="flex flex-col gap-0.5 px-2 pb-2 shrink-0">
+            <div className="flex items-center justify-between gap-1">
+              <span className={cn("text-[9.5px] truncate min-w-0", textMuted)}>{formatFileSize(asset.file_size)}</span>
+              <span className="flex items-center gap-1 shrink-0">
+                {hasVersions ? <VersionBadge versionCount={versionCount!} olderVersions={olderVersions ?? []} /> : null}
+                <PermissionBadge allowedRoles={asset.allowed_roles} allowedUserIds={asset.allowed_user_ids} />
+              </span>
+            </div>
+            <span className={cn("block text-[9.5px] truncate", textMuted)} title={uploaderByLabel(asset.uploader_name)}>{uploaderByLabel(asset.uploader_name)}</span>
           </div>
         </button>
         <div className="absolute top-2 right-2"><ActionsMenu actions={actions} /></div>

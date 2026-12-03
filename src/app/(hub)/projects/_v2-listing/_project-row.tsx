@@ -46,7 +46,7 @@ export function ProjectRow(props: ProjectListEntryProps) {
     >
       <div
         className={cn(
-          "flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 rounded-[14px] border bg-white px-4 py-3 transition-colors",
+          "flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2 rounded-[14px] border bg-white px-4 py-3 transition-colors",
           showMenu && "pr-11",
           editable ? "border-[#E2E7F2] hover:border-[#A8C6F5] cursor-pointer" : "border-[#EDF0F7]"
         )}
@@ -69,23 +69,23 @@ export function ProjectRow(props: ProjectListEntryProps) {
           </div>
         </div>
 
-        {/* Every column after the identity has a fixed width on md+, so columns line up across
+        {/* Every column after the identity has a fixed width on xl+ (below that the row wraps like on a phone, so it never overflows beside the sidebar), so columns line up across
             rows like a table even though each row is its own card. */}
 
         {/* Status — top line on mobile (next to identity), far right on md+ */}
-        <div className="shrink-0 md:order-last md:w-24 md:flex md:justify-end">
+        <div className="shrink-0 xl:order-last xl:w-24 xl:flex xl:justify-end">
           <OnboardingStatusPill status={item.status} />
         </div>
 
         {/* Line break on mobile */}
-        <div className="basis-full h-0 md:hidden" />
+        <div className="basis-full h-0 xl:hidden" />
 
-        <ProjectPhaseLine item={item} className="shrink-0 md:w-52" />
+        <ProjectPhaseLine item={item} className="shrink-0 xl:w-52" />
 
         {/* Fixed-width Day label → every bar is the same length. */}
-        <ProjectProgress item={item} className="flex-1 md:flex-none md:w-72 min-w-0" barClassName="flex-1" labelClassName="md:w-36" />
+        <ProjectProgress item={item} className="flex-1 xl:flex-none xl:w-72 min-w-0" barClassName="flex-1" labelClassName="shrink min-w-0 truncate xl:w-36 xl:shrink-0 xl:overflow-visible xl:whitespace-normal xl:text-clip" />
 
-        <div className="shrink-0 md:w-36 flex md:justify-end">
+        <div className="shrink-0 xl:w-36 flex xl:justify-end">
           <AvatarStack members={item.members} />
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { uploaderNamesById } from "@/lib/uploads/asset-uploader";
 import { getTicketEditPermission } from "@/lib/tickets/permissions";
 import { extensionInfoFor, isHardBlockedFilename, MAX_FILES } from "@/config/attachment-types";
 import { verifyUploadedObject } from "@/lib/uploads/attachment-storage";
@@ -39,7 +40,7 @@ export async function GET(
 
   const { data: issueAttachments, error } = await supabase
     .from("attachments")
-    .select("id, filename, size, created_at")
+    .select("id, filename, size, created_at, uploaded_by")
     .eq("entity_type", "issue")
     .eq("entity_id", ticket.id)
     .order("created_at", { ascending: true });
@@ -57,7 +58,7 @@ export async function GET(
   const commentIds = (comments ?? []).map((c) => c.id);
 
   type MergedAttachment = {
-    id: string; filename: string; size: number | null; created_at: string;
+    id: string; filename: string; size: number | null; created_at: string; uploaded_by: string | null;
     source: "ticket" | "comment"; commentId: string | null; fetchUrl: string;
   };
 
@@ -71,7 +72,7 @@ export async function GET(
   if (commentIds.length > 0) {
     const { data: commentAttachments } = await supabase
       .from("attachments")
-      .select("id, filename, size, created_at, entity_id")
+      .select("id, filename, size, created_at, entity_id, uploaded_by")
       .eq("entity_type", "comment")
       .in("entity_id", commentIds)
       .order("created_at", { ascending: true });
@@ -82,6 +83,7 @@ export async function GET(
         filename: a.filename,
         size: a.size,
         created_at: a.created_at,
+        uploaded_by: a.uploaded_by,
         source: "comment",
         commentId: a.entity_id,
         fetchUrl: `/api/v2/projects/${projectId}/tickets/${ticketId}/comments/${a.entity_id}/attachments/${a.id}/file-url`,
@@ -91,7 +93,10 @@ export async function GET(
 
   merged.sort((a, b) => a.created_at.localeCompare(b.created_at));
 
-  return NextResponse.json(merged);
+  // Task 514 — `uploaded_by` references auth.users, so names come from one RLS-scoped profiles
+  // lookup; null (Zoho import, deleted user, unreadable profile) renders "by Unknown".
+  const names = await uploaderNamesById(supabase, merged.map((a) => a.uploaded_by));
+  return NextResponse.json(merged.map(({ uploaded_by, ...a }) => ({ ...a, uploader_name: (uploaded_by && names.get(uploaded_by)) || null })));
 }
 
 export async function POST(

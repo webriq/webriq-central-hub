@@ -1,5 +1,6 @@
 "use client";
 
+import { uploaderByLabel } from "@/lib/uploads/uploader-label";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -15,7 +16,7 @@ import { uploadViaSignedUrl } from "@/app/(hub)/projects/[classification]/[proje
 import ProgrammeTab from "./_programme-tab";
 
 type ClassificationRow = Database["public"]["Tables"]["classification_records"]["Row"];
-type AssetRow = Database["public"]["Tables"]["customer_assets"]["Row"];
+type AssetRow = Database["public"]["Tables"]["customer_assets"]["Row"] & { uploader_name?: string | null };
 type CustomerDeskContact = Pick<
   Database["public"]["Tables"]["contacts"]["Row"],
   "id" | "first_name" | "last_name" | "email" | "secondary_email" | "phone" | "mobile" | "title"
@@ -1715,7 +1716,7 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
 
 
       {/* Page content */}
-      <div className="p-6 max-w-5xl mx-auto">
+      <div className="p-0 sm:p-6 max-w-5xl mx-auto">
           <button
             onClick={() => router.push(V2_ROUTES.CUSTOMERS)}
             className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-500 hover:text-brand transition-colors bg-transparent border-none cursor-pointer mb-3 p-0"
@@ -2247,12 +2248,13 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                       hasUserRestriction ? `${asset.allowed_user_ids!.length} ${asset.allowed_user_ids!.length === 1 ? "person" : "people"}` : null,
                     ].filter(Boolean).join(" + ");
                     return (
-                      <div key={asset.id} className={cn("flex items-center gap-3 py-2.5 px-3 rounded-lg border", isDark ? "border-white/[0.06] bg-white/[0.03]" : "border-slate-100 bg-slate-50/50")}>
+                      <div key={asset.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5 px-3 rounded-lg border lg:flex-nowrap", isDark ? "border-white/[0.06] bg-white/[0.03]" : "border-slate-100 bg-slate-50/50")}>
                         <span className={cn("text-[10px] font-bold rounded px-1.5 py-px shrink-0", assetTypeCls(asset.type, isDark))}>
                           {ASSET_TYPE_LABELS[asset.type]}
                         </span>
-                        <span className={cn("text-[12px] font-semibold shrink-0 min-w-20", isDark ? "text-slate-300" : "text-slate-700")}>{asset.label}</span>
-                        <div className="flex-1 min-w-0">
+                        <div className="order-last flex w-full min-w-0 flex-col gap-0.5 lg:order-none lg:w-auto lg:flex-1 lg:flex-row lg:items-center lg:gap-3">
+                        <span className={cn("text-[12px] font-semibold min-w-0 truncate lg:shrink-0 lg:min-w-20 lg:max-w-40", isDark ? "text-slate-300" : "text-slate-700")} title={asset.label}>{asset.label}</span>
+                        <div className="min-w-0 lg:flex-1">
                           {asset.type === "credential" ? (
                             <div className="flex flex-col gap-0.5">
                               {credentialFields.map((field, i) => (
@@ -2263,20 +2265,24 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                               ))}
                             </div>
                           ) : asset.type === "file" ? (
-                            <span className="text-[12px] text-slate-500 truncate">
-                              {asset.file_name}
-                              {asset.file_size ? ` (${(asset.file_size / 1024).toFixed(0)} KB)` : ""}
-                            </span>
+                            <div className="min-w-0 text-[12px] text-slate-500 lg:truncate">
+                              {/* Below lg: size and "by X" each get their own line, and the filename is dropped when the label already shows it. From lg up it is one inline line. */}
+                              <span className={cn("block min-w-0 truncate lg:inline", asset.label === asset.file_name && "max-lg:hidden")} title={asset.file_name ?? undefined}>{asset.file_name}</span>
+                              {asset.file_size ? <span className="block min-w-0 truncate lg:inline">{` (${(asset.file_size / 1024).toFixed(0)} KB)`}</span> : null}
+                              <span className="hidden lg:inline"> · </span>
+                              <span className="block min-w-0 truncate lg:inline" title={uploaderByLabel(asset.uploader_name)}>{uploaderByLabel(asset.uploader_name)}</span>
+                            </div>
                           ) : (
                             <span className="text-[12px] text-slate-500 font-mono truncate">{asset.value}</span>
                           )}
+                        </div>
                         </div>
                         {(hasRoleRestriction || hasUserRestriction) && (
                           <span className="text-[10px] font-medium text-slate-400 border border-slate-200 rounded-full px-2 py-0.5 shrink-0 whitespace-nowrap">
                             {permissionBadge}
                           </span>
                         )}
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="ml-auto flex items-center gap-1.5 shrink-0 lg:ml-0">
                           {asset.masked && (
                             <button
                               onClick={() => setRevealedAssets(prev => {
@@ -2589,6 +2595,7 @@ function ResponsesView({ product, isDark }: { product: CustomerProductRow; isDar
                         ? value.join(", ")
                         : typeof value === "object" && "url" in (value as object)
                           ? (
+                            <>
                             <a
                               href={(value as UploadedFile).url}
                               target="_blank"
@@ -2597,12 +2604,16 @@ function ResponsesView({ product, isDark }: { product: CustomerProductRow; isDar
                             >
                               {(value as UploadedFile).filename}
                             </a>
+                            <span className={cn("ml-1.5 text-[11px] font-normal", isDark ? "text-slate-500" : "text-slate-400")}>
+                              · by {product.customer_id}
+                            </span>
+                            </>
                           )
                           : String(value);
                 return (
                   <div key={field.name} className={cn("flex gap-3 py-2 border-b last:border-0", isDark ? "border-white/[0.04]" : "border-slate-50")}>
                     <span className="text-[11px] text-slate-400 w-44 shrink-0 pt-px">{field.label}</span>
-                    <span className={cn("text-[13px] font-medium flex-1 break-words", isDark ? "text-slate-300" : "text-slate-800")}>{displayValue}</span>
+                    <span className={cn("text-[13px] font-medium flex-1 min-w-0 break-words", isDark ? "text-slate-300" : "text-slate-800")}>{displayValue}</span>
                   </div>
                 );
               })}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PresenceDot } from "@/components/presence/presence-dot";
 import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { Check, ChevronDown, Search, X } from "lucide-react";
@@ -53,12 +54,15 @@ export function Avatar({
   name,
   avatarUrl,
   size = "md",
+  userId,
 }: {
   name: string | null;
   avatarUrl: string | null;
   size?: keyof typeof AVATAR_SIZE;
+  // Task 508 — pass the user id to show an online/offline dot (picker rows only).
+  userId?: string;
 }) {
-  return (
+  const circle = (
     <div
       className={cn(
         "rounded-full flex items-center justify-center font-semibold text-white shrink-0 overflow-hidden",
@@ -73,6 +77,13 @@ export function Avatar({
         initialsFor(name)
       )}
     </div>
+  );
+  if (!userId) return circle;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {circle}
+      <PresenceDot userId={userId} size="sm" />
+    </span>
   );
 }
 
@@ -295,7 +306,7 @@ export function AssigneeMultiSelect({
                       isAssigned && "bg-[#F0F7FF]"
                     )}
                   >
-                    <Avatar name={m.full_name} avatarUrl={m.avatar_url} />
+                    <Avatar name={m.full_name} avatarUrl={m.avatar_url} userId={m.id} />
                     <span className={cn("flex-1 truncate", isAssigned ? "font-medium text-[#0B1533]" : "text-[#3A4565]")}>
                       {m.full_name ?? "Unknown"}
                     </span>

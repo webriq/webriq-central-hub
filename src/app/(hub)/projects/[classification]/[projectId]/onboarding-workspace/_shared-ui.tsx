@@ -36,6 +36,8 @@ export function formatFileSize(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+export { shortUploaderName, uploaderByLabel } from "@/lib/uploads/uploader-label";
+
 export function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, "").trim();
 }

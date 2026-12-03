@@ -42,7 +42,7 @@ export default async function CustomerProfilePage({ params }: CustomerProfilePag
   }
 
   return (
-    <div className="px-8 py-6 max-w-240 mx-auto">
+    <div className="px-4 sm:px-8 py-6 max-w-240 mx-auto">
       <CustomerProfileClient
         customer={customer}
         zohoPortalName={process.env.NEXT_PUBLIC_ZOHO_PORTAL_NAME ?? ""}

@@ -56,7 +56,7 @@ function RecipientRow({
     <div className="flex items-start gap-2 text-[12px]">
       <span className="w-9 shrink-0 pt-1 font-medium text-[#5F6A88]">{label}</span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 max-md:gap-x-2 max-md:gap-y-3">
           {emails.map((email) => (
             <span
               key={email}
@@ -68,7 +68,7 @@ function RecipientRow({
                 disabled={disabled}
                 onClick={() => onChange(emails.filter((e) => e !== email))}
                 aria-label={`Remove ${email}`}
-                className="rounded-full p-0.5 text-[#5F6A88] transition-colors hover:bg-[#D6E4FB] hover:text-[#0B1533] disabled:opacity-40"
+                className="relative rounded-full p-0.5 text-[#5F6A88] transition-colors hover:bg-[#D6E4FB] hover:text-[#0B1533] disabled:opacity-40 max-md:after:absolute max-md:after:-inset-x-1.5 max-md:after:-inset-y-3.5 max-md:after:content-['']"
               >
                 <X size={11} />
               </button>
@@ -101,7 +101,7 @@ function RecipientRow({
               }
             }}
             onBlur={() => commit(draft)}
-            className="min-w-32 flex-1 bg-transparent py-0.5 text-[12px] text-[#3A4565] outline-none placeholder:text-[#9AA3BC] disabled:cursor-not-allowed"
+            className="min-w-32 max-md:min-w-16 flex-1 bg-transparent py-0.5 text-[12px] text-[#3A4565] outline-none placeholder:text-[#9AA3BC] disabled:cursor-not-allowed"
           />
         </div>
         {invalid && <div className="mt-0.5 text-[11px] text-[#C0392B]">Not a valid email: {invalid}</div>}
@@ -160,8 +160,8 @@ export default function ReplyComposer({
         </div>
         {recipientsEditable ? (
           <>
-            <div className="flex items-start gap-2">
-              <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-2 max-md:flex-wrap">
+              <div className="min-w-0 flex-1 max-md:basis-full">
                 <RecipientRow
                   label="To"
                   emails={recipients.to}
@@ -169,12 +169,12 @@ export default function ReplyComposer({
                   disabled={saving}
                 />
               </div>
-              <div className="flex shrink-0 gap-2 pt-1 text-[11px] font-medium">
+              <div className="flex shrink-0 gap-2 pt-1 text-[11px] font-medium max-md:ml-9 max-md:pt-0">
                 {!showCc && (
                   <button
                     type="button"
                     onClick={() => setShowCc(true)}
-                    className="text-[#5F6A88] transition-colors hover:text-[#007BFF]"
+                    className="text-[#5F6A88] transition-colors hover:text-[#007BFF] max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center"
                   >
                     Cc
                   </button>
@@ -183,7 +183,7 @@ export default function ReplyComposer({
                   <button
                     type="button"
                     onClick={() => setShowBcc(true)}
-                    className="text-[#5F6A88] transition-colors hover:text-[#007BFF]"
+                    className="text-[#5F6A88] transition-colors hover:text-[#007BFF] max-md:inline-flex max-md:min-h-11 max-md:min-w-11 max-md:items-center max-md:justify-center"
                   >
                     Bcc
                   </button>
@@ -227,7 +227,7 @@ export default function ReplyComposer({
         disabled={editorDisabled}
       />
 
-      <div className="flex items-center justify-between mt-2 gap-3">
+      <div className="flex items-center justify-between mt-2 gap-3 max-md:flex-col max-md:items-stretch">
         {error ? (
           <span className="text-[11px] text-[#C0392B]">{error}</span>
         ) : recipientsEditable && recipients.to.length === 0 ? (
@@ -237,18 +237,18 @@ export default function ReplyComposer({
             Threads onto the latest message — the customer receives it as a reply.
           </span>
         )}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 max-md:justify-end">
           <button
             onClick={onCancel}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#E2E7F2] bg-white text-[#3A4565] text-[12px] font-medium hover:border-[#A8C6F5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full border border-[#E2E7F2] bg-white text-[#3A4565] text-[12px] font-medium hover:border-[#A8C6F5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             Cancel
           </button>
           <button
             onClick={onSend}
             disabled={sendDisabled}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#007BFF] text-white text-[12px] font-medium hover:bg-[#0066D6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full bg-[#007BFF] text-white text-[12px] font-medium hover:bg-[#0066D6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
             {saving ? "Sending…" : "Send"}
           </button>
