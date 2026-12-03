@@ -21,6 +21,7 @@ import { marked } from "marked";
 import * as XLSX from "xlsx";
 import mammoth from "mammoth";
 import { cn } from "@/lib/utils";
+import { uploaderByLabel } from "@/lib/uploads/uploader-label";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { stepKeyToWizardParams } from "./_wizard-step-params";
 
@@ -37,7 +38,8 @@ import SaveIndicator from "@/components/onboarding/save-indicator";
 import { POWERPOINT_MIME_TYPES, POWERPOINT_PREVIEWABLE_MIME_TYPES } from "@/config/powerpoint-types";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
 
-type AssetRow = Database["public"]["Tables"]["customer_assets"]["Row"];
+// Task 514 — `uploader_name` comes from GET/POST /assets (511); absent/null renders "by Unknown".
+type AssetRow = Database["public"]["Tables"]["customer_assets"]["Row"] & { uploader_name?: string | null };
 type AssetFolder = Database["public"]["Tables"]["customer_asset_folders"]["Row"];
 
 type ContactEntry = { fullName: string; position: string; email: string; phone: string; socialMedia: string };
@@ -3502,7 +3504,10 @@ function FileUploadBox({
               <div className="w-6 h-6 rounded-md bg-[#E5F1FF] flex items-center justify-center shrink-0">
                 <FileText size={11} className="text-[#007BFF]" />
               </div>
-              <div className={cn("text-[11.5px] font-medium truncate flex-1", textPrimary)}>{f.file_name}</div>
+              <div className="min-w-0 flex-1">
+                <div className={cn("text-[11.5px] font-medium truncate", textPrimary)}>{f.file_name}</div>
+                <div title={uploaderByLabel(f.uploader_name ?? null)} className={cn("text-[10px] truncate", textMuted)}>{uploaderByLabel(f.uploader_name ?? null)}</div>
+              </div>
               {onView && (
                 <IconTip label="View">
                   <button
@@ -4537,6 +4542,7 @@ function StorageFileExplorer({
                               <div className="flex-1 min-h-0 mx-2 mb-2 rounded-md overflow-hidden bg-[#F4F6FB]">
                                 <FileThumbnail asset={f} customerId={customerId} />
                               </div>
+                              <span title={uploaderByLabel(f.uploader_name ?? null)} className={cn("block truncate px-2 pb-0.5 text-[9.5px] shrink-0", textMuted)}>{uploaderByLabel(f.uploader_name ?? null)}</span>
                               <div className="flex items-center justify-between px-2 pb-2 shrink-0">
                                 <span className={cn("text-[9.5px]", textMuted)}>{formatFileSize(f.file_size)}</span>
                                 <span className={cn(
@@ -4585,6 +4591,7 @@ function StorageFileExplorer({
                               <div className="flex-1 min-w-0">
                                 <div title={f.file_name ?? "Untitled file"} className={cn("text-[11.5px] font-medium truncate", textPrimary)}>{f.file_name}</div>
                                 <div className={cn("text-[10px]", textMuted)}>{formatFileSize(f.file_size)}</div>
+                                <div title={uploaderByLabel(f.uploader_name ?? null)} className={cn("text-[10px] truncate", textMuted)}>{uploaderByLabel(f.uploader_name ?? null)}</div>
                               </div>
                               <span className={cn(
                                 "text-[10px] rounded-full px-2 py-0.5 shrink-0 whitespace-nowrap",
@@ -5767,7 +5774,10 @@ function HtmlMockupFileList({
                   <div className="w-6 h-6 rounded-md bg-[#E5F1FF] flex items-center justify-center shrink-0">
                     <FileText size={11} className="text-[#007BFF]" />
                   </div>
-                  <div className={cn("text-[11.5px] font-medium truncate flex-1", textPrimary)}>{f.file_name}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className={cn("text-[11.5px] font-medium truncate", textPrimary)}>{f.file_name}</div>
+                    <div title={uploaderByLabel(f.uploader_name ?? null)} className={cn("text-[10px] truncate", textMuted)}>{uploaderByLabel(f.uploader_name ?? null)}</div>
+                  </div>
                   <IconTip label="View">
                     <button
                       type="button"

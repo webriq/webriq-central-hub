@@ -28,7 +28,7 @@ import { AttachmentGridTile, AttachmentThumbnail, downloadAttachment } from "@/a
 // ticket-native + comment-uploaded attachments; comment-sourced rows are read-only here (delete
 // happens on the parent comment, not this tab).
 type AttachmentRow = {
-  id: string; filename: string; size: number | null; created_at: string;
+  id: string; filename: string; size: number | null; created_at: string; uploader_name?: string | null;
   source: "ticket" | "comment"; commentId: string | null; fetchUrl: string;
 };
 
@@ -118,6 +118,11 @@ export function TicketAttachments({
               fetchUrl: `/api/v2/projects/${projectId}/tickets/${ticketId}/attachments/${row.id}/file-url`,
             };
             setAttachments((prev) => (prev.some((a) => a.id === shaped.id) ? prev : [...prev, shaped]));
+            // Task 514 — the realtime row carries no uploader name; re-read the list so the new tile gets its label.
+            fetch(`/api/v2/projects/${projectId}/tickets/${ticketId}/attachments`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data: AttachmentRow[] | null) => { if (data) setAttachments(data); })
+              .catch(() => {});
           } else if (payload.eventType === "DELETE") {
             const old = payload.old as { id: string; entity_type?: string };
             if (old.entity_type && old.entity_type !== "issue") return;
@@ -171,6 +176,7 @@ export function TicketAttachments({
                 key={file.id}
                 filename={file.filename}
                 size={file.size}
+              uploaderName={file.uploader_name}
                 thumbnail={<AttachmentThumbnail filename={file.filename} fetchUrl={file.fetchUrl} />}
                 actions={actions}
                 onClick={() => setViewing(file)}

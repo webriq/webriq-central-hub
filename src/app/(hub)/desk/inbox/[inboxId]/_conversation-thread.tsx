@@ -19,7 +19,9 @@ import {
 } from "@/app/(hub)/projects/_shared/_attachment-grid-tile";
 import { TaskAttachmentViewerModal } from "@/app/(hub)/projects/[classification]/[projectId]/tasks/[taskId]/_task-attachment-viewer-modal";
 
-export type MessageAttachment = { id: string; filename: string; size: number | null };
+// Task 514 — `uploaderName` is the email's sender (the message's resolved author, falling back to the
+// contact's email); null for system rows, rendered "by Unknown".
+export type MessageAttachment = { id: string; filename: string; size: number | null; uploaderName: string | null };
 
 export type MessageItem = {
   id: string;
@@ -112,6 +114,7 @@ function MessageAttachments({
               key={file.id}
               filename={file.filename}
               size={file.size}
+              uploaderName={file.uploaderName}
               thumbnail={<AttachmentThumbnail filename={file.filename} fetchUrl={file.fetchUrl} />}
               actions={actions}
               onClick={() => setViewing(file)}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FileText, FileSpreadsheet, Image as ImageIcon, Presentation, Video } from "lucide-react";
 import { POWERPOINT_EXTENSIONS } from "@/config/powerpoint-types";
+import { uploaderByLabel } from "@/lib/uploads/uploader-label";
 import { AttachmentAction, AttachmentActionsMenu } from "./_attachment-actions-menu";
 
 // Task 368 — shared grid-tile card for task/ticket attachments, factored out of the near-
@@ -142,6 +143,7 @@ export function AttachmentGridTile({
   thumbnail,
   actions,
   footerRight,
+  uploaderName,
   onClick,
 }: {
   filename: string;
@@ -149,6 +151,8 @@ export function AttachmentGridTile({
   thumbnail: React.ReactNode;
   actions: AttachmentAction[];
   footerRight?: React.ReactNode;
+  // Task 514 — undefined = no uploader data on this surface (no label); null = none recorded ("by Unknown").
+  uploaderName?: string | null;
   onClick: () => void;
 }) {
   return (
@@ -168,9 +172,16 @@ export function AttachmentGridTile({
         <div className="flex-1 min-h-0 mx-2 mb-2 rounded-md overflow-hidden bg-[#F4F6FB]">
           {thumbnail}
         </div>
-        <div className="flex items-center justify-between gap-1 px-2 pb-2 shrink-0">
-          <span className="text-[9.5px] truncate text-[#5F6A88]">{formatFileSize(size)}</span>
-          {footerRight}
+        <div className="flex flex-col gap-0.5 px-2 pb-2 shrink-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[9.5px] truncate text-[#5F6A88]">{formatFileSize(size)}</span>
+            {footerRight}
+          </div>
+          {uploaderName !== undefined && (
+            <span className="block truncate text-[9.5px] text-[#5F6A88]" title={uploaderByLabel(uploaderName)}>
+              {uploaderByLabel(uploaderName)}
+            </span>
+          )}
         </div>
       </button>
       <div className="absolute top-2 right-2">

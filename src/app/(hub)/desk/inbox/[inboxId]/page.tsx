@@ -336,6 +336,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
         id: a.id,
         filename: a.filename,
         size: a.size,
+        // Task 514 — email attachments have no hub uploader: label with the message's sender.
+        uploaderName: m.author_type === "system" ? null : authorName || null,
       })),
       emailMessageId: m.email_message_id,
       recipients: recipientsOf(m.source_meta?.recipients),

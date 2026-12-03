@@ -49,7 +49,7 @@ const COMMENT_ATTACHMENT_MIME_TYPES = [
   ...POWERPOINT_MIME_TYPES,
 ];
 
-type CommentAttachment = { id: string; filename: string; size: number | null };
+type CommentAttachment = { id: string; filename: string; size: number | null; uploader_name?: string | null };
 type CommentRow = { id: string; body: string; created_at: string; updated_at: string | null; author_id: string | null; author_name: string; attachments: CommentAttachment[] };
 
 export function TaskComments({
@@ -343,6 +343,7 @@ export function TaskComments({
                           key={file.id}
                           filename={file.filename}
                           size={file.size}
+                          uploaderName={file.uploader_name}
                           thumbnail={<AttachmentThumbnail filename={file.filename} fetchUrl={fetchUrl} />}
                           actions={actions}
                           onClick={() => setViewing({ commentId: c.id, attachment: file })}
