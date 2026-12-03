@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2, X, Check, Loader2, FolderOpen, Eye, Download } from "lucide-react";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { AssetFolder, AssetRow } from "./_wizard-v2-types";
-import { textMuted, textPrimary, cardCls, fieldLabelCls, fieldInputCls, formatFileSize, RichTextField, IconTip } from "./_shared-ui";
+import { textMuted, textPrimary, cardCls, fieldLabelCls, fieldInputCls, formatFileSize, uploaderByLabel, RichTextField, IconTip } from "./_shared-ui";
 import { FileTypeTile, FilePreviewModal } from "./_file-previews";
 
 // Matches ../_onboarding-wizard.tsx's ContactEntry shape exactly.
@@ -85,14 +85,6 @@ export function BusinessInfoTab({
   );
 }
 
-// Post-ship follow-up — "Dannea M" not "Dannea Mendoza": first name in full, second word's
-// initial only. Single-word names pass through unchanged.
-function shortUploaderName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return parts[0] ?? "";
-  return `${parts[0]} ${parts[1][0].toUpperCase()}`;
-}
-
 // Task 219 — file-reference card: type-aware icon (the same FileTypeTile used by the Files
 // tab, so the two never look inconsistent), a size+uploaded(+by name) line, an eye button that
 // opens an in-app preview modal (replacing the old "Open" button, which opened a new tab), and
@@ -153,7 +145,7 @@ function NoteFileCard({ customerId, file }: { customerId: string; file: AssetRow
         <p className={cn("text-[12.5px] font-semibold truncate", textPrimary)}>{fileName}</p>
         <p className={cn("text-[10.5px]", textMuted)}>
           {formatFileSize(file.file_size)} · Uploaded {formatRelativeTime(file.created_at)}
-          {file.uploader_name ? ` by ${shortUploaderName(file.uploader_name)}` : ""}
+          {` ${uploaderByLabel(file.uploader_name)}`}
         </p>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">

@@ -140,6 +140,7 @@ export function DriveBrowser({ view, people, initialFolderId, initialFileId, onR
     return (
       <DriveFileTile
         key={f.id} file={f} viewMode={viewMode} showPermission={view === "shared" && f.is_shared_root} actions={actions}
+        uploaderName={!f.uploaded_by ? null : people.length === 0 ? undefined : people.find((p) => p.id === f.uploaded_by)?.full_name ?? null}
         selected={sel.selectedIds.has(f.id)} anySelected={selectedCount > 0}
         onOpen={() => setPreviewId(f.id)} onToggleSelect={() => sel.toggleFile(f.id)} onContextMenu={openMenu}
       />

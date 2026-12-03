@@ -84,6 +84,9 @@ export async function loadLegacyProjectsList(params: LegacyListParams): Promise<
   if (params.statusValues !== null) {
     const statusFilter = (params.statusValues.length > 0 ? params.statusValues : ["__none__"]) as ("active" | "on_hold" | "completed" | "archived")[];
     projectsQuery = projectsQuery.in("status", statusFilter);
+  } else {
+    // Task 506 — absent param = "All", which excludes Archived (same as the v2 listing); it shows only when selected.
+    projectsQuery = projectsQuery.neq("status", "archived");
   }
   // Task 468 — merged-away projects stay hidden unless the user explicitly filters to Archived (needs migration 180).
   if (!params.statusValues?.includes("archived")) projectsQuery = projectsQuery.filter("merged_into_project_id", "is", null);

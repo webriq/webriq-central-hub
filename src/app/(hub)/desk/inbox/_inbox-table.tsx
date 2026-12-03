@@ -74,7 +74,7 @@ export function InboxTable({
               and an "N new" pill. */}
           <Link href={`/desk/inbox/${t.ticketId}`} className="flex min-w-0 items-center gap-2">
             {t.unreadCount > 0 && (
-              <span className="h-2 w-2 shrink-0 rounded-full bg-[#007BFF]">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#FB914E]">
                 <span className="sr-only">Unread</span>
               </span>
             )}
@@ -92,7 +92,7 @@ export function InboxTable({
               </span>
             </Link>
             {t.unreadCount > 0 && (
-              <span className="shrink-0 rounded-full bg-[#E5F1FF] px-2 py-0.5 text-[10.5px] font-semibold text-[#0063D6] tabular-nums">
+              <span className="shrink-0 rounded-full bg-[#FFEFE3] px-2 py-0.5 text-[10.5px] font-semibold text-[#A94A0E] tabular-nums">
                 {t.unreadCount} new
               </span>
             )}

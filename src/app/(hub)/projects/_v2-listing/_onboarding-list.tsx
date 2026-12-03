@@ -110,7 +110,9 @@ export default function V2ProjectsListing({
 
   const [searchInput, setSearchInput] = useState(searchParams.get("search") ?? "");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const statusSelected = parseMultiParam(searchParams.get("status"), STATUS_OPTIONS);
+  const statusSelected = parseMultiParam(searchParams.get("status"), STATUS_OPTIONS, "archived");
+  // Default = every status except Archived (what "All" covers); the URL param is absent then.
+  const statusIsDefault = statusSelected.length === STATUS_OPTIONS.length - 1 && !statusSelected.includes("archived");
   const sortValue = searchParams.get("sort") ?? "recent";
   // Derived from activeTabId rather than taken as a separate prop — the label is fully
   // determined by the tab id, so a second prop would just be state that could drift from it.
@@ -164,11 +166,12 @@ export default function V2ProjectsListing({
     startTransition(() => router.push(url));
   }
 
-  // Encodes a checkbox-group selection back into the URL: a full selection clears the param
+  // Encodes a checkbox-group selection back into the URL: the default selection (all but Archived) clears the param
   // entirely (equivalent "All"/unfiltered state, keeps URLs clean), an empty selection writes
   // an explicit empty string, otherwise a comma-separated list. Mirrors /projects.
   function handleMultiChange(key: "status", next: string[], optionsCount: number) {
-    const value = next.length === optionsCount ? null : next.length === 0 ? "" : next.join(",");
+    const isDefault = next.length === optionsCount - 1 && !next.includes("archived");
+    const value = isDefault ? null : next.length === 0 ? "" : next.join(",");
     navigate(buildUrl({ [key]: value, page: 1 }));
   }
 
@@ -186,7 +189,7 @@ export default function V2ProjectsListing({
   // The active tab is not a "filter" for this purpose — an empty tab with no search/status
   // narrowing is the "nothing here yet" empty state, not the "no match" one.
   const isFiltered = (searchParams.get("search") ?? "").length > 0
-    || statusSelected.length !== STATUS_OPTIONS.length;
+    || !statusIsDefault;
 
   const roleEditable = role === "marketing" || role === "admin" || role === "super_admin" || role === "pm";
   // A gated role (marketing, as of task 291 — pm moved into roleEditable above) that's a
@@ -275,6 +278,7 @@ export default function V2ProjectsListing({
               options={STATUS_OPTIONS}
               selected={statusSelected}
               onChange={(next) => handleMultiChange("status", next, STATUS_OPTIONS.length)}
+              excludeFromAll="archived"
             />
 
             {/* Sort — pill style matching /projects' SortSelect (task 224 follow-up amendment;

@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { PresenceDot } from "@/components/presence/presence-dot";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import type { WikiContributor } from "@/types/wiki";
 
@@ -47,20 +48,20 @@ export function WikiAvatar({
   const avatarUrl = contributor.avatarUrl;
   return (
     <AvatarTip label={contributor.name}>
-      <div
-        className={cn(
-          "rounded-full flex items-center justify-center font-bold text-white shrink-0 overflow-hidden cursor-default",
-          sizeClass,
-          overlap && "ring-2 ring-white -ml-2 first:ml-0"
-        )}
-        style={avatarUrl ? undefined : { background: avatarColorFor(contributor.id) }}
-      >
-        {avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- external Supabase-auth-provider avatar URL, not a static/optimizable asset
-          <img src={avatarUrl} alt={contributor.name} className="w-full h-full object-cover" />
-        ) : (
-          initialsFor(contributor.name)
-        )}
+      {/* Outer wrapper carries position/overlap so the inner circle can keep overflow-hidden and the presence dot isn't clipped. */}
+      <div className={cn("relative shrink-0 rounded-full cursor-default", overlap && "ring-2 ring-white -ml-2 first:ml-0")}>
+        <div
+          className={cn("rounded-full flex items-center justify-center font-bold text-white overflow-hidden", sizeClass)}
+          style={avatarUrl ? undefined : { background: avatarColorFor(contributor.id) }}
+        >
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- external Supabase-auth-provider avatar URL, not a static/optimizable asset
+            <img src={avatarUrl} alt={contributor.name} className="w-full h-full object-cover" />
+          ) : (
+            initialsFor(contributor.name)
+          )}
+        </div>
+        <PresenceDot userId={contributor.id} size="sm" />
       </div>
     </AvatarTip>
   );

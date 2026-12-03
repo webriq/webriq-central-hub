@@ -13,8 +13,10 @@ import { cn } from "@/lib/utils";
 
 // Reads a URL param encoding a checkbox-group selection: absent = "All" (every option
 // checked, unfiltered); "" = explicitly zero checked; otherwise a comma-separated list.
-export function parseMultiParam(raw: string | null, options: readonly { value: string }[]): string[] {
-  if (raw === null) return options.map((o) => o.value);
+// `excludeFromDefault` (optional) names one option that stays unticked in the absent-param
+// default — the Projects Status filter uses it so "All" never includes Archived.
+export function parseMultiParam(raw: string | null, options: readonly { value: string }[], excludeFromDefault?: string): string[] {
+  if (raw === null) return options.map((o) => o.value).filter((v) => v !== excludeFromDefault);
   if (raw === "") return [];
   return raw.split(",");
 }
@@ -38,12 +40,14 @@ function FilterCheckRow({ label, checked, onClick }: { label: string; checked: b
 }
 
 export function FilterMultiSelect({
-  label, options, selected, onChange,
+  label, options, selected, onChange, excludeFromAll,
 }: {
   label: string;
   options: readonly { value: string; label: string }[];
   selected: string[];
   onChange: (next: string[]) => void;
+  /** One option "All" does not cover (e.g. Archived). Default state = every other option ticked. */
+  excludeFromAll?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -77,9 +81,15 @@ export function FilterMultiSelect({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [open]);
 
-  const allChecked = selected.length === options.length;
-  const summary = allChecked
-    ? "All"
+  // "All" covers every option except `excludeFromAll`; that option can still be ticked on top.
+  const coveredValues = options.map((o) => o.value).filter((v) => v !== excludeFromAll);
+  const coveredChecked = coveredValues.every((v) => selected.includes(v));
+  const extraChecked = excludeFromAll !== undefined && selected.includes(excludeFromAll);
+  // allChecked = the unfiltered default (chip styling + "All" summary); the "All" row tick uses coveredChecked.
+  const allChecked = coveredChecked && !extraChecked;
+  const extraLabel = options.find((o) => o.value === excludeFromAll)?.label;
+  const summary = coveredChecked
+    ? extraChecked ? `All + ${extraLabel}` : "All"
     : selected.length === 0
       ? "None"
       : selected.length === 1
@@ -90,7 +100,8 @@ export function FilterMultiSelect({
     onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
   }
   function toggleAll() {
-    onChange(allChecked ? [] : options.map((o) => o.value));
+    const extra = extraChecked && excludeFromAll !== undefined ? [excludeFromAll] : [];
+    onChange(coveredChecked ? extra : [...coveredValues, ...extra]);
   }
 
   return (
@@ -116,7 +127,7 @@ export function FilterMultiSelect({
           style={{ position: "fixed", top: pos.top, left: pos.left, width: pos.width }}
           className="z-50 overflow-hidden rounded-[10px] border border-[#E2E7F2] bg-white shadow-[0_8px_24px_rgba(7,17,51,0.10)] p-1"
         >
-          <FilterCheckRow label="All" checked={allChecked} onClick={toggleAll} />
+          <FilterCheckRow label="All" checked={coveredChecked} onClick={toggleAll} />
           <div className="my-1 h-px bg-[#EDF0F7]" />
           {options.map((o) => (
             <FilterCheckRow key={o.value} label={o.label} checked={selected.includes(o.value)} onClick={() => toggleOption(o.value)} />

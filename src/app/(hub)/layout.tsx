@@ -70,6 +70,7 @@ export default async function HubLayout({ children }: { children: React.ReactNod
   return (
     <>
       <V2HubShell
+        userId={userId}
         userRole={userRole}
         departmentName={departmentName}
         displayName={userDisplayName}

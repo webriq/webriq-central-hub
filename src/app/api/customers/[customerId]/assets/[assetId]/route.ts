@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { withUploaderName } from "@/lib/uploads/asset-uploader";
 
 async function getRequesterRole(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
@@ -96,7 +97,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Failed to update asset" }, { status: 500 });
     }
 
-    return NextResponse.json(updated);
+    return NextResponse.json(await withUploaderName(supabase, updated));
   } catch (err) {
     console.error("PATCH .../assets/[assetId] unexpected error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

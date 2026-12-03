@@ -9,6 +9,7 @@ import {
   normalizeStatus, normalizeSeverity, decodeHtmlEntities,
 } from "@/app/(hub)/projects-old/_pm-shared";
 import { DescriptionField } from "@/app/(hub)/projects/_shared/_description-field";
+import { TranslateDescription } from "@/app/(hub)/projects/_shared/_translate-description";
 import { AccordionCard } from "@/app/(hub)/projects/_shared/_accordion-card";
 import { TicketAttachmentsCommentsPanel } from "./_ticket-attachments-comments-panel";
 import { TicketQuickAccessPanel, type QuickAccessTask, type QuickAccessTicket } from "./_ticket-quick-access-panel";
@@ -328,16 +329,18 @@ export default function TicketDetailClient({
           {/* Right — main content */}
           <div className="flex-1 flex flex-col gap-5 min-w-0">
             <AccordionCard title="Description" noPadding>
-              <DescriptionField
-                uploadUrl={`/api/v2/projects/${projectId}/tickets/description-images`}
-                value={description}
-                readOnly={!perm.canEditDetails}
-                fullBleed
-                onSave={(html) => {
-                  setDescription(html);
-                  void saveField({ description: html || null });
-                }}
-              />
+              <TranslateDescription kind="ticket" id={ticket.id} description={description}>
+                <DescriptionField
+                  uploadUrl={`/api/v2/projects/${projectId}/tickets/description-images`}
+                  value={description}
+                  readOnly={!perm.canEditDetails}
+                  fullBleed
+                  onSave={(html) => {
+                    setDescription(html);
+                    void saveField({ description: html || null });
+                  }}
+                />
+              </TranslateDescription>
             </AccordionCard>
 
             {/* Task 338 — optional internal notes (tickets.notes, migration 128). */}

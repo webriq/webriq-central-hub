@@ -10,7 +10,8 @@ export type OrchestrationLayer =
   | "mockup_spec"
   | "wiki_pdf_classify"
   | "wiki_pdf_transcribe"
-  | "project_merge";
+  | "project_merge"
+  | "translate";
 
 export type AIProvider = "anthropic" | "openai";
 

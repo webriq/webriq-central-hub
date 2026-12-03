@@ -11,6 +11,7 @@ import {
   decodeHtmlEntities,
 } from "@/app/(hub)/projects-old/_pm-shared";
 import { DescriptionField } from "@/app/(hub)/projects/_shared/_description-field";
+import { TranslateDescription } from "@/app/(hub)/projects/_shared/_translate-description";
 import { AttachmentUploadZone } from "@/app/(hub)/projects/_shared/_attachment-upload-zone";
 import { TaskAttachmentsCommentsPanel } from "./_task-attachments-comments-panel";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
@@ -480,17 +481,19 @@ export default function TaskDetailClient({
 
             {/* Description */}
             <Card title="Description" noPadding>
-              <DescriptionField
-                uploadUrl={`/api/v2/projects/${projectId}/tasks/description-images`}
-                value={description}
-                readOnly={!perm.canEditDetails}
-                fullBleed
-                scrollable
-                onSave={(html) => {
-                  setDescription(html);
-                  void saveField({ description: html || null });
-                }}
-              />
+              <TranslateDescription kind="task" id={task.id} description={description}>
+                <DescriptionField
+                  uploadUrl={`/api/v2/projects/${projectId}/tasks/description-images`}
+                  value={description}
+                  readOnly={!perm.canEditDetails}
+                  fullBleed
+                  scrollable
+                  onSave={(html) => {
+                    setDescription(html);
+                    void saveField({ description: html || null });
+                  }}
+                />
+              </TranslateDescription>
             </Card>
 
             {/* Notes — task 338 (tasks.notes, task 274's migration 110). */}

@@ -178,13 +178,13 @@ export default function InboxIndex({
                         router.push(buildUrl(unreadOnly ? { unread: null, page: 1 } : { unread: "1", status: "all", page: 1 }))
                       }
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#007BFF]/20",
+                        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[#FB914E]/30",
                         unreadOnly
-                          ? "bg-[#007BFF] text-white hover:bg-[#0063D6]"
-                          : "bg-[#E5F1FF] text-[#0063D6] hover:bg-[#D4E7FF]"
+                          ? "bg-[#FB914E] text-[#471F02] hover:bg-[#E2762F]"
+                          : "bg-[#FFEFE3] text-[#A94A0E] hover:bg-[#FFE2CF]"
                       )}
                     >
-                      <span className={cn("h-1.5 w-1.5 rounded-full", unreadOnly ? "bg-white" : "bg-[#007BFF]")} aria-hidden="true" />
+                      <span className={cn("h-1.5 w-1.5 rounded-full", unreadOnly ? "bg-[#471F02]" : "bg-[#FB914E]")} aria-hidden="true" />
                       {unread.count} new
                       {unreadOnly && <X size={11} aria-hidden="true" />}
                     </button>

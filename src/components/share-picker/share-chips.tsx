@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PresenceDot } from "@/components/presence/presence-dot";
 
 // Task 438 — chips for the Share Picker. Role = navy pill (selection is navy across the Hub),
 // person = neutral pill with an initials avatar. Removable selection tokens, not status chips.
@@ -22,16 +23,24 @@ function initialsOf(name: string): string {
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-export function PersonAvatar({ id, name, size = 20, avatarUrl }: { id: string; name: string; size?: 20 | 24 | 30; avatarUrl?: string | null }) {
+export function PersonAvatar({ id, name, size = 20, avatarUrl, presence = false }: { id: string; name: string; size?: 20 | 24 | 30; avatarUrl?: string | null; presence?: boolean }) {
   const [failed, setFailed] = useState(false);
   const dim = size === 30 ? "h-[30px] w-[30px] text-[11px]" : size === 24 ? "h-6 w-6 text-[10px]" : "h-5 w-5 text-[9px]";
-  if (avatarUrl && !failed) {
-    // eslint-disable-next-line @next/next/no-img-element -- external profile photo URL (Supabase-auth provider), not an optimizable static asset.
-    return <img src={avatarUrl} alt="" onError={() => setFailed(true)} className={cn("shrink-0 rounded-full bg-[#EDF0F7] object-cover", dim)} />;
-  }
+  const avatar =
+    avatarUrl && !failed ? (
+      // eslint-disable-next-line @next/next/no-img-element -- external profile photo URL (Supabase-auth provider), not an optimizable static asset.
+      <img src={avatarUrl} alt="" onError={() => setFailed(true)} className={cn("shrink-0 rounded-full bg-[#EDF0F7] object-cover", dim)} />
+    ) : (
+      <span aria-hidden className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white", dim, AVATAR_COLORS[hash(id) % AVATAR_COLORS.length])}>
+        {initialsOf(name)}
+      </span>
+    );
+  if (!presence) return avatar;
+  // Task 508 — opt-in online/offline dot (share-picker rows). Wrapper is not aria-hidden so the dot's label is readable.
   return (
-    <span aria-hidden className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white", dim, AVATAR_COLORS[hash(id) % AVATAR_COLORS.length])}>
-      {initialsOf(name)}
+    <span className="relative inline-flex shrink-0">
+      {avatar}
+      <PresenceDot userId={id} size="sm" />
     </span>
   );
 }

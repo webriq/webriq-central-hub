@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import Image from "next/image";
 import Link from "next/link";
 import { signOut } from "@/app/(auth)/actions";
+import { useSelfOnlineStatus } from "@/components/presence/use-online-status";
 import { CLASSIFICATION_TABS, classificationTabHref } from "@/app/(hub)/projects/_classification-tabs";
 import { hrNavChildren } from "./hr-nav";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
@@ -191,6 +192,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
   const shouldReduceMotion = useReducedMotion();
   const navGroups = getNavGroups(userRole, departmentName, hasDirectReports, isTestUser);
   const initials = getInitials(displayName);
+  const selfStatus = useSelfOnlineStatus();
   // Task 490 — live count of Desk Inbox threads with new customer messages, for the roles that can open the Inbox.
   const inboxUnread = useInboxUnreadCount(["admin", "super_admin", "pm"].includes(userRole ?? ""));
   const badgeFor = (href: string) => (href === V2_ROUTES.DESK_INBOX ? inboxUnread.count : 0);
@@ -313,7 +315,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
                       <span className="relative shrink-0">
                         {item.icon}
                         {hiddenBadges > 0 && (
-                          <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-blue-500 ring-2 ring-slate-900">
+                          <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-[#FB914E] ring-2 ring-slate-900">
                             <span className="sr-only">{hiddenBadges} new in {item.label}</span>
                           </span>
                         )}
@@ -369,7 +371,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
                                 {badgeFor(child.href) > 0 && (
                                   <span
                                     aria-label={`${badgeFor(child.href)} threads with new messages`}
-                                    className="min-w-5 rounded-full bg-blue-600 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white tabular-nums"
+                                    className="min-w-5 rounded-full bg-[#FB914E] px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-[#471F02] tabular-nums"
                                   >
                                     {formatBadge(badgeFor(child.href))}
                                   </span>
@@ -457,10 +459,14 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
               {initials}
             </div>
           )}
-          <span
-            className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2"
-            style={{ background: "#22C55E", borderColor: "#0F172A" }}
-          />
+          {selfStatus === "online" && (
+            <span
+              role="img"
+              aria-label="Online"
+              title="Online"
+              className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-[#0F172A] bg-[#22C55E]"
+            />
+          )}
         </div>
         {!collapsed && (
           <div className="flex-1 min-w-0">
@@ -476,10 +482,12 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
                   {ROLE_LABEL[userRole] ?? userRole}
                 </span>
               )}
-              <span className="flex items-center gap-1 text-[10px] font-mono" style={{ color: "#22C55E" }}>
-                <Circle size={6} fill="#22C55E" stroke="none" />
-                Online
-              </span>
+              {selfStatus === "online" && (
+                <span className="flex items-center gap-1 text-[10px] font-mono" style={{ color: "#22C55E" }}>
+                  <Circle size={6} fill="#22C55E" stroke="none" />
+                  Online
+                </span>
+              )}
             </div>
           </div>
         )}

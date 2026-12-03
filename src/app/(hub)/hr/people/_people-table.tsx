@@ -87,7 +87,7 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
                   <tr key={e.id} className="transition-colors hover:bg-[#F0F7FF]">
                     <td className={`${cellClass} pl-[18px]`}>
                       <div className="flex items-center gap-3">
-                        <PersonAvatar id={e.id} name={e.full_name} />
+                        <PersonAvatar id={e.id} name={e.full_name} presenceId={e.profile_id} />
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-[#0B1533]">{e.full_name}</p>
                           <p className="truncate font-mono text-[10.5px] text-[#5F6A88]">{[e.employee_number, e.department].filter(Boolean).join(" · ") || "No department"}</p>

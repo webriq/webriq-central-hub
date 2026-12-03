@@ -6,8 +6,10 @@ import V2HubHeader from "./v2-hub-header";
 import OpsChat from "./ops-chat";
 import PushPermissionPrompt from "@/components/hub/push-permission-prompt";
 import { TimerProvider } from "./timer-context";
+import { PresenceProvider } from "@/components/presence/presence-provider";
 
 interface V2HubShellProps {
+  userId?: string | null;
   userRole: string | null;
   departmentName: string | null;
   displayName: string | null;
@@ -17,7 +19,7 @@ interface V2HubShellProps {
   children: React.ReactNode;
 }
 
-export default function V2HubShell({ userRole, departmentName, displayName, avatarUrl, hasDirectReports, isTestUser, children }: V2HubShellProps) {
+export default function V2HubShell({ userId, userRole, departmentName, displayName, avatarUrl, hasDirectReports, isTestUser, children }: V2HubShellProps) {
   const [opsChatOpen, setOpsChatOpen] = useState(false);
   const [chatTrigger, setChatTrigger] = useState<{ message: string; ts: number } | null>(null);
 
@@ -71,8 +73,10 @@ export default function V2HubShell({ userRole, departmentName, displayName, avat
   // keeps wrapping the whole shell since V2HubHeader (rendered inside `shell`, several levels
   // deep) needs useTimer() for the header-docked timer widget (task 300).
   return (
-    <TimerProvider>
-      {shell}
-    </TimerProvider>
+    <PresenceProvider userId={userId ?? null} isTestUser={isTestUser === true}>
+      <TimerProvider>
+        {shell}
+      </TimerProvider>
+    </PresenceProvider>
   );
 }
