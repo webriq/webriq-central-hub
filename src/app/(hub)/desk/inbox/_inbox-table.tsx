@@ -83,7 +83,7 @@ export function InboxTable({
                 <span className="sr-only">Unread</span>
               </span>
             )}
-            <span className={cn("text-[13px] truncate block", t.unreadCount > 0 ? "font-semibold text-[#0B1533]" : "text-[#3A4565]")}>
+            <span className={cn("text-[13px] truncate block", t.unreadCount > 0 ? "font-semibold text-[#0B1533]" : "text-[#3A4565]")} title={t.contactName}>
               {t.contactName}
             </span>
           </Link>

@@ -56,7 +56,7 @@ function RecipientRow({
     <div className="flex items-start gap-2 text-[12px]">
       <span className="w-9 shrink-0 pt-1 font-medium text-[#5F6A88]">{label}</span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1 max-md:gap-x-2 max-md:gap-y-3">
           {emails.map((email) => (
             <span
               key={email}
@@ -68,7 +68,7 @@ function RecipientRow({
                 disabled={disabled}
                 onClick={() => onChange(emails.filter((e) => e !== email))}
                 aria-label={`Remove ${email}`}
-                className="rounded-full p-0.5 text-[#5F6A88] transition-colors hover:bg-[#D6E4FB] hover:text-[#0B1533] disabled:opacity-40"
+                className="relative rounded-full p-0.5 text-[#5F6A88] transition-colors hover:bg-[#D6E4FB] hover:text-[#0B1533] disabled:opacity-40 max-md:after:absolute max-md:after:-inset-x-1.5 max-md:after:-inset-y-3.5 max-md:after:content-['']"
               >
                 <X size={11} />
               </button>
@@ -101,7 +101,7 @@ function RecipientRow({
               }
             }}
             onBlur={() => commit(draft)}
-            className="min-w-32 flex-1 bg-transparent py-0.5 text-[12px] text-[#3A4565] outline-none placeholder:text-[#9AA3BC] disabled:cursor-not-allowed"
+            className="min-w-32 max-md:min-w-16 flex-1 bg-transparent py-0.5 text-[12px] text-[#3A4565] outline-none placeholder:text-[#9AA3BC] disabled:cursor-not-allowed"
           />
         </div>
         {invalid && <div className="mt-0.5 text-[11px] text-[#C0392B]">Not a valid email: {invalid}</div>}
