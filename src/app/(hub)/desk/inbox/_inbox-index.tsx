@@ -160,7 +160,7 @@ export default function InboxIndex({
     <div onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)} className="h-full overflow-y-auto scrollbar-light">
       {/* ── Sticky header (title row + toolbar row) ─────────────────────────── */}
       <div className={cn("sticky top-0 z-20 bg-[#F4F6FB] transition-shadow duration-150", scrolled && "shadow-[0_1px_0_0_rgba(7,17,51,0.08)]")}>
-        <div className="max-w-[1400px] mx-auto px-8 pt-6 pb-4">
+        <div className="max-w-[1400px] mx-auto px-4 pt-6 pb-4 md:px-8">
           {/* Title row */}
           <div className="flex items-center justify-between gap-4 mb-4">
             <div>
@@ -197,7 +197,7 @@ export default function InboxIndex({
           {/* Toolbar row: search + status filter + pagination (right) */}
           <div className="flex items-center gap-3 flex-wrap">
             {/* Search */}
-            <div className="relative min-w-[220px] max-w-md flex-shrink-0">
+            <div className="relative min-w-[220px] max-w-md flex-shrink-0 max-md:min-w-0 max-md:w-full max-md:max-w-none">
               <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6A88]" />
               <input
                 value={searchInput}
@@ -210,7 +210,7 @@ export default function InboxIndex({
                   }, 300);
                 }}
                 placeholder="Search subject, requester email, or ticket ID…"
-                className="w-full pl-9 pr-3 py-2 rounded-[10px] border text-[13px] outline-none transition-colors border-[#E2E7F2] bg-[#F4F6FB] text-[#3A4565] focus:border-[#007BFF] focus:bg-white focus:ring-[3px] focus:ring-[#007BFF]/[0.14] placeholder:text-[#5F6A88]"
+                className="w-full pl-9 pr-3 py-2 max-md:min-h-11 rounded-[10px] border text-[13px] outline-none transition-colors border-[#E2E7F2] bg-[#F4F6FB] text-[#3A4565] focus:border-[#007BFF] focus:bg-white focus:ring-[3px] focus:ring-[#007BFF]/[0.14] placeholder:text-[#5F6A88]"
               />
             </div>
 
@@ -231,7 +231,7 @@ export default function InboxIndex({
               type="button"
               aria-pressed={searchParams.get("retired") === "1"}
               onClick={() => router.push(buildUrl({ retired: searchParams.get("retired") === "1" ? null : "1", page: 1 }))}
-              className={`h-8 px-3 rounded-[10px] border text-[12px] transition-colors ${
+              className={`h-8 px-3 max-md:min-h-11 rounded-[10px] border text-[12px] transition-colors ${
                 searchParams.get("retired") === "1"
                   ? "border-[#007BFF] bg-[#E5F1FF] text-[#0063D6]"
                   : "border-[#E2E7F2] bg-white text-[#3A4565] hover:bg-[#F0F7FF]"
@@ -245,11 +245,11 @@ export default function InboxIndex({
 
             {/* Pagination controls — only when there are results */}
             {showPagination && (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 max-md:w-full max-md:flex-wrap">
                 <select
                   value={pageSize}
                   onChange={(e) => router.push(buildUrl({ pageSize: Number(e.target.value), page: 1 }))}
-                  className="h-8 px-2.5 pr-7 rounded-[10px] border border-[#E2E7F2] bg-white text-[12px] text-[#3A4565] outline-none focus:border-[#007BFF] focus:ring-[3px] focus:ring-[#007BFF]/[0.14] cursor-pointer appearance-none"
+                  className="h-8 max-md:min-h-11 px-2.5 pr-7 rounded-[10px] border border-[#E2E7F2] bg-white text-[12px] text-[#3A4565] outline-none focus:border-[#007BFF] focus:ring-[3px] focus:ring-[#007BFF]/[0.14] cursor-pointer appearance-none"
                   style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%235F6A88'/%3E%3C/svg%3E\")", backgroundRepeat: "no-repeat", backgroundPosition: "right 8px center" }}
                 >
                   {PAGE_SIZES.map((n) => (
@@ -259,11 +259,11 @@ export default function InboxIndex({
                 <span className="text-[12px] font-mono text-[#5F6A88] tabular-nums">
                   {from + 1}–{Math.min(from + pageSize, total)} of {total}
                 </span>
-                <div className="flex items-center gap-1 text-[#5F6A88]">
+                <div className="flex items-center gap-1 text-[#5F6A88] max-md:ml-auto">
                   <button
                     onClick={() => router.push(buildUrl({ page: 1 }))}
                     disabled={!hasPrev}
-                    className="flex items-center justify-center w-7 h-7 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
+                    className="flex items-center justify-center w-7 h-7 max-md:size-11 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
                     title="First page"
                   >
                     <ChevronsLeft size={14} strokeWidth={2} />
@@ -271,7 +271,7 @@ export default function InboxIndex({
                   <button
                     onClick={() => router.push(buildUrl({ page: page - 1 }))}
                     disabled={!hasPrev}
-                    className="flex items-center justify-center w-7 h-7 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
+                    className="flex items-center justify-center w-7 h-7 max-md:size-11 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
                     title="Previous page"
                   >
                     <ChevronLeft size={14} strokeWidth={2} />
@@ -279,7 +279,7 @@ export default function InboxIndex({
                   <button
                     onClick={() => router.push(buildUrl({ page: page + 1 }))}
                     disabled={!hasNext}
-                    className="flex items-center justify-center w-7 h-7 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
+                    className="flex items-center justify-center w-7 h-7 max-md:size-11 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
                     title="Next page"
                   >
                     <ChevronRight size={14} strokeWidth={2} />
@@ -287,7 +287,7 @@ export default function InboxIndex({
                   <button
                     onClick={() => router.push(buildUrl({ page: Math.ceil(total / pageSize) }))}
                     disabled={!hasNext}
-                    className="flex items-center justify-center w-7 h-7 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
+                    className="flex items-center justify-center w-7 h-7 max-md:size-11 rounded-full border border-[#E2E7F2] bg-white hover:bg-[#F0F7FF] disabled:opacity-30 disabled:cursor-default cursor-pointer transition-colors"
                     title="Last page"
                   >
                     <ChevronsRight size={14} strokeWidth={2} />
@@ -300,7 +300,7 @@ export default function InboxIndex({
       </div>
 
       {/* ── Scrollable content ───────────────────────────────────────────────── */}
-      <div className="max-w-[1400px] mx-auto px-8 py-5">
+      <div className="max-w-[1400px] mx-auto px-4 py-5 md:px-8">
         {tickets.length === 0 ? (
           isFiltered ? (
             <div className="flex flex-col items-center justify-center py-20 gap-3 rounded-[14px] border border-[#E2E7F2] bg-white">

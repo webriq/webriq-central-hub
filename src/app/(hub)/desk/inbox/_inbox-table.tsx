@@ -41,7 +41,12 @@ function formatFullDateTime(iso: string): string {
   }).format(new Date(iso));
 }
 
-const GRID_COLS = "grid-cols-[170px_1fr_150px_150px_120px_130px_40px]";
+const GRID_COLS = "xl:grid-cols-[170px_1fr_150px_150px_120px_130px_40px]";
+
+// Task 516 — the 850px-minimum grid only fits from `xl`; below it each row stacks (Contact +
+// Received, then Subject, then Account / Status / Linked ticket / mail). Same cells and handlers,
+// reordered with `max-xl:order-*`; the field labels are visible only while stacked.
+const STACKED_LABEL = "text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88] xl:hidden";
 
 export function InboxTable({
   tickets,
@@ -56,7 +61,7 @@ export function InboxTable({
 }) {
   return (
     <div className="rounded-[14px] border border-[#E2E7F2] bg-white overflow-hidden">
-      <div className={`grid ${GRID_COLS} items-center gap-3 px-5 py-2.5 border-b border-[#EDF0F7] bg-[#FAFBFE]`}>
+      <div className={`max-xl:hidden xl:grid ${GRID_COLS} items-center gap-3 px-5 py-2.5 border-b border-[#EDF0F7] bg-[#FAFBFE]`}>
         <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Contact</span>
         <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Subject</span>
         <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Account</span>
@@ -68,11 +73,11 @@ export function InboxTable({
       {tickets.map((t) => (
         <div
           key={t.id}
-          className={`grid ${GRID_COLS} items-center gap-3 px-5 py-3 border-b border-[#EDF0F7] last:border-0 hover:bg-[#F0F7FF] transition-colors`}
+          className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 xl:grid ${GRID_COLS} xl:gap-3 xl:px-5 border-b border-[#EDF0F7] last:border-0 hover:bg-[#F0F7FF] transition-colors`}
         >
           {/* Task 490 — unread: dot before the contact (sr-only text, so color isn't the only signal), bold subject,
               and an "N new" pill. */}
-          <Link href={`/desk/inbox/${t.ticketId}`} className="flex min-w-0 items-center gap-2">
+          <Link href={`/desk/inbox/${t.ticketId}`} className="flex min-w-0 items-center gap-2 max-xl:order-1 max-xl:flex-1">
             {t.unreadCount > 0 && (
               <span className="h-2 w-2 shrink-0 rounded-full bg-[#FB914E]">
                 <span className="sr-only">Unread</span>
@@ -82,8 +87,8 @@ export function InboxTable({
               {t.contactName}
             </span>
           </Link>
-          <div className="flex min-w-0 items-center gap-2">
-            <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2 max-xl:order-3 max-xl:w-full max-xl:flex-wrap">
+            <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0 max-xl:max-w-full">
               <span
                 className={cn("text-[13px] text-[#0B1533] truncate block", t.unreadCount > 0 && "font-semibold")}
                 title={t.subject}
@@ -108,19 +113,22 @@ export function InboxTable({
               </Link>
             )}
           </div>
-          <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0">
+          <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0 max-xl:order-4 max-xl:flex max-xl:max-w-full max-xl:items-baseline max-xl:gap-1.5">
+            <span className={STACKED_LABEL}>Account</span>
             <span className="text-[13px] text-[#3A4565] truncate block">{t.accountName ?? "-"}</span>
           </Link>
-          <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0">
+          <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0 max-xl:order-2 max-xl:shrink-0">
             <span className="text-[11px] font-mono text-[#5F6A88] truncate block" title={formatFullDateTime(t.receivedAt)}>
               {formatFullDateTime(t.receivedAt)}
             </span>
           </Link>
           {/* Status — editable, the ticket's own open/on_hold/escalated/closed status. */}
+          <div className="flex min-w-0 items-center gap-1.5 max-xl:order-5">
+          <span className={STACKED_LABEL}>Status</span>
           <select
             value={t.status}
             onChange={(e) => onUpdateStatus(t.ticketId, e.target.value as TicketStatus)}
-            className="text-[11px] font-semibold rounded-full px-2.5 py-0.5 outline-none cursor-pointer appearance-none w-fit truncate"
+            className="text-[11px] font-semibold rounded-full px-2.5 py-0.5 outline-none cursor-pointer appearance-none w-fit truncate max-md:min-h-11 max-md:px-3"
             style={{ color: STATUS_STYLE[t.status].text, background: STATUS_STYLE[t.status].bg }}
           >
             {STATUS_OPTIONS.map((s) => (
@@ -129,19 +137,23 @@ export function InboxTable({
               </option>
             ))}
           </select>
+          </div>
           {/* Linked Ticket — reverse of the Tickets tab's "Origin" column. Links straight to the
               filed issue's detail page under Projects (no dedicated Desk-side ticket detail page
               exists); a dash when no issue has been filed from this thread yet. */}
-          {t.linkedIssue ? (
-            <Link
-              href={t.linkedIssue.href}
-              className="block text-[11px] font-mono text-[#007BFF] hover:text-[#0063D6] hover:underline truncate"
-            >
-              {t.linkedIssue.issueDisplayId}
-            </Link>
-          ) : (
-            <span className="block text-[12px] text-[#5F6A88]">—</span>
-          )}
+          <div className="flex min-w-0 items-baseline gap-1.5 max-xl:order-6 max-md:min-h-11 max-md:items-center">
+            <span className={STACKED_LABEL}>Linked ticket</span>
+            {t.linkedIssue ? (
+              <Link
+                href={t.linkedIssue.href}
+                className="block text-[11px] font-mono text-[#007BFF] hover:text-[#0063D6] hover:underline truncate"
+              >
+                {t.linkedIssue.issueDisplayId}
+              </Link>
+            ) : (
+              <span className="block text-[12px] text-[#5F6A88]">—</span>
+            )}
+          </div>
           {/* Task 380 — manual resend of the task-379 "ticket created" email. Icon-only to keep
               the dense grid narrow; the tooltip carries the explanation. Deliberately NOT a
               native `disabled` button when hasRequesterEmail is false — a disabled button stops
@@ -158,7 +170,7 @@ export function InboxTable({
                   }}
                   aria-disabled={!t.hasRequesterEmail || sendingId === t.ticketId}
                   aria-label="Send ticket notification email"
-                  className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer max-xl:order-7 max-xl:ml-auto max-md:size-11 ${
                     t.hasRequesterEmail
                       ? "text-[#5F6A88] hover:bg-[#F0F7FF] hover:text-[#007BFF]"
                       : "text-[#5F6A88]/40 cursor-not-allowed"

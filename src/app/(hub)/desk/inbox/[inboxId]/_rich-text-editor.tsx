@@ -83,7 +83,7 @@ export function RichTextEditor({
         disabled ? "cursor-not-allowed opacity-70" : "focus-within:border-[#007BFF] focus-within:bg-white focus-within:ring-[3px] focus-within:ring-[#007BFF]/[0.14]"
       )}
     >
-      <div className="flex items-center gap-0.5 px-2 py-1.5 border-b border-[#E2E7F2]/70">
+      <div className="flex flex-wrap items-center gap-0.5 px-2 py-1.5 border-b border-[#E2E7F2]/70">
         {marks.map((m) => (
           <button
             key={m.title}
@@ -93,7 +93,7 @@ export function RichTextEditor({
             onClick={m.action}
             disabled={disabled}
             className={cn(
-              "w-7 h-7 rounded-md flex items-center justify-center transition-colors border-none",
+              "w-7 h-7 max-md:size-11 rounded-md flex items-center justify-center transition-colors border-none",
               disabled ? "cursor-not-allowed text-[#C7CEDD]" : cn("cursor-pointer", m.active() ? "bg-[#E5F1FF] text-[#007BFF]" : "text-[#5F6A88] hover:bg-white")
             )}
           >
