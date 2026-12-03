@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore, type Ref } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -173,6 +173,43 @@ const ROLE_LABEL: Record<string, string> = {
   marketing: "Marketing",
 };
 
+// Task 512 — the collapsed (rail) choice survives full page loads: localStorage, per browser. Read through
+// useSyncExternalStore with a `false` server snapshot so SSR and first client paint agree (a user who collapsed
+// it sees one expanded frame on a hard reload). A module-level value backs it when storage is blocked.
+const COLLAPSED_KEY = "hub:sidebar-collapsed";
+const collapsedListeners = new Set<() => void>();
+let collapsedMemory: boolean | null = null;
+
+function readCollapsed(): boolean {
+  if (collapsedMemory !== null) return collapsedMemory;
+  try { return window.localStorage.getItem(COLLAPSED_KEY) === "1"; } catch { return false; }
+}
+function setSidebarCollapsed(next: boolean) {
+  collapsedMemory = next;
+  try { window.localStorage.setItem(COLLAPSED_KEY, next ? "1" : "0"); } catch { /* storage blocked: memory only */ }
+  collapsedListeners.forEach((l) => l());
+}
+function subscribeCollapsed(cb: () => void) {
+  collapsedListeners.add(cb);
+  const onStorage = (e: StorageEvent) => { if (e.key === COLLAPSED_KEY) { collapsedMemory = null; cb(); } };
+  window.addEventListener("storage", onStorage);
+  return () => { collapsedListeners.delete(cb); window.removeEventListener("storage", onStorage); };
+}
+function useStoredCollapsed(): boolean {
+  return useSyncExternalStore(subscribeCollapsed, readCollapsed, () => false);
+}
+
+// Below Tailwind's `md` (768px) the sidebar is an off-canvas drawer and never a rail.
+const PHONE_QUERY = "(max-width: 767.98px)";
+function subscribePhone(cb: () => void) {
+  const mq = window.matchMedia(PHONE_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+function useIsPhone(): boolean {
+  return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
+}
+
 interface V2HubSidebarProps {
   userRole: string | null;
   departmentName: string | null;
@@ -180,12 +217,19 @@ interface V2HubSidebarProps {
   avatarUrl: string | null;
   hasDirectReports?: boolean;
   isTestUser?: boolean;
+  /** Task 512 — phone drawer (below md): open flag, close handler, id for aria-controls, ref for focus-in on open. */
+  id?: string;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+  asideRef?: Ref<HTMLElement>;
 }
 
-export default function V2HubSidebar({ userRole, departmentName, displayName, avatarUrl, hasDirectReports = false, isTestUser = false }: V2HubSidebarProps) {
+export default function V2HubSidebar({ userRole, departmentName, displayName, avatarUrl, hasDirectReports = false, isTestUser = false, id, mobileOpen = false, onCloseMobile, asideRef }: V2HubSidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [collapsed, setCollapsed] = useState(false);
+  const isPhone = useIsPhone();
+  // `collapsed` = rail mode: the stored choice, ignored on phones (the drawer always shows the full sidebar).
+  const collapsed = useStoredCollapsed() && !isPhone;
   // Collapsible nav items ("Projects" — task 279; "Desk" — task 335), keyed by label.
   // Absent = not yet manually toggled this session, so expand state follows the current route.
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -200,8 +244,21 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
 
   return (
     <aside
-      className="flex flex-col h-screen shrink-0 overflow-hidden transition-[width] duration-150 ease-out"
-      style={{ width: collapsed ? 72 : 264, background: "#0F172A" }}
+      id={id}
+      ref={asideRef}
+      aria-label="Main navigation"
+      // Closed phone drawer: invisible + inert so it is neither tabbable nor read by screen readers.
+      inert={isPhone && !mobileOpen}
+      className={cn(
+        "flex flex-col h-screen overflow-hidden bg-[#0F172A] duration-150 ease-out",
+        // Tailwind v4 translates with the `translate` property (not `transform`). Visibility only transitions on close (so the slide-out stays visible). On open it flips at once:
+        // a transitioning visibility is still `hidden` at t=0, which makes the focus() on open a no-op.
+        mobileOpen ? "transition-[width,translate]" : "transition-[width,translate,visibility]",
+        // Below md: off-canvas drawer over the content (zero layout width). md+: in-flow as before.
+        "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:shadow-2xl md:shrink-0",
+        !mobileOpen && "max-md:-translate-x-full max-md:invisible",
+        collapsed ? "w-18" : "w-66"
+      )}
     >
       {/* Wordmark + collapse toggle */}
       <div
@@ -216,7 +273,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
       >
         {collapsed ? (
           <button
-            onClick={() => setCollapsed(false)}
+            onClick={() => setSidebarCollapsed(false)}
             className="flex items-center justify-center cursor-pointer"
             title="Expand sidebar"
             aria-label="Expand sidebar"
@@ -233,13 +290,13 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
               </span>
             </div>
             <button
-              onClick={() => setCollapsed(true)}
-              className="p-1 rounded-md cursor-pointer transition-colors"
+              onClick={() => (isPhone ? onCloseMobile?.() : setSidebarCollapsed(true))}
+              className="p-1 max-md:flex max-md:size-11 max-md:items-center max-md:justify-center rounded-md cursor-pointer transition-colors"
               style={{ color: "#64748B" }}
               onMouseEnter={e => (e.currentTarget.style.color = "#94A3B8")}
               onMouseLeave={e => (e.currentTarget.style.color = "#64748B")}
-              title="Collapse sidebar"
-              aria-label="Collapse sidebar"
+              title={isPhone ? "Close menu" : "Collapse sidebar"}
+              aria-label={isPhone ? "Close menu" : "Collapse sidebar"}
             >
               <ChevronLeft size={16} />
             </button>

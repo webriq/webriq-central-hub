@@ -1716,7 +1716,7 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
 
 
       {/* Page content */}
-      <div className="p-6 max-w-5xl mx-auto">
+      <div className="p-0 sm:p-6 max-w-5xl mx-auto">
           <button
             onClick={() => router.push(V2_ROUTES.CUSTOMERS)}
             className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-500 hover:text-brand transition-colors bg-transparent border-none cursor-pointer mb-3 p-0"

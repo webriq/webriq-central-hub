@@ -6,6 +6,7 @@ import { DefaultChatTransport } from "ai";
 import { X, Sparkles, Send, ThumbsUp, ThumbsDown } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import type { UIMessage } from "ai";
+import { cn } from "@/lib/utils";
 
 // Stable transport — module-level constant avoids recreating on every render
 const TRANSPORT = new DefaultChatTransport({ api: "/api/ops-chat" });
@@ -90,6 +91,8 @@ export default function OpsChat({ open, onClose, trigger, displayName }: OpsChat
   const greeting = useSyncExternalStore(subscribeNoop, getGreetingSnapshot, getGreetingServerSnapshot);
   const bottomRef = useRef<HTMLDivElement>(null);
   const processedTsRef = useRef<number | undefined>(undefined);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   const isStreaming = status === "streaming" || status === "submitted";
 
@@ -97,6 +100,17 @@ export default function OpsChat({ open, onClose, trigger, displayName }: OpsChat
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isStreaming]);
+
+  // Task 513 — opening the chat (button, ⌘K or the header input) moves focus into it: the input, or the
+  // Close button when the input isn't ready (streaming). After paint, so the panel is laid out first.
+  useEffect(() => {
+    if (!open) return;
+    const raf = requestAnimationFrame(() => {
+      const el = inputRef.current && !inputRef.current.disabled ? inputRef.current : closeBtnRef.current;
+      el?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [open]);
 
   // Auto-send trigger message from the header input bar
   useEffect(() => {
@@ -122,8 +136,11 @@ export default function OpsChat({ open, onClose, trigger, displayName }: OpsChat
 
   return (
     <div
-      className="flex-shrink-0 flex flex-col h-full border-l border-slate-200 bg-slate-50 overflow-hidden transition-[width] duration-200 ease-in-out"
-      style={{ width: open ? 400 : 0 }}
+      className={cn(
+        "flex-shrink-0 flex flex-col h-full border-l border-slate-200 bg-slate-50 overflow-hidden transition-[width] duration-200 ease-in-out",
+        // Below sm the open panel is a full-screen overlay (it used to be 400px wide and squeeze main to 0).
+        open ? "w-full sm:w-100 max-sm:fixed max-sm:inset-0 max-sm:z-50" : "w-0"
+      )}
     >
       {open && (
         <>
@@ -140,8 +157,9 @@ export default function OpsChat({ open, onClose, trigger, displayName }: OpsChat
               <div className="text-[11px] text-slate-400">AI-powered workspace assistant</div>
             </div>
             <button
+              ref={closeBtnRef}
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="p-1.5 max-sm:flex max-sm:size-11 max-sm:items-center max-sm:justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
               aria-label="Close Ops Chat"
             >
               <X size={16} />
@@ -250,6 +268,7 @@ export default function OpsChat({ open, onClose, trigger, displayName }: OpsChat
           {/* Input */}
           <div className="px-4 py-3 bg-white border-t border-slate-200 flex gap-2 items-end">
             <textarea
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKey}
@@ -261,7 +280,7 @@ export default function OpsChat({ open, onClose, trigger, displayName }: OpsChat
             <button
               onClick={handleSend}
               disabled={!input.trim() || isStreaming}
-              className="w-9.5 h-9.5 rounded-xl flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:cursor-default"
+              className="w-9.5 h-9.5 max-sm:size-11 rounded-xl flex items-center justify-center shrink-0 transition-all cursor-pointer disabled:cursor-default"
               style={{
                 background:
                   input.trim() && !isStreaming

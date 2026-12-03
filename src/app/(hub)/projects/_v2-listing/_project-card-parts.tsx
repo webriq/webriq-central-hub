@@ -44,20 +44,19 @@ export function ProjectProgress({ item, className, barClassName = "flex-1", labe
   barClassName?: string;
   labelClassName?: string;
 }) {
+  const overrun = !!(item.actual_day && item.programme_end_date && item.actual_day > item.programme_duration_days);
+  // Full text as a tooltip: the list row truncates the label below xl.
+  const dayLabel = overrun
+    ? `Day ${item.actual_day} · ended ${formatYmdShort(item.programme_end_date as string)}`
+    : item.current_day ? `Day ${item.current_day}/${item.programme_duration_days}` : `Day —/${item.programme_duration_days}`;
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <div className={cn("h-1.5 rounded-full overflow-hidden bg-[#EDF0F7]", barClassName)}>
         <div className="h-full rounded-full bg-[#007BFF] transition-[width] duration-300" style={{ width: `${item.current_day ? item.progress_pct : 0}%` }} />
       </div>
-      {item.actual_day && item.programme_end_date && item.actual_day > item.programme_duration_days ? (
-        <span className={cn("text-[11px] font-mono shrink-0 text-[#C0392B]", labelClassName)}>
-          Day {item.actual_day} · ended {formatYmdShort(item.programme_end_date)}
-        </span>
-      ) : (
-        <span className={cn("text-[11px] font-mono shrink-0 text-[#5F6A88]", labelClassName)}>
-          {item.current_day ? `Day ${item.current_day}/${item.programme_duration_days}` : `Day —/${item.programme_duration_days}`}
-        </span>
-      )}
+      <span title={dayLabel} className={cn("text-[11px] font-mono shrink-0", overrun ? "text-[#C0392B]" : "text-[#5F6A88]", labelClassName)}>
+        {dayLabel}
+      </span>
     </div>
   );
 }

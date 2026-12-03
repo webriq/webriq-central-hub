@@ -84,7 +84,7 @@ export default function TimerHeaderWidget() {
           <button
             onClick={() => setOpen((o) => !o)}
             aria-label={open ? "Close timer widget" : "Open timer widget"}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer ${triggerActiveClass}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 max-md:min-h-11 max-md:min-w-11 max-md:justify-center rounded-lg transition-colors cursor-pointer ${triggerActiveClass}`}
           >
             <TriggerIcon size={18} className="shrink-0" />
             {hasEntity && (

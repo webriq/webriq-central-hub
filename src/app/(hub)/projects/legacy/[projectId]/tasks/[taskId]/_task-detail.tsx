@@ -210,7 +210,7 @@ export default function TaskDetailClient({
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Header */}
-      <div className="px-8 pt-6 pb-5 bg-white border-b border-[#E2E7F2] shrink-0">
+      <div className="px-4 sm:px-8 pt-6 pb-5 bg-white border-b border-[#E2E7F2] shrink-0">
         {/* Back link + (for a subtask) parent link, one breadcrumb row. */}
         <div className="flex items-center gap-2 mb-3 min-w-0 text-[12px] text-[#5F6A88]">
           <button
@@ -292,11 +292,11 @@ export default function TaskDetailClient({
       />
 
       {/* Content */}
-      <div className="bg-[#F4F6FB] flex-1 overflow-y-auto p-8">
-        <div className="flex gap-6">
+      <div className="bg-[#F4F6FB] flex-1 overflow-y-auto p-4 sm:p-8">
+        <div className="flex flex-col lg:flex-row gap-6">
 
           {/* Left — sidebar */}
-          <div className="w-72 shrink-0">
+          <div className="w-full lg:w-72 lg:shrink-0 order-2 lg:order-none">
             <Card title="Details">
               <div className="flex flex-col gap-4">
 
@@ -475,7 +475,7 @@ export default function TaskDetailClient({
           </div>
 
           {/* Right — main content */}
-          <div className="flex-1 flex flex-col gap-5 min-w-0">
+          <div className="lg:flex-1 flex flex-col gap-5 min-w-0 order-1 lg:order-none">
 
             {/* Description */}
             <Card title="Description" noPadding>
