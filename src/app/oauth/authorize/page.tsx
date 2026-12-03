@@ -9,6 +9,7 @@ import {
   splitScopes,
 } from "@/lib/mcp/authorize-request";
 import { approveConsent, denyConsent } from "./actions";
+import { loadPermissions } from "@/lib/permissions/load";
 
 interface PageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -86,7 +87,7 @@ export default async function OAuthAuthorizePage({ searchParams }: PageProps) {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).single();
 
   const requestedScopes = splitScopes(requestedScope);
-  const scopesToGrant = grantableScopes(requestedScopes, profile?.role ?? "client");
+  const scopesToGrant = grantableScopes(requestedScopes, profile?.role ?? "client", await loadPermissions(profile?.role ?? "client"));
   const deniedScopes = requestedScopes.filter((scope) => !(scopesToGrant as string[]).includes(scope));
 
   return (

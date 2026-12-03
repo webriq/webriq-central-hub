@@ -1,0 +1,49 @@
+# 509: Role permissions phase 2 — refresh the audit, convert remaining checks and RLS
+
+**Created:** 2026-12-02
+**Priority:** MEDIUM
+**Type:** refactor (+ migrations, security)
+**Recommended Tier:** deep
+**Status:** Planned (follow-up of 508; split per area before implementing)
+
+---
+
+## Overview
+
+Task 508 added configurable role permissions (`role_permissions`, catalog, `can()`, Settings grid) and converted only the task/ticket edit tiers, MCP scopes and sidebar links. Settings are narrow-only because RLS and the other hard-coded checks still enforce the old matrix. This task converts the rest, area by area, and then lets settings widen access.
+
+## Requirements
+
+1. **Refresh `_docs/plan/rbac-access-audit.md`** (snapshot at migration 127; repo at 195) from the current policies and routes: HR leave (435), test data (476/181), Orders (503/504), archive (501), Drive (436), wiki, timer, programme after 429. This was step 1 of 508 and was deferred (see 508 Implementation Notes). Show the user every cell that changed.
+2. **Convert hard-coded API role checks per area** to catalog keys + `can()`. Inventory on 2026-12-02 (files under `src/app/api` with a role array or `role ===` check, by top folder):
+
+   | Area | Files | Notes |
+   |---|---|---|
+   | admin | 62 | mostly locked (Zoho tools, user mgmt) — confirm which, if any, become configurable |
+   | projects | 21 | create/update/delete, members, tags, archive (501) |
+   | customers | 11 | create/update, contacts, products, assets |
+   | desk | 8 | reply, status, internal notes, contacts |
+   | tasks | 4 | delete (migration 111), move/assign beyond the edit tier |
+   | wiki / onboarding / classification | 3 each | |
+   | stackshift-orders | 2 | after 504 is approved |
+   | time-logs, tickets, tasklists, staff-directory, reply, plan, orchestrate, ops-chat, execution, digest, assessment | 1 each | cron/auth: locked |
+
+   Re-run before starting: `grep -rlE "\[(\"|')(admin|pm|super_admin|developer|marketing|hr)(\"|'), *(\"|')|role (===|!==) (\"|')(admin|pm|developer|marketing|hr|super_admin|client)" src/app/api`
+3. **Programme `WRITE_ROLES`** (`src/app/api/projects/[projectId]/programme/**`) — only after task 429 lands.
+4. **Page guards** (`redirect()` on role) for converted areas use the same keys as their API routes.
+5. **RLS:** rewrite each converted area's policies to call `my_permission('<key>')` with the `CASE` pattern in `_docs/context/permissions.md`; one migration per area, PGlite-tested per role. Only once an area's RLS and API both read the table may its catalog entries allow widening (replace the narrow-only rule in `validateCell()` with a per-key `ceiling`).
+6. **Timer start** (developer-only, currently a locked rule) — decide whether it becomes `timer.start`.
+
+## Out of Scope
+
+- Locked rules (see `_docs/context/permissions.md`).
+- Per-user overrides.
+
+## Open Decisions
+
+- **D1 — BLOCKING:** order of areas and how to split into tasks (recommended: projects → customers → desk → tasks delete → the rest).
+- **D2 — BLOCKING:** which `admin`-folder routes, if any, become configurable.
+
+## Acceptance Criteria
+
+Per area task: the 508 no-regression check extended with the area's old rules; PGlite RLS check per role; browser check as each role; widening tested only after RLS is converted.

@@ -14,6 +14,7 @@ import { IssueAttachmentsCommentsPanel } from "./_ticket-attachments-comments-pa
 import { IssueQuickAccessPanel, type QuickAccessTask, type QuickAccessIssue } from "./_ticket-quick-access-panel";
 import { getTicketEditPermission } from "@/lib/tickets/permissions";
 import { TaskTimerButton } from "../../_task-timer-button";
+import { usePermissions } from "@/components/permissions-provider";
 
 const STATUS_OPTS = [
   "open", "in_progress", "ready_for_qa", "testing_completed",
@@ -65,7 +66,8 @@ export default function IssueDetailClient({
   // Task 234 — creator: full edit. Assignee-only: status limited to in_progress/ready_for_qa +
   // timer access. Neither: fully read-only. Mirrors getTaskEditPermission's shape but is its own
   // function — see src/lib/issues/permissions.ts for why.
-  const perm = getTicketEditPermission(currentUserRole, currentUserId, issue);
+  const perms = usePermissions(currentUserRole);
+  const perm = getTicketEditPermission(currentUserRole, currentUserId, issue, perms);
   // Delete stays PM/Admin/super_admin-only regardless of the creator edit tier (Decision 4) —
   // issues_pm_write RLS grants no developer delete policy, even for a creator.
   const canDelete = currentUserRole === "admin" || currentUserRole === "pm" || currentUserRole === "super_admin";

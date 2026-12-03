@@ -5,6 +5,7 @@ import type { Database } from "@/types/database";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { addProjectMember } from "@/lib/programme/phase-membership";
 import { touchProject } from "@/lib/projects/touch-project";
+import { loadPermissions } from "@/lib/permissions/load";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_PRIORITY = ["low", "normal", "high", "critical"] as const;
@@ -37,7 +38,7 @@ export async function PATCH(
 
   // Task 476 — a Test User acts as pm on a test project (D4).
   const profile = await asTestRole(profileRow, user.id, { projectId: existingTask.project_id });
-  const perm = getTaskEditPermission(profile?.role, user.id, existingTask);
+  const perm = getTaskEditPermission(profile?.role, user.id, existingTask, await loadPermissions(profile?.role));
   if (!perm.canChangeStatus && !perm.canEditDetails) {
     return NextResponse.json({ error: "You don't have permission to edit this task" }, { status: 403 });
   }

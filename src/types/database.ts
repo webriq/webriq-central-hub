@@ -401,6 +401,49 @@ export interface Database {
   };
   public: {
     Tables: {
+      // Task 508 — migration 195 (written, not applied). Catalog: src/lib/permissions/catalog.ts.
+      role_permissions: {
+        Row: {
+          role: "pm" | "developer" | "marketing" | "hr" | "client";
+          action: string;
+          scope: "all" | "member" | "own" | "none";
+          params: Json | null;
+          updated_by: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          role: "pm" | "developer" | "marketing" | "hr" | "client";
+          action: string;
+          scope: "all" | "member" | "own" | "none";
+          params?: Json | null;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          scope?: "all" | "member" | "own" | "none";
+          params?: Json | null;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      role_permissions_history: {
+        Row: {
+          id: string;
+          role: string;
+          action: string;
+          old_scope: string | null;
+          new_scope: string | null;
+          old_params: Json | null;
+          new_params: Json | null;
+          changed_by: string | null;
+          changed_at: string;
+        };
+        // Filled by trigger only; no client writes.
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       hr_employees: {
         Row: {
           id: string;
@@ -4947,6 +4990,11 @@ export interface Database {
       hr_has_direct_reports: {
         Args: Record<string, never>;
         Returns: boolean;
+      };
+      // Task 508 — migration 195. admin/super_admin → 'all'; missing row → 'none'.
+      my_permission: {
+        Args: { p_action: string };
+        Returns: "all" | "member" | "own" | "none";
       };
       record_project_view: {
         Args: { p_project_id: string };

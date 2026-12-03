@@ -15,6 +15,7 @@ import { AttachmentIndicator } from "./_attachment-indicator";
 import { CopyLinkButton } from "./_copy-link-button";
 import { TaskTimerButton } from "./_task-timer-button";
 import { AssigneeMultiSelect } from "./_assignee-multi-select";
+import { usePermissions } from "@/components/permissions-provider";
 
 export type TicketSortKey = "title" | "status" | "severity" | "due_date";
 export type TicketSortDir = "asc" | "desc";
@@ -78,6 +79,7 @@ export default function TicketListView({
   onClearFilters: () => void;
   onCreateNew?: () => void;
 }) {
+  const perms = usePermissions(currentUserRole);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -118,10 +120,10 @@ export default function TicketListView({
   const selectableIds = useMemo(() => {
     const ids = new Set<string>();
     for (const i of tickets) {
-      if (getTicketEditPermission(currentUserRole, currentUserId, i).canEditDetails) ids.add(i.id);
+      if (getTicketEditPermission(currentUserRole, currentUserId, i, perms).canEditDetails) ids.add(i.id);
     }
     return ids;
-  }, [tickets, currentUserRole, currentUserId]);
+  }, [tickets, currentUserRole, currentUserId, perms]);
 
   const allIds = useMemo(
     () => sorted.map((i) => i.id).filter((id) => selectableIds.has(id)),
@@ -266,7 +268,7 @@ export default function TicketListView({
             const due = formatDueDate(ticket.due_date);
             const dueColor = getDueColor(ticket.due_date);
             const isSelected = selected.has(ticket.id);
-            const perm = getTicketEditPermission(currentUserRole, currentUserId, ticket);
+            const perm = getTicketEditPermission(currentUserRole, currentUserId, ticket, perms);
             // Task 345 — mirror the detail page (_ticket-detail.tsx): only offer the statuses this
             // user may actually set, so the dropdown stops surfacing changes that PATCH 403s and
             // silently reverts. `norm` is always kept in the list so the current value renders.

@@ -4,6 +4,8 @@ import type { Database } from "@/types/database";
 import { withUserScopedClient } from "@/lib/mcp/user-scoped-client";
 import { invokeMCPTool } from "@/lib/mcp/logger";
 import type { McpAuthInfoExtra } from "@/lib/mcp/verify-token";
+import { allowedScopesForRole } from "@/lib/mcp/scopes";
+import { loadPermissions } from "@/lib/permissions/load";
 
 type ToolHandler<T> = (client: SupabaseClient<Database>, userId: string) => Promise<T>;
 
@@ -43,7 +45,16 @@ export async function runScopedTool<T>(
   }
 
   try {
-    const result = await withUserScopedClient(extra.supabaseRefreshToken, handler);
+    const result = await withUserScopedClient(extra.supabaseRefreshToken, async (client, userId) => {
+      // Task 508 — a token keeps the scopes granted at consent; re-check the role's current
+      // permissions so an admin narrowing `mcp.*` in Settings applies to existing connections too.
+      const { data: profile } = await client.from("profiles").select("role").eq("id", userId).maybeSingle();
+      const role = profile?.role ?? "client";
+      if (!(allowedScopesForRole(role, await loadPermissions(role, client)) as string[]).includes(requiredScope)) {
+        throw new Error(`Unauthorized: your role no longer has the "${requiredScope}" scope.`);
+      }
+      return handler(client, userId);
+    });
     await invokeMCPTool({
       userId: extra.supabaseUserId,
       clientId: authInfo.clientId,

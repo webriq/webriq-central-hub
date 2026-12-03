@@ -13,6 +13,7 @@ import { AttachmentUploadZone } from "../../_attachment-upload-zone";
 import { TaskAttachmentsCommentsPanel } from "./_task-attachments-comments-panel";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { TaskTimerButton } from "../../_task-timer-button";
+import { usePermissions } from "@/components/permissions-provider";
 
 const STATUS_OPTS: TaskStatus[] = [
   "open", "in_progress", "ready_for_qa", "testing_completed",
@@ -83,7 +84,8 @@ export default function TaskDetailClient({
 
   // Task 209 — creator: full edit. Assignee-only: status limited to in_progress/ready_for_qa.
   // Neither: fully read-only.
-  const perm = getTaskEditPermission(currentUserRole, currentUserId, task);
+  const perms = usePermissions(currentUserRole);
+  const perm = getTaskEditPermission(currentUserRole, currentUserId, task, perms);
   const statusOptions = perm.allowedStatusValues === "all"
     ? STATUS_OPTS
     : Array.from(new Set([task.status as TaskStatus, ...perm.allowedStatusValues]));

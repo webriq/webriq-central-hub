@@ -14,6 +14,7 @@ import {
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { TaskTimerButton } from "./_task-timer-button";
 import { formatHoursAsHHMM, formatHoursInWords } from "@/lib/timer/format";
+import { usePermissions } from "@/components/permissions-provider";
 
 export type SortKey = "title" | "status" | "priority" | "due_date";
 export type SortDir = "asc" | "desc";
@@ -644,7 +645,8 @@ function Row({
 
   // Task 209 — creator: full edit. Assignee-only: status limited to in_progress/ready_for_qa.
   // Neither: fully read-only.
-  const perm = getTaskEditPermission(currentUserRole, currentUserId, task);
+  const perms = usePermissions(currentUserRole);
+  const perm = getTaskEditPermission(currentUserRole, currentUserId, task, perms);
   const statusOptions = perm.allowedStatusValues === "all"
     ? STATUS_OPTS
     : Array.from(new Set([norm as TaskStatus, ...perm.allowedStatusValues]));

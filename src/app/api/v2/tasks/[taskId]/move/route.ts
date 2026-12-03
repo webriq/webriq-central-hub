@@ -6,6 +6,7 @@ import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { touchProject } from "@/lib/projects/touch-project";
 import { LIST_CREATE_ROLES, resolvePhaseTasklist } from "@/lib/tasks/phase-tasklist";
 import type { Database } from "@/types/database";
+import { loadPermissions } from "@/lib/permissions/load";
 
 type Tasklist = Database["public"]["Tables"]["tasklists"]["Row"];
 
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tas
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
   const profile = await asTestRole(profileRow, user.id, { projectId: task.project_id });
-  const perm = getTaskEditPermission(profile?.role, user.id, task);
+  const perm = getTaskEditPermission(profile?.role, user.id, task, await loadPermissions(profile?.role));
 
   let createdList: Tasklist | null = null;
   if (byPhase) {

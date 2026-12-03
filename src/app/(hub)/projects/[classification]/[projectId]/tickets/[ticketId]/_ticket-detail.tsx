@@ -20,6 +20,7 @@ import { AttachmentIndicator } from "@/app/(hub)/projects/_shared/_attachment-in
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
+import { usePermissions } from "@/components/permissions-provider";
 
 const STATUS_OPTS = [
   "open", "in_progress", "ready_for_qa", "testing_completed",
@@ -79,7 +80,8 @@ export default function TicketDetailClient({
   // Task 234 — creator: full edit. Assignee-only: status limited to in_progress/ready_for_qa +
   // timer access. Neither: fully read-only. Mirrors getTaskEditPermission's shape but is its own
   // function — see src/lib/tickets/permissions.ts for why.
-  const perm = getTicketEditPermission(currentUserRole, currentUserId, ticket);
+  const perms = usePermissions(currentUserRole);
+  const perm = getTicketEditPermission(currentUserRole, currentUserId, ticket, perms);
   // Task 285 — delete now follows the same tier as every other field (`canEditDetails`): the
   // creator-developer or admin/pm/super_admin. Previously hardcoded to admin/pm/super_admin-only
   // (Decision 4, task 234) because issues_pm_write RLS granted no developer delete policy at

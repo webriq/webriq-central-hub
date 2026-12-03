@@ -1,0 +1,116 @@
+// Task 508 — the catalog of configurable role permissions. The values live in `role_permissions`
+// (migration 195); this file defines which actions exist, what each scope means, and the defaults.
+// Rules: _docs/context/permissions.md. Every key here must be enforced somewhere in code —
+// a key nothing reads is a setting that silently does nothing.
+
+/** Roles an admin can configure. admin / super_admin always have full access and are never stored. */
+export const CONFIG_ROLES = ["pm", "developer", "marketing", "hr", "client"] as const;
+export type ConfigRole = (typeof CONFIG_ROLES)[number];
+
+/** Roles shown in the Settings grid. `client` is locked (client isolation is a hard-coded rule, D3). */
+export const GRID_ROLES = ["pm", "developer", "marketing", "hr"] as const satisfies readonly ConfigRole[];
+
+export const SCOPES = ["all", "member", "own", "none"] as const;
+export type Scope = (typeof SCOPES)[number];
+
+export type PermissionParams = { statuses: string[] };
+
+export type PermissionDef = {
+  key: string;
+  area: string;
+  label: string;
+  /** What `own` means for this action, shown in the grid. */
+  own?: string;
+  scopes: readonly Scope[];
+  defaults: Record<ConfigRole, Scope>;
+  /** List-type actions: the allowed status choices, which are also the default selection. */
+  params?: { statuses: readonly string[] };
+};
+
+const NONE: Record<ConfigRole, Scope> = { pm: "none", developer: "none", marketing: "none", hr: "none", client: "none" };
+const only = (grants: Partial<Record<ConfigRole, Scope>>): Record<ConfigRole, Scope> => ({ ...NONE, ...grants });
+const allBut = (...denied: ConfigRole[]): Record<ConfigRole, Scope> =>
+  Object.fromEntries(CONFIG_ROLES.map((r) => [r, denied.includes(r) ? "none" : "all"])) as Record<ConfigRole, Scope>;
+
+// Task 209 / 234 — an assignee who did not create the row may only move it through these statuses.
+const ASSIGNEE_STATUSES = ["in_progress", "ready_for_qa"] as const;
+
+// MCP scope → catalog key (`tasks:manage` → `mcp.tasks_manage`); see mcpKey() in src/lib/mcp/scopes.ts.
+const MCP_STAFF = { pm: "all" } as const;
+const MCP_DEV = { pm: "all", developer: "all" } as const;
+
+export const PERMISSIONS = [
+  // ── Tasks (src/lib/tasks/permissions.ts) ──
+  { key: "tasks.edit", area: "Tasks", label: "Edit task details and set any status", own: "tasks they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+  { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses) and add subtasks", own: "tasks assigned to them",
+    scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
+
+  // ── Tickets (src/lib/tickets/permissions.ts) ──
+  { key: "tickets.edit", area: "Tickets", label: "Edit ticket details and set any status", own: "tickets they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+  { key: "tickets.assignee_status", area: "Tickets", label: "Assignees change status (listed statuses)", own: "tickets assigned to them",
+    scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
+
+  // ── MCP connector scopes (src/lib/mcp/scopes.ts) ──
+  { key: "mcp.projects_read", area: "MCP connector", label: "View projects", scopes: ["all", "none"], defaults: only(MCP_DEV) },
+  { key: "mcp.tasks_read", area: "MCP connector", label: "View open tasks", scopes: ["all", "none"], defaults: only(MCP_DEV) },
+  { key: "mcp.tasks_manage", area: "MCP connector", label: "Create, update and assign tasks", scopes: ["all", "none"], defaults: only(MCP_STAFF) },
+  { key: "mcp.tasks_delete", area: "MCP connector", label: "Delete tasks", scopes: ["all", "none"], defaults: only(MCP_STAFF) },
+  { key: "mcp.classifications_read", area: "MCP connector", label: "View the classification queue", scopes: ["all", "none"], defaults: only(MCP_STAFF) },
+  { key: "mcp.classifications_write", area: "MCP connector", label: "Update classification records", scopes: ["all", "none"], defaults: only(MCP_STAFF) },
+  { key: "mcp.tickets_read", area: "MCP connector", label: "View Desk Inbox tickets", scopes: ["all", "none"], defaults: only(MCP_STAFF) },
+  { key: "mcp.filed_tickets_read", area: "MCP connector", label: "View filed tickets", scopes: ["all", "none"], defaults: only(MCP_STAFF) },
+  { key: "mcp.orchestration_run", area: "MCP connector", label: "Run the automation pipeline", scopes: ["all", "none"], defaults: only(MCP_STAFF) },
+
+  // ── Sidebar (src/app/(hub)/_components/v2-hub-sidebar.tsx). Hides the link only; page guards are unchanged. ──
+  { key: "nav.customers", area: "Sidebar", label: "Show Customers", scopes: ["all", "none"], defaults: allBut("developer") },
+  { key: "nav.desk", area: "Sidebar", label: "Show Desk", scopes: ["all", "none"], defaults: allBut("developer") },
+  { key: "nav.orders", area: "Sidebar", label: "Show Orders", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "nav.orchestration", area: "Sidebar", label: "Show Orchestration", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "nav.quick_links", area: "Sidebar", label: "Show Quick Links › Tasks and Tickets", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "nav.time_logs", area: "Sidebar", label: "Show Time Logs", scopes: ["all", "none"], defaults: allBut("marketing", "client") },
+  { key: "nav.hr", area: "Sidebar", label: "Show HR", scopes: ["all", "none"], defaults: allBut("client") },
+  { key: "nav.drive", area: "Sidebar", label: "Show Drive", scopes: ["all", "none"], defaults: allBut("client") },
+] as const satisfies readonly PermissionDef[];
+
+export type PermissionKey = (typeof PERMISSIONS)[number]["key"];
+
+const BY_KEY = new Map<string, PermissionDef>(PERMISSIONS.map((p) => [p.key, p]));
+export function permissionDef(key: string): PermissionDef | undefined {
+  return BY_KEY.get(key);
+}
+
+/** Shown read-only in Settings so admins know these are not configurable. */
+export const LOCKED_RULES: { label: string; why: string }[] = [
+  { label: "Admin and Super Admin have full access", why: "so nobody can lock the admins out" },
+  { label: "Managing users and roles is admin-only", why: "otherwise anyone could grant themselves admin" },
+  { label: "Clients see only their own company", why: "the wall between customers" },
+  { label: "Test data is visible only to Test Users", why: "keeps test records out of real work and metrics" },
+  { label: "Private notes, profiles and Personal Drive stay private", why: "personal data" },
+  { label: "Customer onboarding form, cron jobs and webhooks", why: "they don't run as a signed-in role" },
+  { label: "Credential-type assets", why: "sensitive references" },
+  { label: "Zoho import, export and backfills are admin-only", why: "bulk data operations" },
+  { label: "Starting a task or ticket timer is developer-only", why: "enforced by the timer API, not yet configurable" },
+];
+
+const RANK: Record<Scope, number> = { none: 0, own: 1, member: 2, all: 3 };
+
+// Phase 1 (task 508 D1): the old hard-coded checks and RLS still allow exactly the defaults, so a
+// setting may narrow a default but never widen it. Returns an error message, or null when valid.
+export function validateCell(key: string, role: string, scope: string, params: unknown): string | null {
+  const def = permissionDef(key);
+  if (!def) return `Unknown permission "${key}"`;
+  if (!(GRID_ROLES as readonly string[]).includes(role)) return `Role "${role}" is not configurable`;
+  if (!(def.scopes as readonly string[]).includes(scope)) return `Scope "${scope}" is not allowed for ${key}`;
+  const s = scope as Scope;
+  const max = def.defaults[role as ConfigRole];
+  if (RANK[s] > RANK[max]) return `Can't widen ${key} for ${role} beyond "${max}" yet`;
+  if (!def.params) return params == null ? null : `${key} takes no options`;
+  if (params == null) return null;
+  const statuses = (params as { statuses?: unknown }).statuses;
+  if (!Array.isArray(statuses) || !statuses.every((v) => typeof v === "string" && def.params!.statuses.includes(v))) {
+    return `Statuses for ${key} must be chosen from: ${def.params.statuses.join(", ")}`;
+  }
+  return null;
+}

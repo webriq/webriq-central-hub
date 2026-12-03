@@ -34,6 +34,7 @@ Schema-driven: `src/config/onboarding-schemas.ts` defines `FormSchema` per produ
 - **RLS helpers:** always call `get_my_role()` / `get_my_customer_id()` in new policies; never inline that logic.
 - **`hr` schema:** query with `.schema("hr").from(table)`.
 - **Test data (task 476, migration 181):** `customers.is_test` / `projects.is_test` rows (and their tasks/tickets) are visible only to `profiles.is_test_user` users via restrictive RLS — admins included in the hiding. Dashboards, metrics, digests and hours totals must exclude them for everyone (the status report is the exception: Test Users see test projects there, everyone else never does): use `loadTestScope()` + `notInList()` from `src/lib/test-data.ts` (adminClient reads and Test Users' sessions are not filtered by RLS). Role-gated project/customer routes wrap the caller's profile with `asTestRole()` so a Test User acts as `pm` on test data. Settings (`api/v2/settings/*`) reading flagged rows with `adminClient` is a documented exception.
+- **Configurable role permissions (task 508):** role checks covered by the catalog (`src/lib/permissions/catalog.ts`: task/ticket edit tiers, MCP scopes, sidebar links) go through `can()` — server: `loadPermissions(role)`, Client Components: `usePermissions(role)`. A new action = a catalog entry + a seed migration + the code that enforces it. Locked rules (user/role management, client isolation, test data, private data) stay hard-coded. Details: `_docs/context/permissions.md`.
 - **Task listings/counts must go through `excludingChecklist()`** (`src/lib/tasks/exclude-checklist.ts`) — checklist rows (`kind='checklist'`) are never tasks.
 - **Enums:** `llm_eligible` = `YES|NO|HUMAN_ONLY` (text, not boolean); task priority `CRITICAL|HIGH|NORMAL|LOW`; plan status `PENDING_APPROVAL|APPROVED|REJECTED|EXECUTING|COMPLETE|FAILED`; playbook `ACTIVE|STALE|ARCHIVED`; `classification_records.source` `portal|email|manual|recurring|hub_manual` (+ legacy `zoho_desk|zoho_projects`).
 - **Zoho push is non-blocking:** a Zoho failure never fails plan approval; `zoho_task_id` stays null.
@@ -89,5 +90,6 @@ Read the matching file before working in that area. Each holds the full rules, e
 | Personal Drive, Share Picker, Notes sharing | `_docs/context/sharing.md` |
 | Wiki history, revisions, drafts, presence | `_docs/context/wiki.md` |
 | Timer breaks, Activity stream, period edits | `_docs/context/timer.md` |
+| Configurable role permissions: catalog, `role_permissions`, `can()`, Settings grid | `_docs/context/permissions.md` |
 
 Sprint plan: `_docs/plan/WebriQ-Central-Hub-Sprint-Plan.md`. Technical spec: `_docs/plan/`.

@@ -1,5 +1,6 @@
 import { MCP_SCOPES, allowedScopesForRole, type McpScope } from "@/lib/mcp/scopes";
 import type { ProfileRow } from "@/types/database";
+import type { Permissions } from "@/lib/permissions/can";
 
 // Pure consent rules (task 488) — no I/O, so _docs/task/488-mcp-authorize.check.ts
 // can import them. The DB-backed client check lives in authorize-request.ts.
@@ -9,8 +10,9 @@ function isMcpScope(scope: string): scope is McpScope {
 }
 
 // Requested ∩ known scopes ∩ what the role may grant, de-duplicated, request order kept.
-export function grantableScopes(requested: string[], role: ProfileRow["role"]): McpScope[] {
-  const allowed = allowedScopesForRole(role);
+// `perms`: the role's loaded permissions (task 508); omitted → catalog defaults.
+export function grantableScopes(requested: string[], role: ProfileRow["role"], perms?: Permissions): McpScope[] {
+  const allowed = allowedScopesForRole(role, perms);
   return [...new Set(requested)].filter(
     (scope): scope is McpScope => isMcpScope(scope) && allowed.includes(scope)
   );

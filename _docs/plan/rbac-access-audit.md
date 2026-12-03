@@ -1,5 +1,7 @@
 # WebriQ Central Hub — Role Access Audit
 
+> **Stale (2026-12-02):** snapshot at migration 127. Since task 508, task/ticket edit tiers, MCP scopes and sidebar links are configurable in Settings › Role permissions (`src/lib/permissions/catalog.ts`; defaults = the cells below). Refresh is task 509.
+
 **Snapshot:** 2026-09-01 · `main` branch · migrations through 127 · current `(hub)` route group.
 
 Every **live** feature broken down to its individual actions (create / read / update / delete plus verb-specific ones: assign, approve, reply, import…), each mapped to the seven roles. Compiled from page guards, API route checks, Postgres RLS policies, and the permission libraries.

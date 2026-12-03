@@ -18,6 +18,9 @@ import { signOut } from "@/app/(auth)/actions";
 import { CLASSIFICATION_TABS, classificationTabHref } from "@/app/(hub)/projects/_classification-tabs";
 import { hrNavChildren } from "./hr-nav";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
+import { usePermissions } from "@/components/permissions-provider";
+import { can, type Permissions } from "@/lib/permissions/can";
+import type { PermissionKey } from "@/lib/permissions/catalog";
 
 // A child is active when the pathname is its href or below it. Since task 474 every project page
 // lives under /projects/<slug>/…, so a classification link stays lit on its listing, status report
@@ -42,14 +45,16 @@ type NavGroup = {
   items: NavItem[];
 };
 
-function getNavGroups(role: string | null, departmentName: string | null, hasDirectReports: boolean, isTestUser: boolean): NavGroup[] {
+function getNavGroups(role: string | null, departmentName: string | null, hasDirectReports: boolean, isTestUser: boolean, perms: Permissions): NavGroup[] {
   const isAdmin = role === "admin" || role === "super_admin";
-  const isDev   = role === "developer";
+  // Task 508 — role-gated links are configurable `nav.*` permissions (defaults = the old role checks).
+  // They only hide the link; each page keeps its own guard.
+  const show = (key: PermissionKey) => can(perms, key) !== "none";
 
   const workItems: NavItem[] = [
     { label: "Dashboard",     icon: <LayoutDashboard size={18} />, href: V2_ROUTES.DASHBOARD, exact: true },
     // Task 476 — a developer Test User needs Customers to reach test companies.
-    ...(!isDev || isTestUser ? [
+    ...(show("nav.customers") || isTestUser ? [
       { label: "Customers",   icon: <Building2 size={18} />,       href: V2_ROUTES.CUSTOMERS },
     ] : []),
     {
@@ -66,7 +71,7 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
         { label: "Legacy", href: V2_ROUTES.PROJECTS_LEGACY },
       ],
     },
-    ...(!isDev ? [
+    ...(show("nav.desk") ? [
       {
         label: "Desk",
         icon: <Inbox size={18} />,
@@ -90,12 +95,12 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
     ] : []),
     // Orders review queue (task 347; route /orders since task 503) — matches the page + API guards:
     // admin / super_admin / pm (task 375 removed pm, task 504 restored it).
-    ...((isAdmin || role === "pm") ? [
+    ...(show("nav.orders") ? [
       { label: "Orders", icon: <ClipboardList size={18} />,          href: V2_ROUTES.ORDERS },
     ] : []),
     // Orchestration (task 343) — matches the `/api/assessment|plan|execution|reply|zoho`
     // route guards and the page's own guard: admin / super_admin / pm only.
-    ...((isAdmin || role === "pm") ? [
+    ...(show("nav.orchestration") ? [
       { label: "Orchestration", icon: <Cpu size={18} />,             href: V2_ROUTES.ORCHESTRATION },
     ] : []),
     // Time Logs moved to the "Quick Links" group (task 385) — see quickLinksItems below.
@@ -104,7 +109,7 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
   const peopleItems: NavItem[] = [
     // Task 435 — HR is a collapsible group (Overview, Leave requests, Calendar, Holidays, …, Users),
     // role-filtered by hrNavChildren(); clients get no HR entry at all.
-    ...(role !== "client" ? [
+    ...(show("nav.hr") ? [
       { label: "HR", icon: <Users size={18} />, href: V2_ROUTES.HR, children: hrNavChildren(role, hasDirectReports) },
     ] : []),
     { label: "Announcements", icon: <Megaphone size={18} />,       href: V2_ROUTES.DASHBOARD, stub: true },
@@ -114,7 +119,7 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
     { label: "Wiki",          icon: <BookOpen size={18} />,        href: V2_ROUTES.WIKI },
     // Task 436 — personal Drive (My Files + Shared with me live inside the page). Staff only:
     // the page, every /api/drive route and RLS all exclude `client`.
-    ...(role !== "client" ? [
+    ...(show("nav.drive") ? [
       { label: DRIVE_LABEL,    icon: <HardDrive size={18} />,       href: V2_ROUTES.DRIVE },
     ] : []),
   ];
@@ -130,15 +135,14 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
   // useful here since Desk is a collapsible group, unlike Time Logs which was already flat) share
   // the same admin/super_admin/pm gate as their target pages. Time Logs moved out of workItems
   // above (was already flat there, so the move is a pure relocation, not a duplicate).
-  const isAdminOrPm = isAdmin || role === "pm";
   const quickLinksItems: NavItem[] = [
-    ...(isAdminOrPm ? [
+    ...(show("nav.quick_links") ? [
       { label: "Tasks",    icon: <ListChecks size={18} />, href: V2_ROUTES.DASHBOARD_TASKS },
       { label: "Tickets",  icon: <Inbox size={18} />,       href: V2_ROUTES.DESK_TICKETS },
     ] : []),
     // Task 226 — time_logs RLS grants no role but client/marketing any access
     // (time_logs_manager_read / time_logs_developer_own / time_logs_developer_read_all).
-    ...(role !== "client" && role !== "marketing" ? [
+    ...(show("nav.time_logs") ? [
       { label: "Time Logs", icon: <Clock size={18} />,      href: V2_ROUTES.DASHBOARD_TIMELOGS },
     ] : []),
   ];
@@ -189,7 +193,8 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
   // Absent = not yet manually toggled this session, so expand state follows the current route.
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const shouldReduceMotion = useReducedMotion();
-  const navGroups = getNavGroups(userRole, departmentName, hasDirectReports, isTestUser);
+  const perms = usePermissions(userRole);
+  const navGroups = getNavGroups(userRole, departmentName, hasDirectReports, isTestUser, perms);
   const initials = getInitials(displayName);
   // Task 490 — live count of Desk Inbox threads with new customer messages, for the roles that can open the Inbox.
   const inboxUnread = useInboxUnreadCount(["admin", "super_admin", "pm"].includes(userRole ?? ""));

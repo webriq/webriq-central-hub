@@ -5,6 +5,7 @@ import { touchProject } from "@/lib/projects/touch-project";
 import { getAssignableMembers } from "@/lib/members/assignable";
 import { MAX_SUBTASK_DEPTH } from "@/lib/tasks/subtask-tree";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
+import { loadPermissions } from "@/lib/permissions/load";
 
 // GET /api/v2/tasks/[taskId]/subtasks  — children of a task
 export async function GET(
@@ -95,7 +96,7 @@ export async function POST(
     return NextResponse.json({ error: "Parent task not found" }, { status: 404 });
   }
   // Task 469 — the parent's creator, its assignees, and PM/Admin may add subtasks.
-  if (!getTaskEditPermission(profile?.role, user.id, parent).canAddSubtask) {
+  if (!getTaskEditPermission(profile?.role, user.id, parent, await loadPermissions(profile?.role)).canAddSubtask) {
     return NextResponse.json({ error: "You don't have permission to add subtasks to this task" }, { status: 403 });
   }
   if (parent.kind && parent.kind !== "task") {

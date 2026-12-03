@@ -15,6 +15,7 @@ import { TaskRow } from "./_task-row";
 import { TASK_GRID, TaskTableHeader, BulkDeleteBar } from "./_task-table-parts";
 import type { MemberOptionWithRole } from "./_project-detail";
 import { normalizeStatus, type Milestone, type Task, type Tasklist } from "@/app/(hub)/projects-old/_pm-shared";
+import { usePermissions } from "@/components/permissions-provider";
 
 type SubtaskRow = Task & { logged_hours?: number };
 
@@ -38,6 +39,7 @@ export function TaskSubtasks({
   currentUserRole: string | null;
   onCountChange?: (n: number) => void;
 }) {
+  const perms = usePermissions(currentUserRole);
   const taskId = task.id;
   const taskDepth = task.depth ?? 0;
   const router = useRouter();
@@ -80,8 +82,8 @@ export function TaskSubtasks({
     [rows, extraHours],
   );
   const selectableIds = useMemo(
-    () => (rows ?? []).filter((r) => getTaskEditPermission(currentUserRole, currentUserId, r).canEditDetails).map((r) => r.id),
-    [rows, currentUserRole, currentUserId],
+    () => (rows ?? []).filter((r) => getTaskEditPermission(currentUserRole, currentUserId, r, perms).canEditDetails).map((r) => r.id),
+    [rows, currentUserRole, currentUserId, perms],
   );
   const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
 
