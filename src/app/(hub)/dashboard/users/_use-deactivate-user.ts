@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import type { HubUser } from "./page";
+import type { HubUser } from "./_roles";
 import type { DeactivationImpact } from "@/lib/users/deactivate";
 
 // Task 378 — drives the deactivate flow: open → pre-flight impact → confirm → apply.
