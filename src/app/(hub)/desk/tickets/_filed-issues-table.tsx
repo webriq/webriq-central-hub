@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
 import { useRef } from "react";
 import { Clock } from "lucide-react";
 import {
@@ -249,9 +250,7 @@ export function FiledIssuesTable({
               </div>
 
               {/* Responded — the origin ticket's first response time, read-only */}
-              <span className="text-[11px] font-mono text-[#5F6A88] truncate" title={issue.ticketRespondedAt ? formatDateTime(issue.ticketRespondedAt) : undefined}>
-                {issue.ticketRespondedAt ? formatDateTime(issue.ticketRespondedAt) : "—"}
-              </span>
+              <LocalDateTime iso={issue.ticketRespondedAt} options={DATE_TIME_FULL} fallback="—" className="text-[11px] font-mono text-[#5F6A88] truncate" withTitle />
 
               {/* Due date — the ticket's own due date (+ time when set), read-only, overdue in red
                   with a trailing "(ND)" days-overdue badge (task 383; source switched from the
@@ -265,9 +264,7 @@ export function FiledIssuesTable({
               </span>
 
               {/* Created date + time — always full, mono (design-system "Data" type role) */}
-              <span className="text-[11px] font-mono text-[#5F6A88] truncate" title={formatDateTime(issue.createdAt)}>
-                {formatDateTime(issue.createdAt)}
-              </span>
+              <LocalDateTime iso={issue.createdAt} options={DATE_TIME_FULL} className="text-[11px] font-mono text-[#5F6A88] truncate" withTitle />
 
               {/* Total logged hours — read-only figure only; no timer/log-time action lives here,
                   that stays on the issue detail page and the Dev Dashboard (locked decision). */}
