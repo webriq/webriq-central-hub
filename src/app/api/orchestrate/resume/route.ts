@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { requireStaffApi } from "@/lib/auth/require-staff-api";
 import { adminClient } from "@/lib/supabase/admin";
 import { executeSanityPlan, type PlanStep } from "@/lib/sanity";
 import { buildContextChain } from "@/lib/ai/context-chain";
@@ -19,13 +19,8 @@ const ResumeSchema = z.object({
  * sub-tasks that were held pending code completion.
  */
 export async function POST(req: NextRequest) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireStaffApi();
+  if ("denied" in auth) return auth.denied;
 
   const body = await req.json().catch(() => null);
   const parsed = ResumeSchema.safeParse(body);

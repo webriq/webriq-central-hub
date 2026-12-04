@@ -1,25 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { generateText } from "ai";
 import { adminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { authorizeCronOrStaff } from "@/lib/stackshift-support/cron-auth";
 import { getModel, getModelConfig } from "@/lib/ai/model-config";
 import { logLLMInvocation } from "@/lib/ai/logger";
 
 export async function POST(req: NextRequest) {
-  // Accept cron calls via x-cron-secret or authenticated session
-  const cronSecret = process.env.CRONJOB_SECRET_KEY;
-  const incomingSecret = req.headers.get("x-cron-secret");
-  const isCronCall = cronSecret && incomingSecret === cronSecret;
-
-  if (!isCronCall) {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  }
+  // pg_cron (x-cron-secret, timing-safe) or a signed-in staff user (task 550)
+  const auth = await authorizeCronOrStaff(req);
+  if ("denied" in auth) return auth.denied;
 
   // List all files in the global KB folder
   const { data: fileList, error: listError } = await adminClient.storage
