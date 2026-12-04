@@ -1,7 +1,7 @@
 "use client";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { HubUser } from "./page";
+import type { HubUser } from "./_role-options";
 import { getDisplayName } from "./_user-row";
 import type { DeactivationImpact } from "./_use-deactivate-user";
 

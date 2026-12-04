@@ -2,7 +2,7 @@
 
 import { Mail, CheckCircle2, Clock, Loader2, ToggleLeft, ToggleRight, Lock, LockOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ROLE_OPTIONS, type HubUser, type ProfileRole, type SelectRole } from "./page";
+import { ROLE_OPTIONS, type HubUser, type ProfileRole, type SelectRole } from "./_role-options";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
