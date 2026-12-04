@@ -19,6 +19,8 @@ import {
 } from "@/config/customer-phases";
 import { currentDisplayDay } from "@/lib/programme/calendar";
 import { seedAndStartProgramme } from "@/lib/programme/seed";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 import { loadProgrammeSummaries } from "@/lib/programme/store";
 import { isProgrammeComplete } from "@/lib/programme/programme-status";
 import { seedCustomPhases } from "@/lib/programme/seed-custom-phases";
@@ -27,10 +29,6 @@ import { scheduleProjectAutostart } from "@/lib/qstash";
 import { withClassificationFallback } from "@/lib/projects/classification-write";
 
 const STAFF_ROLES = ["admin", "super_admin", "marketing", "pm", "developer", "hr"];
-// Mirrors programme/phase/route.ts's WRITE_ROLES exactly — jumping straight to a later phase
-// (immediately, or via a scheduled start) is admin/super_admin/marketing-only everywhere else in
-// the app (canManagePhases in _onboarding-detail.tsx excludes pm/developer the same way).
-const PHASE_WRITE_ROLES = ["admin", "super_admin", "marketing"];
 // Task 153: pm can now also create projects (was admin/super_admin/marketing only).
 const CREATE_ROLES = ["admin", "super_admin", "marketing", "pm"];
 
@@ -256,6 +254,11 @@ export async function POST(request: NextRequest) {
     if (!body.project_name?.trim()) {
       return NextResponse.json({ error: "project_name is required" }, { status: 400 });
     }
+    // `programme.start` role permission: starting now or scheduling a start (any phase) needs it; Draft never does.
+    const canStartProgramme = can(await loadPermissions(profile.role), "programme.start") === "all";
+    if (body.mode !== "save" && !canStartProgramme) {
+      return NextResponse.json({ error: "Not permitted to start the programme — save it as a Draft" }, { status: 403 });
+    }
     if (body.mode === "save_scheduled" && !body.scheduled_start_at) {
       return NextResponse.json({ error: "scheduled_start_at is required when mode is save_scheduled" }, { status: 400 });
     }
@@ -375,16 +378,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "A project with this name already exists" }, { status: 409 });
     }
 
-    // Task 157 follow-up: which phase a scheduled start should land on. Undefined/1 is always
-    // fine (the existing default); anything else requires the same phase-management permission
-    // the immediate "Start at phase" flow already gates on client-side — never trust that alone.
+    // Task 157 follow-up: which phase a scheduled start should land on. Any scheduled start already
+    // passed the `programme.start` check above.
     let scheduledStartPhase: number | null = null;
     if (body.mode === "save_scheduled" && body.start_phase !== undefined) {
       if (!Number.isInteger(body.start_phase) || body.start_phase < 1 || body.start_phase > 5) {
         return NextResponse.json({ error: "start_phase must be an integer between 1 and 5" }, { status: 400 });
-      }
-      if (body.start_phase !== 1 && !PHASE_WRITE_ROLES.includes(profile.role)) {
-        return NextResponse.json({ error: "Not permitted to schedule a start at this phase" }, { status: 403 });
       }
       scheduledStartPhase = body.start_phase !== 1 ? body.start_phase : null;
     }

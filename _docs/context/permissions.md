@@ -1,6 +1,6 @@
 # Configurable role permissions (task 508)
 
-Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 covers task/ticket edit tiers, MCP connector scopes and sidebar links; every other role check is still hard-coded (follow-up: task 509).
+Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 covers task/ticket edit tiers, MCP connector scopes, sidebar links, `programme.start` (Timeline Start buttons and start-at-phase; New Project wizard "Now"/"Scheduled" — without it the wizard only saves Drafts and the create route 403s any other mode) and `programme.jump_phase` (Timeline "Jump to phase" on a running programme). Seed for both: migration 198. Both phase routes write with the service role after the check because programme-phase RLS is admin/marketing-only. Every other role check is still hard-coded (follow-up: task 509).
 
 ## Pieces
 
