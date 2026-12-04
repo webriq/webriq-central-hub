@@ -5,6 +5,7 @@ import { generateObject } from "ai";
 import { z } from "zod";
 import { getModelConfig } from "@/lib/ai/model-config";
 import { getLanguageModel } from "@/lib/ai/providers";
+import { logLLMInvocation } from "@/lib/ai/logger";
 
 const ClassificationSchema = z.object({
   task_type: z.enum([
@@ -41,14 +42,17 @@ export async function POST(req: NextRequest) {
   const { title, description } = body;
   if (!title) return NextResponse.json({ error: "title is required" }, { status: 400 });
 
+  let modelId = "unknown";
+  const start = Date.now();
   try {
     const config = await getModelConfig("classification");
+    modelId = config.model_id;
     const model = getLanguageModel(
       (config.provider ?? "anthropic") as "anthropic" | "openai",
       config.model_id
     );
 
-    const { object } = await generateObject({
+    const { object, usage } = await generateObject({
       model,
       schema: ClassificationSchema,
       prompt: `You are a task classification assistant for a web development agency.
@@ -67,8 +71,27 @@ Guidelines:
       abortSignal: req.signal,
     });
 
+    await logLLMInvocation({
+      layer: "classification",
+      modelUsed: modelId,
+      inputTokens: usage?.inputTokens ?? 0,
+      outputTokens: usage?.outputTokens ?? 0,
+      durationMs: Date.now() - start,
+      status: "success",
+    });
+
     return NextResponse.json(object);
   } catch (err) {
+    // Task 546 — every LLM call is logged (CLAUDE.md), including failures and client aborts.
+    await logLLMInvocation({
+      layer: "classification",
+      modelUsed: modelId,
+      inputTokens: 0,
+      outputTokens: 0,
+      durationMs: Date.now() - start,
+      status: "error",
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
     if ((err as Error)?.name === "AbortError") {
       return NextResponse.json({ error: "Cancelled" }, { status: 499 });
     }

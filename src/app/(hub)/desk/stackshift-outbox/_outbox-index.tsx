@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2, RotateCcw, SendHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Chip } from "../../dashboard/_components/dashboard-shared";
+import { LocalDateTime } from "@/components/local-date-time";
 
 export type OutboxStatusFilter = "all" | "pending" | "sent" | "dead";
 
@@ -39,9 +40,7 @@ const FILTERS: { value: OutboxStatusFilter; label: string }[] = [
 const STATUS_TONE = { pending: "warn", sent: "ok", dead: "late" } as const;
 const COLS = "grid-cols-[28px_70px_1.3fr_1fr_90px_70px_1.2fr_110px]";
 
-function fmt(iso: string | null) {
-  return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "-";
-}
+const DATE_TIME_MEDIUM: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 function HeadCell({ children }: { children?: React.ReactNode }) {
   return <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">{children}</span>;
@@ -187,11 +186,13 @@ export default function OutboxIndex({
                   </span>
                   <span className="font-mono text-[12px] text-[#3A4565]">{e.attempts}</span>
                   <span className="truncate text-[12px] text-[#5F6A88]" title={e.lastError ?? undefined}>
-                    {e.status === "sent"
-                      ? `Delivered ${fmt(e.sentAt)}`
-                      : e.lastError
-                        ? `${e.lastStatusCode ? `${e.lastStatusCode} · ` : ""}${e.lastError}`
-                        : `Next try ${fmt(e.nextAttemptAt)}`}
+                    {e.status === "sent" ? (
+                      <>Delivered <LocalDateTime iso={e.sentAt} options={DATE_TIME_MEDIUM} /></>
+                    ) : e.lastError ? (
+                      `${e.lastStatusCode ? `${e.lastStatusCode} · ` : ""}${e.lastError}`
+                    ) : (
+                      <>Next try <LocalDateTime iso={e.nextAttemptAt} options={DATE_TIME_MEDIUM} /></>
+                    )}
                   </span>
                   <span className="flex justify-end">
                     {e.status === "dead" && (
@@ -211,8 +212,8 @@ export default function OutboxIndex({
                   <div className="border-t border-[#EDF0F7] bg-[#FAFBFE] px-5 py-3">
                     <div className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-[#5F6A88]">
                       <span>Event id: <span className="font-mono">evt_{e.id}</span></span>
-                      <span>Created: {fmt(e.createdAt)}</span>
-                      <span>Last attempt: {fmt(e.lastAttemptAt)}</span>
+                      <span>Created: <LocalDateTime iso={e.createdAt} options={DATE_TIME_MEDIUM} /></span>
+                      <span>Last attempt: <LocalDateTime iso={e.lastAttemptAt} options={DATE_TIME_MEDIUM} /></span>
                       {e.ticketRef && <span>Ticket ref: <span className="font-mono">{e.ticketRef}</span></span>}
                     </div>
                     {e.lastError && <p className="mb-2 text-[12px] text-[#C0392B]">{e.lastError}</p>}

@@ -6,6 +6,7 @@ import { getAssignableMembers } from "@/lib/members/assignable";
 import { MAX_SUBTASK_DEPTH } from "@/lib/tasks/subtask-tree";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { loadPermissions } from "@/lib/permissions/load";
+import { milestoneForTasklist } from "@/lib/tasks/phase-tasklist";
 
 // GET /api/v2/tasks/[taskId]/subtasks  — children of a task
 export async function GET(
@@ -161,10 +162,16 @@ export async function POST(
     .limit(1)
     .maybeSingle();
 
+  // Task 547 — a subtask placed in a different list than its parent's takes that list's phase, not the parent's.
+  const milestoneId = body.milestone_id
+    || (body.tasklist_id && body.tasklist_id !== parent.tasklist_id
+      ? await milestoneForTasklist(supabase, parent.project_id, body.tasklist_id)
+      : parent.milestone_id);
+
   const row = {
     project_id: parent.project_id,
     parent_task_id: taskId,
-    milestone_id: body.milestone_id || parent.milestone_id,
+    milestone_id: milestoneId,
     tasklist_id: body.tasklist_id || parent.tasklist_id,
     title: body.title.trim(),
     description: body.description?.trim() || null,

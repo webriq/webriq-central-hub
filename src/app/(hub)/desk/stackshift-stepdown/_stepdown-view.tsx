@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { CheckCircle2, Loader2, ShieldAlert, XCircle } from "lucide-react";
 import { Chip } from "../../dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
+import { LocalDateTime } from "@/components/local-date-time";
 
 export type SiteView = {
   site: string;
@@ -27,9 +28,7 @@ export type MissView = {
   lastSeenAt: string;
 };
 
-function fmt(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
+const DATE_TIME_MEDIUM: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 export default function StepdownView({
   sites,
@@ -137,7 +136,7 @@ export default function StepdownView({
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <span className="font-mono text-[13px] text-[#0B1533]">{s.site}</span>
                     <span className="text-[12px] text-[#5F6A88]">
-                      signed off by {s.signedByName} on {fmt(s.signedAt)}
+                      signed off by {s.signedByName} on <LocalDateTime iso={s.signedAt} options={DATE_TIME_MEDIUM} />
                     </span>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[#3A4565]">
@@ -174,7 +173,7 @@ export default function StepdownView({
                       {m.subject}
                     </p>
                     <p className="text-[12px] text-[#5F6A88]">
-                      {m.site ?? "unknown site"} · {m.requesterEmail ?? "no requester"} · first seen {fmt(m.firstSeenAt)}
+                      {m.site ?? "unknown site"} · {m.requesterEmail ?? "no requester"} · first seen <LocalDateTime iso={m.firstSeenAt} options={DATE_TIME_MEDIUM} />
                     </p>
                   </div>
                   <button

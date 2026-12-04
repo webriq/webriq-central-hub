@@ -134,36 +134,41 @@ export async function PATCH(req: NextRequest) {
     // If the plan already has a zoho_task_id (retry scenario), skip creation.
     const planRecord = plan as { id: string; assessment_id: string; customer_id: string; zoho_task_id: string | null };
     if (!planRecord.zoho_task_id) {
-      const { data: classificationRecord } = await adminClient
-        .from("classification_records")
-        .select("title, description, zoho_task_id")
-        .eq("id", classificationId)
-        .maybeSingle();
+      try {
+        const { data: classificationRecord } = await adminClient
+          .from("classification_records")
+          .select("title, description, zoho_task_id")
+          .eq("id", classificationId)
+          .maybeSingle();
 
-      const customerId = planRecord.customer_id;
-      if (classificationRecord && customerId) {
-        // If the task came from Zoho (has zoho_task_id), re-use that ID instead of creating a duplicate.
-        const existingZohoTaskId = (classificationRecord as { title: string; description: string | null; zoho_task_id: string | null }).zoho_task_id;
-        if (existingZohoTaskId) {
-          zohoTaskId = existingZohoTaskId;
-          await adminClient
-            .from("implementation_plans")
-            .update({ zoho_task_id: existingZohoTaskId })
-            .eq("id", planId);
-        } else {
-          const pushed = await syncTaskToZoho({
-            customerId,
-            title: classificationRecord.title,
-            description: classificationRecord.description ?? "",
-          });
-          if (pushed) {
-            zohoTaskId = pushed;
+        const customerId = planRecord.customer_id;
+        if (classificationRecord && customerId) {
+          // If the task came from Zoho (has zoho_task_id), re-use that ID instead of creating a duplicate.
+          const existingZohoTaskId = (classificationRecord as { title: string; description: string | null; zoho_task_id: string | null }).zoho_task_id;
+          if (existingZohoTaskId) {
+            zohoTaskId = existingZohoTaskId;
             await adminClient
               .from("implementation_plans")
-              .update({ zoho_task_id: pushed })
+              .update({ zoho_task_id: existingZohoTaskId })
               .eq("id", planId);
+          } else {
+            const pushed = await syncTaskToZoho({
+              customerId,
+              title: classificationRecord.title,
+              description: classificationRecord.description ?? "",
+            });
+            if (pushed) {
+              zohoTaskId = pushed;
+              await adminClient
+                .from("implementation_plans")
+                .update({ zoho_task_id: pushed })
+                .eq("id", planId);
+            }
           }
         }
+      } catch (err) {
+        // Task 546 — Zoho is non-blocking: the plan is already APPROVED, so a push failure must not 500.
+        console.error("[plan] Zoho push failed (non-blocking):", err instanceof Error ? err.message : err);
       }
     } else {
       zohoTaskId = planRecord.zoho_task_id;
