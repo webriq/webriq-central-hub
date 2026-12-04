@@ -4,14 +4,14 @@ import type { Database } from "@/types/database";
 import { createClient } from "@/lib/supabase/server";
 import { defaultPermissions, isConfigRole, isFullAccessRole, mergePermissions, type Permissions } from "./can";
 
-// Task 508 — a role's permissions from `role_permissions` (migration 195). Server-only.
+// Task 508 — a role's permissions from `role_permissions` (migration 196). Server-only.
 // Any read failure (migration not applied, network) falls back to the catalog defaults, which are
 // exactly today's hard-coded behaviour: never "deny everything", never "allow everything".
 
-// PostgREST "table not in schema cache" / Postgres "undefined table": migration 195 not applied yet.
+// PostgREST "table not in schema cache" / Postgres "undefined table": migration 196 not applied yet.
 export const TABLE_MISSING = new Set(["PGRST205", "42P01"]);
 export const ROLE_PERMISSIONS_MISSING =
-  "Migration 195 (role_permissions, task 508) is not applied yet. Everyone keeps the default permissions until it is.";
+  "Migration 196 (role_permissions, task 508) is not applied yet. Everyone keeps the default permissions until it is.";
 
 async function fetchPermissions(client: SupabaseClient<Database>, role: string): Promise<Permissions> {
   if (!isConfigRole(role)) return defaultPermissions(role);

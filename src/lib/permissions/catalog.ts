@@ -1,5 +1,5 @@
 // Task 508 — the catalog of configurable role permissions. The values live in `role_permissions`
-// (migration 195); this file defines which actions exist, what each scope means, and the defaults.
+// (migration 196); this file defines which actions exist, what each scope means, and the defaults.
 // Rules: _docs/context/permissions.md. Every key here must be enforced somewhere in code —
 // a key nothing reads is a setting that silently does nothing.
 

@@ -7,7 +7,7 @@ Admins change what a role may do in **Settings › Role permissions** without a 
 | Piece | Where | Notes |
 |---|---|---|
 | Action catalog | `src/lib/permissions/catalog.ts` | `PERMISSIONS`: key, area, label, allowed `scopes`, per-role `defaults`, optional `params.statuses`. Defaults = the old hard-coded behaviour. |
-| Values | `role_permissions` (migration 195) | One row per (role, action): `scope` `all\|member\|own\|none`, `params` jsonb for list-type actions. `admin`/`super_admin` never stored: always full. |
+| Values | `role_permissions` (migration 196) | One row per (role, action): `scope` `all\|member\|own\|none`, `params` jsonb for list-type actions. `admin`/`super_admin` never stored: always full. |
 | History | `role_permissions_history` | Filled by trigger on every insert/update/delete (`changed_by = auth.uid()`). Admin-readable only. |
 | SQL lookup | `my_permission(action)` | admin → `all`; missing row → `none`. No RLS policy uses it yet (phase 2). |
 | Server | `loadPermissions(role, client?)` in `src/lib/permissions/load.ts` | Cached per request. Any read error (migration not applied) → catalog defaults. |
@@ -28,4 +28,4 @@ Admins change what a role may do in **Settings › Role permissions** without a 
 ## Checks
 
 - `npx tsx _docs/task/508-configurable-role-permissions.check.ts` — catalog shape, seed = defaults, defaults = the pre-508 hard-coded rules (tasks, tickets, MCP, sidebar), narrow-only validation.
-- `_docs/task/508-role-permissions.sql-check.mjs` — migration 195 on PGlite (idempotent, RLS, triggers, rollback). See the file header for how to run it.
+- `_docs/task/508-role-permissions.sql-check.mjs` — migration 196 on PGlite (idempotent, RLS, triggers, rollback). See the file header for how to run it.

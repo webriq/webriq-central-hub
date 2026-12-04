@@ -6,7 +6,7 @@ import type { Json } from "@/types/database";
 import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING } from "@/lib/permissions/load";
 
 // Task 508 — Settings › Role permissions: PATCH one cell { role, action, scope, params }.
-// admin / super_admin only (D2). Written with the session client: RLS (migration 195) also limits
+// admin / super_admin only (D2). Written with the session client: RLS (migration 196) also limits
 // writes to admins, and the triggers stamp updated_by and log the change to role_permissions_history.
 
 export async function PATCH(req: NextRequest) {

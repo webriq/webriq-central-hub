@@ -1,4 +1,4 @@
--- Migration 195: configurable role permissions (task 508)
+-- Migration 196 (renumbered from 195 on 2026-12-04; it shared 195 with 195_translate_llm_layer.sql): configurable role permissions (task 508)
 --
 -- One row per (role, action) → scope ('all' | 'member' | 'own' | 'none') + optional params
 -- (list-type actions, e.g. {"statuses": [...]}). The action catalog lives in code:
@@ -8,7 +8,8 @@
 -- Admins edit the rows in Settings › Role permissions; every change lands in
 -- role_permissions_history via trigger.
 --
--- WRITTEN, NOT APPLIED. Until applied the app runs on the catalog defaults (src/lib/permissions/load.ts).
+-- APPLIED to production (verified 2026-12-04: tables, functions, 2 triggers, 105 seed rows). Before it was
+-- applied the app ran on the catalog defaults (src/lib/permissions/load.ts).
 -- Safe to re-run: create … if not exists, seed with on conflict do nothing.
 --
 -- ─── Rollback (verbatim) ──────────────────────────────────────────────────────

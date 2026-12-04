@@ -1,6 +1,6 @@
-// Task 508 — runs migration 195 (role_permissions) on PGlite.
+// Task 508 — runs migration 196 (role_permissions) on PGlite.
 // Not a project dependency: in an empty dir run `pnpm add @electric-sql/pglite@0.2.17`, copy this file there, then
-// `node 508-role-permissions.sql-check.mjs <repo>/supabase/migrations/195_role_permissions.sql`.
+// `node 508-role-permissions.sql-check.mjs <repo>/supabase/migrations/196_role_permissions.sql`.
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -88,4 +88,4 @@ await db.exec(rollback);
 assert.equal((await one(`select to_regclass('public.role_permissions') t`)).t, null);
 assert.equal((await one(`select count(*)::int n from pg_proc where proname in ('my_permission','role_permissions_log','role_permissions_stamp')`)).n, 0);
 
-console.log(`508 migration 195: all checks passed (${seeded} seed rows)`);
+console.log(`508 migration 196: all checks passed (${seeded} seed rows)`);
