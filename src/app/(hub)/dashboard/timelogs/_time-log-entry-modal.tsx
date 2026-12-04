@@ -5,12 +5,12 @@ import { Loader2, X, Info } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { SearchableSelect } from "./_searchable-select";
 import { DateFieldPicker } from "./_date-field-picker";
-import { NativeTimeInput, DurationInput } from "./_native-time-input";
+import { NativeTimeInput, DurationInput } from "@/components/time-input/native-time-input";
 import { TaskTicketPicker, type TaskTicketValue } from "./_task-ticket-picker";
 import { TimeLogNotesEditor } from "./_time-log-notes-editor";
-import { formatHoursAsHHMM } from "@/lib/timer/format";
+import { formatHoursAsHHMM, parseHHMMToHours } from "@/lib/timer/format";
 import {
-  getRecentProjectIds, pushRecentProjectId, toISODate, nowHHmm, combineDateTime, isoToHHmm, parseHHMMToHours,
+  getRecentProjectIds, pushRecentProjectId, toISODate, nowHHmm, combineDateTime, isoToHHmm,
 } from "./_time-logs-shared";
 import type { ProjectOption, TimeLogEntry } from "./_time-logs-shared";
 import { POPOVER_ROOT_ATTR } from "./_use-popover-position";
@@ -25,7 +25,7 @@ import { POPOVER_ROOT_ATTR } from "./_use-popover-position";
 // `POST /api/v2/time-logs` / `PATCH /api/v2/time-logs/[id]` routes (Requirement 12).
 //
 // Task 292 — Start Time/End Time switched from the custom Tile-grid `TimeFieldPicker` to native
-// `<input type="time">` (`_native-time-input.tsx`); added a Period ⇄ Duration toggle mirroring
+// `<input type="time">` (`@/components/time-input/native-time-input`); added a Period ⇄ Duration toggle mirroring
 // `TaskTicketPicker`'s own General Log toggle, letting a manual entry be logged as elapsed `hh:mm`
 // instead of a start/end pair; validation errors now show live per-field (on blur), not only after
 // a failed submit; and Add/Save is gated on full validity (`isValid`) rather than "every required

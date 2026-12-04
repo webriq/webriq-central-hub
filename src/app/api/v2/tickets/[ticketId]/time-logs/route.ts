@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { hoursRangeError, readDurationHours } from "@/lib/time-logs/duration-hours";
 import { ticketAssigneeIds } from "@/lib/tickets/permissions";
 import { touchProject } from "@/lib/projects/touch-project";
 
@@ -109,14 +110,19 @@ export async function POST(
   const startTime = typeof body.start_time === "string" ? body.start_time : "";
   const endTime = typeof body.end_time === "string" ? body.end_time : "";
   const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
-  if (!dateLogged || !startTime || !endTime) {
-    return NextResponse.json({ error: "date_logged, start_time, and end_time are required" }, { status: 400 });
+  // Task 523 — Duration mode: the client sends decimal `duration_hours` instead of a start/end
+  // pair; the row is stored with null start_time/end_time (same rules as POST /api/v2/time-logs).
+  const durationHours = readDurationHours(body);
+  if (!dateLogged) {
+    return NextResponse.json({ error: "date_logged is required" }, { status: 400 });
+  }
+  if (durationHours === null && (!startTime || !endTime)) {
+    return NextResponse.json({ error: "start_time and end_time (or duration_hours) are required" }, { status: 400 });
   }
 
-  const hours = (new Date(endTime).getTime() - new Date(startTime).getTime()) / 3_600_000;
-  if (!(hours > 0) || hours > 24) {
-    return NextResponse.json({ error: "End time must be after start time, and no more than 24 hours later" }, { status: 400 });
-  }
+  const hours = durationHours ?? (new Date(endTime).getTime() - new Date(startTime).getTime()) / 3_600_000;
+  const rangeError = hoursRangeError(hours, durationHours !== null);
+  if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 });
 
   const { data: created, error } = await supabase
     .from("time_logs")
@@ -129,8 +135,8 @@ export async function POST(
       note,
       source: "manual",
       billable: false,
-      start_time: startTime,
-      end_time: endTime,
+      start_time: durationHours !== null ? null : startTime,
+      end_time: durationHours !== null ? null : endTime,
     })
     .select("id, date_logged, hours, note, source, start_time, end_time, timeline, created_at")
     .single();
