@@ -332,8 +332,8 @@ export function TimeLogEntryModal({
                 </button>
               </div>
 
-              <div className="flex gap-2.5">
-                <div className="flex-1" onBlur={guardedBlur("date")}>
+              <div className="flex flex-wrap gap-2.5 sm:flex-nowrap">
+                <div className={timeMode === "period" ? "flex-1 min-w-0 max-sm:basis-full" : "flex-1 min-w-0"} onBlur={guardedBlur("date")}>
                   <FieldLabel required hint="Time logging is not allowed for future dates">Date</FieldLabel>
                   <DateFieldPicker value={date} onChange={setDate} onClose={() => markTouched("date")} />
                   <FieldError message={shows("date") ? errors.date : undefined} />
@@ -341,19 +341,19 @@ export function TimeLogEntryModal({
 
                 {timeMode === "period" ? (
                   <>
-                    <div className="flex-1" onBlur={() => markTouched("startTime")}>
+                    <div className="flex-1 min-w-0" onBlur={() => markTouched("startTime")}>
                       <FieldLabel required hint="Time logging is not allowed for future times">Start Time</FieldLabel>
                       <NativeTimeInput value={startTime} onChange={setStartTime} />
                       <FieldError message={shows("startTime") ? errors.startTime : undefined} />
                     </div>
-                    <div className="flex-1" onBlur={() => markTouched("endTime")}>
+                    <div className="flex-1 min-w-0" onBlur={() => markTouched("endTime")}>
                       <FieldLabel required hint="Time logging is not allowed for future times">End Time</FieldLabel>
                       <NativeTimeInput value={endTime} onChange={setEndTime} />
                       <FieldError message={shows("endTime") ? errors.endTime : undefined} />
                     </div>
                   </>
                 ) : (
-                  <div className="flex-1" onBlur={() => markTouched("duration")}>
+                  <div className="flex-1 min-w-0" onBlur={() => markTouched("duration")}>
                     <FieldLabel required hint="Enter the total time worked, e.g. 01:30 for 1 hour 30 minutes">Duration</FieldLabel>
                     <DurationInput value={duration} onChange={setDuration} placeholder="00:00" />
                     <FieldError message={shows("duration") ? errors.duration : undefined} />

@@ -169,24 +169,24 @@ export function TimeLogForm({
           {timeMode === "period" ? "Enter duration manually" : "Set start and end time"}
         </button>
       </div>
-      <div className="flex gap-2.5">
-        <div className="flex-1">
+      <div className="flex flex-wrap gap-2.5 sm:flex-nowrap">
+        <div className={timeMode === "period" ? "flex-1 min-w-0 max-sm:basis-full" : "flex-1 min-w-0"}>
           <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">Date</label>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${inputClass} bg-white`} />
         </div>
         {timeMode === "period" ? (
           <>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">Start Time</label>
               <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className={`${inputClass} bg-white`} />
             </div>
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">End Time</label>
               <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={`${inputClass} bg-white`} />
             </div>
           </>
         ) : (
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <span className="mb-1 flex items-center gap-1">
               <label className="text-[11px] font-semibold text-[#0B1533]">Duration</label>
               <Tooltip>
