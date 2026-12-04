@@ -98,7 +98,7 @@ self.addEventListener('push', (event: PushEvent) => {
   event.waitUntil(
     self.registration.showNotification(data.title ?? 'WebriQ Central Hub', {
       body: data.body ?? '',
-      icon: '/logo.png',
+      icon: '/icons/icon-192.png',
       data: { url: data.url },
     })
   );

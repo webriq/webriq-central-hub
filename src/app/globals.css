@@ -306,3 +306,14 @@
   --c-orange-tint: #f9731612; --c-orange-bd: #f9731620;
   --c-green-tint: #4ade8012; --c-green-bd: #4ade8020;
 }
+
+/* Task 544 — iOS Safari zooms the page when a field under 16px is focused. `maximum-scale=1` used
+   to suppress that and is gone (pinch-zoom is back on), so phone-width fields are pinned to 16px.
+   Deliberately outside any @layer so it beats Tailwind's text-xs/text-sm/text-[13px] utilities. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
