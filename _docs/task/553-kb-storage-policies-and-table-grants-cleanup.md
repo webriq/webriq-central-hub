@@ -3,7 +3,7 @@
 **Created:** 2026-12-04
 **Priority:** LOW (hardening; nothing is exposed today)
 **Type:** Security hardening (migration)
-**Status:** Assigned to developer-1 (2026-12-04; Allen picked it). Plan first.
+**Status:** QA PASS 2026-12-04. Committed to `allen-branch`. Migration 199 is written, not applied: Allen applies it, then runs `_docs/plan/check-migration-199.sql`.
 **Source:** codebase review S4/S5, plus Allen's read-only live check on 2026-12-04 (`_docs/plan/codebase-review-2026-12.md`, "Live check results: S4 and S5"; `_docs/plan/check-security-s4-s5-2026-12-04.sql`).
 
 ## Facts (production, 2026-12-04)
@@ -42,3 +42,16 @@
   - authenticated gets "permission denied", and an RLS denial on a kb storage insert. 0 policies reference `hub_users`.
   - tsc is clean. No code changes.
 - **Production-apply risk (manager):** on hosted Supabase, `storage.objects` is owned by `supabase_storage_admin`, so `drop policy` may need that ownership. Because 199 is one transaction, a failure rolls back everything. If it fails, remove the 4 policies from the Storage → Policies UI and re-run 199. QA is checking this.
+
+## QA (2026-12-04): PASS 3/3
+No production access was used.
+1. **Independent SQL.** QA built its own local Postgres 17, modelled on hosted Supabase (storage tables owned by `supabase_storage_admin`), then applied 016 and 027, then 199:
+   - 199 applied twice cleanly, and twice on a bare DB.
+   - After applying, anon and authenticated have no privileges on the 3 tables, and service_role keeps all four.
+   - As service_role, `match_kb_entries` and `kb` bucket inserts still work.
+   - As authenticated, table access gets "permission denied", and a kb storage insert is blocked by RLS.
+   - 0 storage policies reference `hub_users`. `check-migration-199.sql` is SELECT-only.
+2. **Code read.** Every use of these tables, the `match_kb_*` RPCs and the `kb` bucket goes through `adminClient`. There are no views or definer functions over them.
+3. **Production-apply risk.**
+   - Migrations 050/057/091/092/112/115/117 already dropped and created `storage.objects` policies in this project, and Supabase still lets `postgres` manage storage policies; only ALTER on storage tables is blocked. So 199 is expected to apply.
+   - A run by a non-owner role failed at the first `drop policy` and rolled everything back, revokes included (reproduced locally). The fallback above (remove the policies in the Storage UI, then re-run) stands.
