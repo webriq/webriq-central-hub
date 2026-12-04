@@ -56,6 +56,12 @@ export type WikiPageDetail = WikiPageSummary & {
   revision: number;
   // The caller's own autosaved draft (metadata only — content via GET .../draft).
   myDraft: WikiMyDraft | null;
+  // Task 408 — the caller's own explicitly-saved, unpublished changes to this page (null when
+  // none). Private to the caller: everyone else only ever sees the live `contentHtml` above.
+  workingCopy: WikiWorkingCopy | null;
+  // Task 408 — false while migration 197 is unapplied: Save then writes live, as it did before,
+  // and the UI hides the working-copy controls.
+  workingCopySupported: boolean;
   // Other users holding a draft on this page — identity + timestamps, never content.
   draftHolders: WikiDraftHolder[];
 };
@@ -97,6 +103,16 @@ export type WikiRevisionDetail = {
 export type WikiMyDraft = {
   baseRevision: number;
   updatedAt: string;
+};
+
+// Task 408 — the caller's explicitly-saved, unpublished edits to a published page.
+export type WikiWorkingCopy = {
+  title: string;
+  contentHtml: string;
+  tags: string[];
+  // The live revision the working copy was started from; a Publish against a newer one is a 409.
+  baseRevision: number;
+  savedAt: string;
 };
 
 export type WikiDraftContent = WikiMyDraft & {

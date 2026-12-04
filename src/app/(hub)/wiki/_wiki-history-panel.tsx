@@ -54,7 +54,7 @@ export function WikiHistoryPanel({
   onClose: () => void;
   // Called with the RPC outcome; the shell reloads the page either way (409 = someone saved
   // in the meantime, so the current content shown here was already stale).
-  onRestored: (result: { revision: number } | { conflict: true }) => void;
+  onRestored: (result: { revision: number; workingCopy?: boolean } | { conflict: true }) => void;
 }) {
   const [revisions, setRevisions] = useState<WikiRevisionSummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -136,10 +136,12 @@ export function WikiHistoryPanel({
         toast.error("Couldn't restore this revision.");
         return;
       }
-      const body = (await res.json()) as { revision: number };
-      toast.success(`Restored ${selectedSummary ? revisionLabel(selectedSummary) : "revision"} as #${body.revision}`);
+      const body = (await res.json()) as { revision: number; workingCopy?: boolean };
+      const label = selectedSummary ? revisionLabel(selectedSummary) : "revision";
+      // Task 408 — on a published page a restore lands in the caller's unpublished changes.
+      toast.success(body.workingCopy ? `Restored ${label} into your unpublished changes` : `Restored ${label} as #${body.revision}`);
       setSelectedId(null);
-      onRestored({ revision: body.revision });
+      onRestored({ revision: body.revision, workingCopy: body.workingCopy === true });
     } finally {
       setRestoring(false);
       setConfirmOpen(false);

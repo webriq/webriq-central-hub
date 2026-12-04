@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Eye, Loader2, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { WikiPageDetail, WikiStatus } from "@/types/wiki";
@@ -60,9 +60,14 @@ export function WikiDocPanel({
   draftTags,
   tagCatalog,
   saving,
+  publishing,
   entering,
   deleting,
   childCount,
+  viewingPublished,
+  onToggleView,
+  onPublish,
+  onDiscardWorkingCopy,
   onDraftTitleChange,
   onDraftContentChange,
   onDraftTagsChange,
@@ -85,9 +90,15 @@ export function WikiDocPanel({
   draftTags: string[];
   tagCatalog: WikiTagCount[];
   saving: boolean;
+  publishing: boolean;
   entering: boolean;
   deleting: boolean;
   childCount: number;
+  // Task 408 — the editor is looking at the live page instead of their own unpublished changes.
+  viewingPublished: boolean;
+  onToggleView: () => void;
+  onPublish: () => void;
+  onDiscardWorkingCopy: () => Promise<void>;
   onDraftTitleChange: (value: string) => void;
   onDraftContentChange: (value: string) => void;
   onDraftTagsChange: (value: string[]) => void;
@@ -101,6 +112,21 @@ export function WikiDocPanel({
   draftSavedAt: string | null;
 }) {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const workingCopy = detail.workingCopy;
+  // Task 408 — Save on a published page keeps changes private until Publish; the label says so.
+  const savePrivately = detail.status === "published" && detail.workingCopySupported;
+
+  async function handleConfirmDiscard() {
+    setDiscarding(true);
+    try {
+      await onDiscardWorkingCopy();
+      setDiscardOpen(false);
+    } finally {
+      setDiscarding(false);
+    }
+  }
 
   async function handleConfirmDelete() {
     const ok = await onDelete();
@@ -152,7 +178,7 @@ export function WikiDocPanel({
                   className="flex items-center gap-1.5 text-[12px] font-semibold bg-[#FB914E] text-[#471F02] rounded-full px-3.5 py-1.5 cursor-pointer transition-colors hover:bg-[#E2762F] hover:text-white disabled:opacity-45"
                 >
                   {saving && <Loader2 size={12} className="animate-spin" />}
-                  Save
+                  {savePrivately ? "Save changes" : "Save"}
                 </button>
               </>
             ) : (
@@ -183,6 +209,43 @@ export function WikiDocPanel({
         </div>
 
         {presenceBar}
+
+        {workingCopy && !editMode && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 flex-wrap rounded-[10px] border border-[#FFD9A8] bg-[#FFF8EC] px-3.5 py-2.5 mb-4"
+          >
+            <span className="text-[12px] text-[#8A5A00]">
+              <span className="font-semibold">Unpublished changes</span> — only you can see{" "}
+              {viewingPublished ? "them. You're viewing the published version." : "this version until you publish."}
+            </span>
+            <span className="flex items-center gap-2 shrink-0">
+              <button type="button" onClick={onToggleView} className={cn(PILL_BUTTON, "hover:border-[#A8C6F5]")}>
+                <Eye size={12} /> {viewingPublished ? "View my changes" : "View published"}
+              </button>
+              {canWrite && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDiscardOpen(true)}
+                    className={cn(PILL_BUTTON, "hover:border-[#F5A8A8] hover:bg-[#FDE8E6] hover:text-[#C0392B]")}
+                  >
+                    Discard changes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onPublish}
+                    disabled={publishing}
+                    className="flex items-center gap-1.5 text-[12px] font-semibold bg-[#FB914E] text-[#471F02] rounded-full px-3.5 py-1.5 cursor-pointer transition-colors hover:bg-[#E2762F] hover:text-white disabled:opacity-45"
+                  >
+                    {publishing && <Loader2 size={12} className="animate-spin" />}
+                    Publish
+                  </button>
+                </>
+              )}
+            </span>
+          </div>
+        )}
 
         {editMode ? (
           <>
@@ -230,6 +293,16 @@ export function WikiDocPanel({
           <p className="text-[13px] text-[#94A3B8] italic">This page has no content yet.{canWrite && " Click Edit to write it."}</p>
         )}
       </div>
+
+      <ConfirmDialog
+        open={discardOpen}
+        title="Discard unpublished changes?"
+        body={`Your saved changes to "${detail.title}" will be deleted. The published page is not affected.`}
+        confirmLabel={discarding ? "Discarding…" : "Discard changes"}
+        confirmDisabled={discarding}
+        onConfirm={handleConfirmDiscard}
+        onCancel={() => setDiscardOpen(false)}
+      />
 
       <ConfirmDialog
         open={deleteConfirmOpen}

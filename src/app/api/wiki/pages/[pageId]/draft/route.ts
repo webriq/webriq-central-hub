@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWikiTags } from "@/lib/wiki/tags";
+import { isWorkingCopySchemaMissing } from "@/lib/wiki/working-copy";
 import type { WikiDraftContent } from "@/types/wiki";
 
 // Task 402 — the caller's OWN autosaved draft for a page (GET / PUT upsert / DELETE). RLS on
@@ -113,6 +114,16 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     if (error) {
       console.error("DELETE /api/wiki/pages/[pageId]/draft error:", error);
       return NextResponse.json({ error: "Failed to discard draft" }, { status: 500 });
+    }
+    // Task 408 — discarding also drops the caller's private working-copy save history. A missing
+    // table (migration 197 unapplied) is expected and ignored.
+    const { error: savesError } = await supabase
+      .from("wiki_page_working_saves")
+      .delete()
+      .eq("page_id", pageId)
+      .eq("user_id", user.id);
+    if (savesError && !isWorkingCopySchemaMissing(savesError)) {
+      console.error("DELETE /api/wiki/pages/[pageId]/draft: working saves cleanup failed:", savesError);
     }
     return NextResponse.json({ ok: true });
   } catch (err) {
