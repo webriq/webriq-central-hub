@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { setGreetingHiddenCookie } from "@/lib/dashboard/layout-hints";
 
 const TIME_GREETINGS: Record<string, string[]> = {
   morning:   ["Good morning", "Morning!", "Rise and shine", "Hey, good morning"],
@@ -53,7 +54,13 @@ export function useGreeting(displayName: string | null) {
     const shownAt = stored ? parseInt(stored, 10) : now;
     if (!stored) sessionStorage.setItem(SESSION_KEY, String(now));
     const remaining = FADE_DELAY_MS - (now - shownAt);
-    const fadeTimer = setTimeout(() => setVisible(false), remaining <= 0 ? 0 : remaining);
+    // Task 551: mirror "already faded" into a cookie so the server page can skip reserving the
+    // greeting's height (it would collapse right after mount). Cleared while the greeting is fresh.
+    setGreetingHiddenCookie(remaining <= 0);
+    const fadeTimer = setTimeout(() => {
+      setGreetingHiddenCookie(true);
+      setVisible(false);
+    }, remaining <= 0 ? 0 : remaining);
 
     return () => {
       clearTimeout(phraseTimer);

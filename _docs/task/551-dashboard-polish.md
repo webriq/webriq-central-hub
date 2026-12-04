@@ -3,7 +3,7 @@
 **Created:** 2026-12-04
 **Priority:** LOW
 **Type:** Enhancement (UI stability)
-**Status:** Assigned to developer-2 (2026-12-04, standing auto-assign). Plan first.
+**Status:** QA PASS (round 2) 2026-12-04. Committed to `allen-branch`, waiting for the next PR. Follow-up: 554.
 **Source:** QA report for 549 (`_docs/task/549-dashboard-route-skeleton.md`, QA section).
 
 ## Fixes
@@ -27,3 +27,23 @@
   - store the count in a cookie that the server page reads via `cookies()` and passes down, so the first paint has the right height;
   - raise the cap.
 - **Out of scope:** at 360 the subtitle and Running-late names grow when data arrives.
+
+## Round 2 (developer-2, 2026-12-04)
+- **New `src/lib/dashboard/layout-hints.ts`** (server-importable) holds two cookies, used only for placeholder heights:
+  - `hub-dashboard-programme-count`: integer only, default 6, cap 100; written only after a successful tracker fetch.
+  - `hub-dashboard-greeting-hidden`: a session cookie mirroring `use-greeting`'s sessionStorage fade.
+- **`dashboard/(overview)/page.tsx`** reads both with `cookies()` and passes `initialProgrammeCount` and `greetingHidden` to PMDashboard.
+- **PMDashboard** renders an invisible same-class h1/p until the greeting text mounts, so the header has its final 55 px from the server render.
+- The localStorage path (`programme-count.ts`) is removed.
+
+## QA round 2 (2026-12-04): PASS
+- **Repeat-visit CLS:** 0.013 at 1440×900 and 0.0107 at 1440×2400, by reload and by sidebar (was 0.903; round 1 0.435). The remainder is the stat-tile row growing from 100 to 139 px when data arrives.
+- **Reserved height:** the placeholder card is 2217 px for 39 rows, the same as loaded. Junk cookie values fall back safely. 0 errors. The 360 route skeleton is still OK.
+- **First-ever visit:** 0.48, expected (no cookie yet).
+- **Greeting already faded, steady state:** 0.0135.
+
+**Known gaps → task 554:**
+- The first load after the greeting fades still collapses (0.42 at 900). The cookie is written only by the dashboard's own effect or timer, e.g. after 5 minutes spent on Tasks.
+- The live 3-minute fade while on the page shifts content (pre-existing).
+- The stat-tile row grows when data arrives (0.013).
+- The Marketing and Developer dashboards share the greeting hook and have the same shifts.

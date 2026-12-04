@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSettingsViewer } from "@/lib/test-data";
+import { GREETING_HIDDEN_COOKIE, PROGRAMME_COUNT_COOKIE, parseProgrammeCount } from "@/lib/dashboard/layout-hints";
 import DashboardView from "../_components/dashboard-view";
 import DevDashboardLoader from "../_dev/_dev-dashboard-loader";
 import DevDashboardSkeleton from "../_dev/_skeleton";
@@ -45,5 +47,19 @@ export default async function DashboardPage() {
 
   // Task 476 — RLS shows test rows to Test Users only, so only their counts need the explicit filter (D8).
   const excludeTest = (await getSettingsViewer(userId)).isTestUser;
-  return <DashboardView role={role} displayName={displayName} userId={userId} excludeTest={excludeTest} />;
+  // Task 551 — layout hints from cookies (placeholder heights only), so the server render already
+  // reserves the 120-Day Programme card's rows and the greeting block.
+  const cookieStore = await cookies();
+  const initialProgrammeCount = parseProgrammeCount(cookieStore.get(PROGRAMME_COUNT_COOKIE)?.value);
+  const greetingHidden = cookieStore.get(GREETING_HIDDEN_COOKIE)?.value === "1";
+  return (
+    <DashboardView
+      role={role}
+      displayName={displayName}
+      userId={userId}
+      excludeTest={excludeTest}
+      initialProgrammeCount={initialProgrammeCount}
+      greetingHidden={greetingHidden}
+    />
+  );
 }

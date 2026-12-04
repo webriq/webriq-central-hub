@@ -5,7 +5,7 @@
 // developer branch keeps its own inner Suspense fallback (`_dev/_skeleton`).
 
 const tile = "rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05)]";
-const bone = "animate-pulse motion-reduce:animate-none bg-[#EDF0F7] rounded";
+const bone = "max-w-full animate-pulse motion-reduce:animate-none bg-[#EDF0F7] rounded";
 
 export default function DashboardLoading() {
   return (

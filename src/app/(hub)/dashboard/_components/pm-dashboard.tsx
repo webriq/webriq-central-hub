@@ -14,6 +14,7 @@ import { getPhaseByNumber, PROGRAMME_PHASES, INTERNAL_DELIVERABLES } from "@/con
 import {
   Chip, PhaseChip, ProgrammeTrack, OnboardingStatusPill, SkeletonRow,
 } from "./dashboard-shared";
+import { saveProgrammeCount } from "@/lib/dashboard/layout-hints";
 import type { OnboardingProjectListItem } from "../../projects/_v2-listing/_onboarding-list";
 import { projectResolverHref } from "@/app/(hub)/projects/_classification-tabs";
 
@@ -168,10 +169,33 @@ function EmptyState({ icon, title, body }: { icon: React.ReactNode; title: strin
   );
 }
 
-function ProgrammeBoard({ projects, loading }: { projects: OnboardingProjectListItem[]; loading: boolean }) {
-  if (loading) {
-    return <div className="p-[18px] space-y-3"><SkeletonRow /><SkeletonRow /><SkeletonRow /></div>;
-  }
+// Task 551: loading placeholder with the same box as the loaded card: the real row's classes
+// (`grid`, `px-[18px] py-2.5`, `divide-y`), a 26px avatar, the same two text lines (transparent text
+// so the line boxes match), and the 22px track. One row per last-known client, so nothing below moves.
+function ProgrammeBoardSkeleton({ count }: { count: number }) {
+  const bone = "animate-pulse motion-reduce:animate-none bg-[#EDF0F7]";
+  if (count === 0) return <div className="h-50" aria-hidden />; // the empty state's height (py-10 + icon + 2-line body)
+  return (
+    <div className="divide-y divide-[#EDF0F7]" aria-hidden>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="grid items-center gap-4 px-[18px] py-2.5" style={{ gridTemplateColumns: "210px 1fr auto" }}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className={`${bone} w-[26px] h-[26px] rounded-full shrink-0`} />
+            <div className="min-w-0">
+              <div className="text-[13px] text-transparent select-none"><span className={`${bone} rounded`}>Loading client</span></div>
+              <div className="text-[10px] text-transparent select-none"><span className={`${bone} rounded`}>Classification</span></div>
+            </div>
+          </div>
+          <div className={`${bone} h-[22px] rounded-full`} />
+          <div className={`${bone} h-[22px] w-24 rounded-full`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ProgrammeBoard({ projects, loading, initialCount }: { projects: OnboardingProjectListItem[]; loading: boolean; initialCount: number }) {
+  if (loading) return <ProgrammeBoardSkeleton count={initialCount} />;
   if (projects.length === 0) {
     return <EmptyState icon={<ChartGantt size={22} />} title="No clients in the programme yet" body="Clients appear here once their 120-day programme starts in the Tracker." />;
   }
@@ -395,9 +419,12 @@ interface Props {
   role?: string | null;
   // Task 476 — true for a Test User: their counts must skip test rows RLS lets them see (D8).
   excludeTest?: boolean;
+  // Task 551 — layout hints read from cookies on the server (placeholder heights only).
+  initialProgrammeCount?: number;
+  greetingHidden?: boolean;
 }
 
-export default function PMDashboard({ displayName = null, role = null, excludeTest = false }: Props) {
+export default function PMDashboard({ displayName = null, role = null, excludeTest = false, initialProgrammeCount = 6, greetingHidden = false }: Props) {
   const { visible, text, dateLabel, dismiss } = useGreeting(displayName);
   const canSeeTasksTickets = role === "admin" || role === "super_admin" || role === "pm";
   const canSeeTimeLogs = role !== null && role !== "client" && role !== "marketing";
@@ -419,11 +446,17 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
     const supabase = createClient();
     const customers = supabase.from("customers").select("customer_id", { count: "exact", head: true });
     Promise.all([
-      fetch("/api/onboarding/projects").then((r) => r.json()).catch(() => ({ projects: [] })),
+      fetch("/api/onboarding/projects").then((r) => r.json()).catch(() => ({ projects: [], failed: true })),
       excludeTest ? customers.eq("is_test", false) : customers,
       fetch("/api/notifications?limit=5").then((r) => r.json()).catch(() => ({ notifications: [] })),
     ]).then(([trackerResult, customersResult, notifResult]) => {
-      setTrackerProjects((trackerResult.projects ?? []) as OnboardingProjectListItem[]);
+      const loaded = (trackerResult.projects ?? []) as OnboardingProjectListItem[];
+      // Remember the card's row count for next time's placeholder (task 551), only when the fetch
+      // succeeded: the catch above yields `failed`, and an error body has no `projects` array.
+      if (!trackerResult.failed && Array.isArray(trackerResult.projects)) {
+        saveProgrammeCount(loaded.filter((p) => p.status === "in_progress").length);
+      }
+      setTrackerProjects(loaded);
       setCustomersCount(customersResult.count ?? 0);
       setNotifications((notifResult.notifications ?? []) as NotificationItem[]);
       setLoading(false);
@@ -506,6 +539,15 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
             </motion.div>
           )}
         </AnimatePresence>
+        {/* Task 551: the greeting text is picked client-side (random phrase, local time), so it mounts
+            after hydration and used to grow the header by 19px. Until it does, reserve the same
+            h1 + p line boxes invisibly. Skipped when the greeting already faded this session. */}
+        {!text && !greetingHidden && (
+          <div aria-hidden className="invisible select-none">
+            <h1 className="font-heading text-[22px] font-bold tracking-[-0.02em]">&nbsp;</h1>
+            <p className="text-[13px] mt-0.5">&nbsp;</p>
+          </div>
+        )}
         <button
           onClick={() => exportWeeklyReport(inProgress)}
           disabled={loading || inProgress.length === 0}
@@ -576,7 +618,7 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
 
       {/* 120-Day Programme board (signature element) */}
       <SectionPanel title="120-Day Programme" hint="Each client plotted at their current day · phase widths to scale" link="Open programme view" linkHref={V2_ROUTES.PROJECTS} noPad>
-        <ProgrammeBoard projects={inProgress} loading={loading} />
+        <ProgrammeBoard projects={inProgress} loading={loading} initialCount={initialProgrammeCount} />
       </SectionPanel>
 
       {/* Clients table + Reminders */}
