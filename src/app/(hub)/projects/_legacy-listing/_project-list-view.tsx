@@ -68,7 +68,7 @@ function ProjectListRow({
         aria-label={`View ${p.name}`}
         className="absolute inset-0 rounded-[14px] outline-none focus-visible:ring-[3px] focus-visible:ring-[#007BFF]/30"
       />
-      <div className="pointer-events-none relative flex flex-wrap md:flex-nowrap items-center gap-x-4 gap-y-2 rounded-[14px] border border-[#E2E7F2] bg-white px-4 py-3 transition-colors group-hover:border-[#A8C6F5]">
+      <div className="pointer-events-none relative flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-2 rounded-[14px] border border-[#E2E7F2] bg-white px-4 py-3 transition-colors group-hover:border-[#A8C6F5]">
         {/* Identity */}
         <div className="min-w-0 flex-1 basis-48">
           <EditableProjectTitle
@@ -82,12 +82,12 @@ function ProjectListRow({
           />
           <div className="flex items-center gap-1 text-[12px] text-[#5F6A88] min-w-0">
             <Building2 size={11} className="shrink-0" />
-            <span className="truncate">{p.company_name}</span>
+            <span className="truncate" title={p.company_name}>{p.company_name}</span>
           </div>
         </div>
 
-        {/* Status + kebab — top line on mobile, far right on md+ */}
-        <div className="pointer-events-auto shrink-0 md:order-last flex items-center justify-end gap-1 md:w-32">
+        {/* Status + kebab — top line on mobile, far right on xl+ */}
+        <div className="pointer-events-auto shrink-0 xl:order-last flex items-center justify-end gap-1 xl:w-28">
           <ProjectStatusChip status={p.status} pct={pct} />
           {showMenu && (
             <ProjectCardMenu
@@ -105,10 +105,10 @@ function ProjectListRow({
         </div>
 
         {/* Line break on mobile */}
-        <div className="basis-full h-0 md:hidden" />
+        <div className="basis-full h-0 xl:hidden" />
 
         {/* Type + days left */}
-        <div className="shrink-0 md:w-44 flex items-center gap-2">
+        <div className="shrink-0 xl:w-40 flex items-center gap-2">
           <ProjectTypeChip type={p.project_type} />
           {daysLeft !== null && (
             <span className={cn(
@@ -121,7 +121,7 @@ function ProjectListRow({
         </div>
 
         {/* Tags */}
-        <div className="min-w-0 md:w-48">
+        <div className="min-w-0 xl:w-36">
           {tags.length > 0 ? (
             <div className="pointer-events-auto flex flex-wrap gap-1">
               {tags.slice(0, 2).map((tag) => (
@@ -134,17 +134,17 @@ function ProjectListRow({
               )}
             </div>
           ) : (
-            <span className="hidden md:inline text-[12px] text-[#A8B0C6]">—</span>
+            <span className="hidden xl:inline text-[12px] text-[#A8B0C6]">—</span>
           )}
         </div>
 
         {/* Tasks / tickets (each its own click target — task 268) */}
-        <div className="pointer-events-auto shrink-0 md:w-40 flex items-center gap-3">
+        <div className="pointer-events-auto shrink-0 xl:w-36 flex items-center gap-3">
           <ProgressStat label="tasks" done={p.task_done} total={p.task_total} href={projectHref ? `${projectHref}/tasks` : undefined} tooltipLabel="View tasks" />
           <ProgressStat label="tickets" done={p.issue_done} total={p.issue_total} href={projectHref ? `${projectHref}/tickets` : undefined} tooltipLabel="View tickets" />
         </div>
 
-        <div className="pointer-events-auto shrink-0 md:w-28 flex md:justify-end">
+        <div className="pointer-events-auto shrink-0 xl:w-24 flex xl:justify-end">
           <AvatarStack members={p.members} fallbackName={p.owner_name} fallbackAvatarUrl={p.owner_avatar_url} />
         </div>
       </div>

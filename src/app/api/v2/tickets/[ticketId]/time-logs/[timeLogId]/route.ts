@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { hoursRangeError, readDurationHours } from "@/lib/time-logs/duration-hours";
 import { ONLY_NON_WORKING_ERROR, workedHoursForPeriod } from "@/lib/timer/period-hours";
 
 // PATCH/DELETE a single time_logs entry against an ticket (task 237) — adapted from
@@ -45,28 +46,34 @@ export async function PATCH(
   const dateLogged = typeof body.date_logged === "string" ? body.date_logged : "";
   const startTime = typeof body.start_time === "string" ? body.start_time : "";
   const endTime = typeof body.end_time === "string" ? body.end_time : "";
-  if (!dateLogged || !startTime || !endTime) {
-    return NextResponse.json({ error: "date_logged, start_time, and end_time are required" }, { status: 400 });
+  // Task 523 — Duration mode (same rules as PATCH /api/v2/time-logs/[id]): a typed duration is
+  // stored as-is with null start_time/end_time; saving a Duration-only entry in Period mode sets
+  // both and computes hours from the period as before.
+  const durationHours = readDurationHours(body);
+  if (!dateLogged) {
+    return NextResponse.json({ error: "date_logged is required" }, { status: 400 });
+  }
+  if (durationHours === null && (!startTime || !endTime)) {
+    return NextResponse.json({ error: "start_time and end_time (or duration_hours) are required" }, { status: 400 });
   }
 
-  // Task 440 — timer logs: subtract recorded pauses/breaks inside the new period.
-  const period = workedHoursForPeriod({
+  // Task 440 — timer logs: subtract recorded pauses/breaks inside the new period (Period mode only).
+  const period = durationHours === null ? workedHoursForPeriod({
     startIso: startTime,
     endIso: endTime,
     source: row.source,
     timeline: row.timeline,
     stored: { startIso: row.start_time, endIso: row.end_time, hours: Number(row.hours) },
-  });
-  if (period.onlyNonWorking) return NextResponse.json({ error: ONLY_NON_WORKING_ERROR }, { status: 400 });
-  const hours = period.hours;
-  if (!(hours > 0) || hours > 24) {
-    return NextResponse.json({ error: "End time must be after start time, and no more than 24 hours later" }, { status: 400 });
-  }
+  }) : null;
+  if (period?.onlyNonWorking) return NextResponse.json({ error: ONLY_NON_WORKING_ERROR }, { status: 400 });
+  const hours = durationHours ?? period?.hours ?? 0;
+  const rangeError = hoursRangeError(hours, durationHours !== null);
+  if (rangeError) return NextResponse.json({ error: rangeError }, { status: 400 });
 
   const patch = {
     date_logged: dateLogged,
-    start_time: startTime,
-    end_time: endTime,
+    start_time: durationHours !== null ? null : startTime,
+    end_time: durationHours !== null ? null : endTime,
     hours,
     note: typeof body.note === "string" && body.note.trim() ? body.note.trim() : null,
   };

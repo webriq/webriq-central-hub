@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { X, Loader2, Mail, User, ShieldCheck, Building2 } from "lucide-react";
-import { ROLE_OPTIONS, type HubUser, type SelectRole } from "./page";
+import { ROLE_OPTIONS, type HubUser, type SelectRole } from "./_roles";
 import type { DepartmentOption } from "./_user-row";
 import { DEPARTMENT_INVITE_ROLES, type DepartmentName } from "@/lib/auth/department-map";
 

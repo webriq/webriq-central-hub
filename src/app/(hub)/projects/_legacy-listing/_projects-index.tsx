@@ -176,7 +176,7 @@ export default function ProjectsIndex({
     <div>
       {/* ── Sticky header (title row + toolbar row) ─────────────────────────── */}
       <div className={cn("sticky top-0 z-20 bg-[#F4F6FB] transition-shadow duration-150", scrolled && "shadow-[0_1px_0_0_rgba(7,17,51,0.06)]")}>
-        <div className="max-w-[1400px] mx-auto px-8 pt-6 pb-4">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-8 pt-6 pb-4">
           {/* Title row */}
           <div className="flex items-center justify-between gap-4 mb-4">
             <div>
@@ -334,7 +334,7 @@ export default function ProjectsIndex({
       </div>
 
       {/* ── Scrollable content ───────────────────────────────────────────────── */}
-      <div className="max-w-[1400px] mx-auto px-8 py-5">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-8 py-5">
         {isPending ? (
           view === "grid" ? <CardSkeletonGrid count={pageSize} /> : <ListRowSkeleton count={pageSize} />
         ) : projects.length === 0 ? (

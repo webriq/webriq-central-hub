@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronDown, Loader2, MessageSquare, Reply, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Chip } from "../../../dashboard/_components/dashboard-shared";
+import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
 import { V2_ROUTES } from "@/config/constants";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "./_rich-text-editor";
@@ -88,17 +89,6 @@ const STATUS_TONE: Record<TicketDetailData["status"], "ok" | "warn" | "neutral">
   escalated: "warn",
   closed: "ok",
 };
-
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "-";
-  return new Intl.DateTimeFormat("en-US", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso));
-}
 
 const newestFirst = (a: MessageItem, b: MessageItem) =>
   new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -465,12 +455,12 @@ export default function TicketDetail({
                 </div>
                 <div>
                   <div className="text-[11px] text-[#5F6A88] mb-0.5">Created</div>
-                  <div className="text-[#0B1533]">{formatDateTime(ticket.createdAt)}</div>
+                  <div className="text-[#0B1533]"><LocalDateTime iso={ticket.createdAt} options={DATE_TIME_FULL} /></div>
                 </div>
                 {ticket.resolvedAt && (
                   <div>
                     <div className="text-[11px] text-[#5F6A88] mb-0.5">Resolved</div>
-                    <div className="text-[#0B1533]">{formatDateTime(ticket.resolvedAt)}</div>
+                    <div className="text-[#0B1533]"><LocalDateTime iso={ticket.resolvedAt} options={DATE_TIME_FULL} /></div>
                   </div>
                 )}
               </div>
@@ -497,11 +487,11 @@ export default function TicketDetail({
                 </div>
                 <div>
                   <div className="text-[11px] text-[#5F6A88] mb-0.5">SLA Due</div>
-                  <div className="text-[#0B1533]">{formatDateTime(ticket.slaDueAt)}</div>
+                  <div className="text-[#0B1533]"><LocalDateTime iso={ticket.slaDueAt} options={DATE_TIME_FULL} /></div>
                 </div>
                 <div>
                   <div className="text-[11px] text-[#5F6A88] mb-0.5">First Response</div>
-                  <div className="text-[#0B1533]">{formatDateTime(ticket.firstResponseAt)}</div>
+                  <div className="text-[#0B1533]"><LocalDateTime iso={ticket.firstResponseAt} options={DATE_TIME_FULL} /></div>
                 </div>
                 {ticket.zohoTicketNumber && (
                   <div>
@@ -521,7 +511,7 @@ export default function TicketDetail({
                 <div className="flex items-center gap-2 text-[13px] text-[#8A2A1F]">
                   <Trash2 size={14} className="shrink-0" />
                   <span>
-                    Deleted on {formatDateTime(ticket.deletedAt)}
+                    Deleted on <LocalDateTime iso={ticket.deletedAt} options={DATE_TIME_FULL} />
                     {ticket.deletedByName ? ` by ${ticket.deletedByName}` : ""}. Hidden from the Inbox.
                   </span>
                 </div>
@@ -558,7 +548,7 @@ export default function TicketDetail({
                 </p>
               )}
               <p className="text-[13px] text-[#5F6A88] mt-0.5">
-                {ticket.contactName} · {formatDateTime(ticket.createdAt)}
+                {ticket.contactName} · <LocalDateTime iso={ticket.createdAt} options={DATE_TIME_FULL} />
               </p>
             </div>
 

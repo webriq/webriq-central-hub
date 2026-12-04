@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
 import { cn } from "@/lib/utils";
 import { Mail, Loader2, Copy } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -32,14 +33,6 @@ const STATUS_STYLE: Record<TicketStatus, { text: string; bg: string }> = {
   escalated: { text: "#8A5A00", bg: "#FFF3D6" },
   closed: { text: "#177E48", bg: "#E3F5EA" },
 };
-
-// Full date + time, always — matches the design-system "Data" type role (mono, never abbreviated
-// to a bare time) for the one column that answers "when did this email actually arrive."
-function formatFullDateTime(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
-  }).format(new Date(iso));
-}
 
 const GRID_COLS = "xl:grid-cols-[170px_1fr_150px_150px_120px_130px_40px]";
 
@@ -115,12 +108,10 @@ export function InboxTable({
           </div>
           <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0 max-xl:order-4 max-xl:flex max-xl:max-w-full max-xl:items-baseline max-xl:gap-1.5">
             <span className={STACKED_LABEL}>Account</span>
-            <span className="text-[13px] text-[#3A4565] truncate block">{t.accountName ?? "-"}</span>
+            <span className="text-[13px] text-[#3A4565] truncate block" title={t.accountName ?? undefined}>{t.accountName ?? "-"}</span>
           </Link>
           <Link href={`/desk/inbox/${t.ticketId}`} className="min-w-0 max-xl:order-2 max-xl:shrink-0">
-            <span className="text-[11px] font-mono text-[#5F6A88] truncate block" title={formatFullDateTime(t.receivedAt)}>
-              {formatFullDateTime(t.receivedAt)}
-            </span>
+            <LocalDateTime iso={t.receivedAt} options={DATE_TIME_FULL} className="text-[11px] font-mono text-[#5F6A88] truncate block" withTitle />
           </Link>
           {/* Status — editable, the ticket's own open/on_hold/escalated/closed status. */}
           <div className="flex min-w-0 items-center gap-1.5 max-xl:order-5">

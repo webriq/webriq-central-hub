@@ -28,7 +28,7 @@ Admin and super_admin always have full access (catalog rule). D6 (updated) makes
 ## Requirements
 
 - [ ] Add the three entries to `PERMISSIONS` in `src/lib/permissions/catalog.ts` (same shape as `nav.hr` / the MCP rows).
-- [ ] Seed migration: `insert into public.role_permissions (role, action, scope, params) values …` for every `CONFIG_ROLES` × new key with the defaults above, `on conflict do nothing` (pattern: migration 195 lines 113+). Next free number at implement time.
+- [ ] Seed migration: `insert into public.role_permissions (role, action, scope, params) values …` for every `CONFIG_ROLES` × new key with the defaults above, `on conflict do nothing` (pattern: migration 196 lines 113+). Next free number at implement time.
 - [ ] Sidebar: `src/app/(hub)/_components/v2-hub-sidebar.tsx`, `show("nav.team_performance")` → "Team Performance" link to `/performance` (lucide icon, same markup as the neighbouring links). Test Users see it as usual.
 - [ ] The `/performance` layout guard (UI/UX 521 owns the page) calls `loadPermissions(role)` + `can()`; this task supplies the key only.
 - [ ] Unapplied seed: catalog defaults apply through the existing fallback (`loadPermissions`), so nothing breaks before the migration.

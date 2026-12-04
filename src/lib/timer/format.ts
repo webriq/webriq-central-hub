@@ -26,6 +26,19 @@ export function formatHoursAsHHMM(hours: number): string {
   return `${hh.toString().padStart(2, "0")}:${mm.toString().padStart(2, "0")}`;
 }
 
+// Task 292 — counterpart to `formatHoursAsHHMM`, parses the manual Duration field's "hh:mm"
+// string back into decimal hours for the API payload. Returns null for an empty/malformed value
+// so callers can treat that as "not yet a valid duration." (Moved here from the dashboard
+// timelogs route, task 523, so the project time-log form can share it.)
+export function parseHHMMToHours(value: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  if (mm > 59) return null;
+  return hh + mm / 60;
+}
+
 // Time-logged column tooltip — plain-language total, e.g. 1.5 -> "1 hour and 30 minutes".
 export function formatHoursInWords(hours: number): string {
   const { hh, mm } = decomposeHours(hours);

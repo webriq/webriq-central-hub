@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "cross-env NODE_OPTIONS='--max-http-header-size=32768' next dev",
-    "build": "pnpm type-check && next build",
+    "build": "pnpm type-check && next build --webpack",
     "start": "NODE_OPTIONS='--max-http-header-size=32768' next start",
     "lint": "eslint . --ext .ts,.tsx",
     "type-check": "tsc",

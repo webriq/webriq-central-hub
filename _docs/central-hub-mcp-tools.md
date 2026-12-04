@@ -4,7 +4,7 @@ Live inventory of every tool exposed by the public Remote MCP server at `src/app
 
 **Maintenance rule:** any new `server.registerTool(...)` call added to `src/app/api/mcp/route.ts` must add a row to the table below in the same change. See `CLAUDE.md` → Key Conventions for the enforced version of this rule.
 
-Scope catalog (`MCP_SCOPES`, `MCP_SCOPE_DESCRIPTIONS`) lives in `src/lib/mcp/scopes.ts`. Which scopes a role may use is a configurable permission since task 508: `mcp.<scope>` keys (e.g. `tasks:manage` → `mcp.tasks_manage`) in `src/lib/permissions/catalog.ts`, edited by admins in Settings › Role permissions (`role_permissions`, migration 195; defaults = the grants below). The OAuth consent screen (`src/app/oauth/authorize/page.tsx`) only offers the intersection of what the connecting client requests and what the user's role currently allows, and `runScopedTool()` re-checks the role's current permissions on every call, so narrowing a scope in Settings also applies to existing connections.
+Scope catalog (`MCP_SCOPES`, `MCP_SCOPE_DESCRIPTIONS`) lives in `src/lib/mcp/scopes.ts`. Which scopes a role may use is a configurable permission since task 508: `mcp.<scope>` keys (e.g. `tasks:manage` → `mcp.tasks_manage`) in `src/lib/permissions/catalog.ts`, edited by admins in Settings › Role permissions (`role_permissions`, migration 196; defaults = the grants below). The OAuth consent screen (`src/app/oauth/authorize/page.tsx`) only offers the intersection of what the connecting client requests and what the user's role currently allows, and `runScopedTool()` re-checks the role's current permissions on every call, so narrowing a scope in Settings also applies to existing connections.
 
 ## Tools
 

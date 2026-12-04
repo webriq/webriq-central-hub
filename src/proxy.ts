@@ -63,7 +63,11 @@ export async function proxy(request: NextRequest) {
   // "/.well-known/" (task 488): MCP OAuth discovery documents must be reachable with no
   // session — gating them redirected every new connector setup to /auth/login.
   const nonHubPrefixes = ["/auth/", "/api/", "/callback", "/onboarding", "/.well-known/"];
-  const isHubRoute = pathname !== "/" && !nonHubPrefixes.some((prefix) => pathname.startsWith(prefix));
+  // "/offline" (task 522): the PWA precaches this fallback at install time, usually while signed
+  // out on /auth/login. Gating it cached the login page as the offline page. It is a static page
+  // with no data. The exact match is deliberate (not a prefix), so "/offline-x" stays gated.
+  const isHubRoute =
+    pathname !== "/" && pathname !== "/offline" && !nonHubPrefixes.some((prefix) => pathname.startsWith(prefix));
 
   // A directly-invoked Server Action (e.g. signOut()) POSTs to the current hub page's own URL.
   // It must never be intercepted with a bare redirect — Next's client runtime requires either an

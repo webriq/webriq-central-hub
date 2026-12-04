@@ -1,5 +1,5 @@
 -- Migration 195: "translate" LLM layer — Translate-to-English button on task/ticket descriptions (task 509)
--- WRITTEN, NOT APPLIED — until applied, getModel("translate") throws "No active llm_config" and
+-- APPLIED to production 2026-12-03 (verified 2026-12-04: llm_config row active, both check constraints). Before it was applied, getModel("translate") throws "No active llm_config" and
 -- POST /api/v2/translate-description answers 503 { code: "not_configured" }; the button shows
 -- "Translation isn't set up yet". Nothing else depends on it.
 

@@ -401,7 +401,7 @@ export interface Database {
   };
   public: {
     Tables: {
-      // Task 508 — migration 195 (written, not applied). Catalog: src/lib/permissions/catalog.ts.
+      // Task 508 — migration 196. Catalog: src/lib/permissions/catalog.ts.
       role_permissions: {
         Row: {
           role: "pm" | "developer" | "marketing" | "hr" | "client";
@@ -4991,7 +4991,7 @@ export interface Database {
         Args: Record<string, never>;
         Returns: boolean;
       };
-      // Task 508 — migration 195. admin/super_admin → 'all'; missing row → 'none'.
+      // Task 508 — migration 196. admin/super_admin → 'all'; missing row → 'none'.
       my_permission: {
         Args: { p_action: string };
         Returns: "all" | "member" | "own" | "none";

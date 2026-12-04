@@ -77,7 +77,7 @@ async function loadSelections(isAdmin: boolean): Promise<[PickerItem[], PickerIt
 }
 
 // Task 508 — Role permissions grid (admins only). Session client: role_permissions is readable by
-// every signed-in user and its history by admins (migration 195 RLS).
+// every signed-in user and its history by admins (migration 196 RLS).
 async function loadRolePermissions(): Promise<{ values: GridValues; history: HistoryEntry[]; migrated: boolean }> {
   const supabase = await createClient();
   const [rows, hist] = await Promise.all([

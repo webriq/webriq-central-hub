@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Chip } from "../../../dashboard/_components/dashboard-shared";
 import { cn } from "@/lib/utils";
+import { DATE_TIME_SHORT, LocalDateTime } from "@/components/local-date-time";
 import { initialsFrom, colorForName } from "../_resolve";
 import { sanitizeMessageHtml } from "./_message-html";
 import { ThreadMessageActions } from "./_thread-message-actions";
@@ -65,12 +66,6 @@ function RecipientLines({ recipients }: { recipients: NonNullable<MessageItem["r
         </div>
       ))}
     </div>
-  );
-}
-
-function formatDateTime(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" }).format(
-    new Date(iso)
   );
 }
 
@@ -284,7 +279,7 @@ function MessageCard({
               {previewText(m.body, m.isHtml)}
             </span>
           )}
-          <span className="text-[11px] text-[#5F6A88] ml-auto shrink-0">{formatDateTime(m.createdAt)}</span>
+          <span className="text-[11px] text-[#5F6A88] ml-auto shrink-0"><LocalDateTime iso={m.createdAt} options={DATE_TIME_SHORT} /></span>
           <ChevronDown
             size={14}
             className={cn("text-[#5F6A88] shrink-0 transition-transform", open && "rotate-180")}

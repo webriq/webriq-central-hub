@@ -134,7 +134,7 @@ export function SearchableMultiFilter({
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
-          "inline-flex items-center gap-1.5 px-3 py-[6.5px] rounded-full border text-[11px] font-semibold transition-colors cursor-pointer shrink-0 max-w-[260px] outline-none focus-visible:ring-[3px] focus-visible:ring-[#007BFF]/[0.14] focus-visible:border-[#007BFF]",
+          "inline-flex items-center gap-1.5 px-3 py-[6.5px] max-md:min-h-11 rounded-full border text-[11px] font-semibold transition-colors cursor-pointer shrink-0 max-w-[260px] outline-none focus-visible:ring-[3px] focus-visible:ring-[#007BFF]/[0.14] focus-visible:border-[#007BFF]",
           isActive ? "border-[#007BFF] bg-[#F0F7FF] text-[#0063D6]" : "border-[#E2E7F2] bg-white text-[#5F6A88] hover:border-[#A8C6F5] hover:text-[#0B1533]"
         )}
       >

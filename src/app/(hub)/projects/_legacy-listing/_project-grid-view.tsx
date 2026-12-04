@@ -160,11 +160,11 @@ function ProjectGridCard({
         )}
 
         {/* Footer: avatar stack + tasks/tickets progress (each its own click target — task 268) */}
-        <div className="mt-auto pt-3 border-t border-[#EDF0F7] flex items-center justify-between gap-2">
+        <div className="mt-auto pt-3 border-t border-[#EDF0F7] flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
           <div className="pointer-events-auto">
             <AvatarStack members={p.members} fallbackName={p.owner_name} fallbackAvatarUrl={p.owner_avatar_url} />
           </div>
-          <div className="pointer-events-auto flex items-center gap-3 shrink-0">
+          <div className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <ProgressStat
               label="tasks"
               done={p.task_done}

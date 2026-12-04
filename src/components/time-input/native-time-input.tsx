@@ -63,7 +63,7 @@ function formatDurationDigits(raw: string): string {
 // resolved) — confirmed via `document.querySelector('input[type=time]').value` while the visible
 // digits read "01:30". A masked text input has no such hidden-required-subfield failure mode and
 // guarantees a real controlled "hh:mm" string. Digits auto-insert the colon after the second digit
-// (typing "0130" renders "01:30"); `parseHHMMToHours` (`_time-logs-shared.ts`) validates/parses
+// (typing "0130" renders "01:30"); `parseHHMMToHours` (`@/lib/timer/format`) validates/parses
 // the result.
 export function DurationInput({
   value, onChange, onBlur, placeholder = "00:00",

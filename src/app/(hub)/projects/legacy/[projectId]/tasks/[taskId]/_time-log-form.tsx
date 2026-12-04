@@ -1,8 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Info, Loader2 } from "lucide-react";
 import type { Json } from "@/types/database";
+import { DurationInput } from "@/components/time-input/native-time-input";
+import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { formatHoursAsHHMM, parseHHMMToHours } from "@/lib/timer/format";
 
 // Shared inline add/edit form for the Time Logs tab (task 214; task 215 replaces the single
 // decimal-hours input with Date + Start Time + End Time — hours is always computed server-side
@@ -13,8 +16,12 @@ import type { Json } from "@/types/database";
 //
 // Task 237 — takes `apiBasePath` (e.g. `/api/v2/tasks/{id}/time-logs`) instead of a raw
 // `taskId`, so Issue Detail's Time Logs tab can import this component directly and point it at
-// its own `/api/v2/issues/{id}/time-logs` route, mirroring how `TaskAttachmentViewerModal`
+// its own `/api/v2/tickets/{id}/time-logs` route, mirroring how `TaskAttachmentViewerModal`
 // takes a caller-supplied `fetchUrl` instead of assuming a task-specific URL shape.
+//
+// Task 523 — Start & End vs Duration toggle (mirrors the Add Time Log modal on /dashboard/timelogs,
+// tasks 292/294): Duration mode sends `duration_hours` and the row is stored with null start/end;
+// an entry with no recorded period reopens in Duration mode.
 const inputClass =
   "w-full px-2.5 py-1.5 rounded-[10px] border text-[12px] outline-none transition-colors border-[#E2E7F2] bg-[#F4F6FB] text-[#3A4565] focus:border-[#007BFF] focus:bg-white focus:ring-[3px] focus:ring-[#007BFF]/[0.14]";
 
@@ -44,6 +51,12 @@ function combineDateTime(date: string, time: string): string {
   return new Date(`${date}T${time}:00`).toISOString();
 }
 
+type TimeMode = "period" | "duration";
+
+function initialTimeMode(initial: TimeLogEntry | undefined): TimeMode {
+  return initial && !initial.start_time && !initial.end_time ? "duration" : "period";
+}
+
 export function TimeLogForm({
   apiBasePath,
   initial,
@@ -58,20 +71,48 @@ export function TimeLogForm({
   const [date, setDate] = useState(initial?.date_logged ?? new Date().toISOString().slice(0, 10));
   const [startTime, setStartTime] = useState(toTimeInputValue(initial?.start_time ?? null));
   const [endTime, setEndTime] = useState(toTimeInputValue(initial?.end_time ?? null));
+  const [timeMode, setTimeMode] = useState<TimeMode>(() => initialTimeMode(initial));
+  const [duration, setDuration] = useState(() =>
+    initial && initialTimeMode(initial) === "duration" ? formatHoursAsHHMM(initial.hours) : ""
+  );
   const [note, setNote] = useState(initial?.note ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSave() {
-    if (!date || !startTime || !endTime) {
-      setError("Date, start time, and end time are required.");
-      return;
-    }
-    const startIso = combineDateTime(date, startTime);
-    const endIso = combineDateTime(date, endTime);
-    if (new Date(endIso).getTime() <= new Date(startIso).getTime()) {
-      setError("End time must be after start time.");
-      return;
+    let startIso: string | null = null;
+    let endIso: string | null = null;
+    let durationHours: number | null = null;
+    if (timeMode === "period") {
+      if (!date || !startTime || !endTime) {
+        setError("Date, start time, and end time are required.");
+        return;
+      }
+      startIso = combineDateTime(date, startTime);
+      endIso = combineDateTime(date, endTime);
+      if (new Date(endIso).getTime() <= new Date(startIso).getTime()) {
+        setError("End time must be after start time.");
+        return;
+      }
+    } else {
+      // Same messages as the Add Time Log modal (/dashboard/timelogs).
+      durationHours = parseHHMMToHours(duration);
+      if (!date) {
+        setError("Date is required.");
+        return;
+      }
+      if (!duration) {
+        setError("Duration is required.");
+        return;
+      }
+      if (durationHours === null || durationHours <= 0) {
+        setError("Enter a valid duration greater than 00:00.");
+        return;
+      }
+      if (durationHours > 24) {
+        setError("Duration cannot exceed 24 hours.");
+        return;
+      }
     }
     setSaving(true);
     setError(null);
@@ -80,7 +121,11 @@ export function TimeLogForm({
     const res = await fetch(url, {
       method: initial ? "PATCH" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date_logged: date, start_time: startIso, end_time: endIso, note: note.trim() || null }),
+      body: JSON.stringify({
+        date_logged: date,
+        ...(timeMode === "period" ? { start_time: startIso, end_time: endIso } : { duration_hours: durationHours }),
+        note: note.trim() || null,
+      }),
     });
 
     if (res.ok) {
@@ -91,8 +136,8 @@ export function TimeLogForm({
         hours: saved.hours,
         note: saved.note,
         source: saved.source ?? initial?.source ?? "manual",
-        start_time: saved.start_time ?? startIso,
-        end_time: saved.end_time ?? endIso,
+        start_time: timeMode === "duration" ? null : saved.start_time ?? startIso,
+        end_time: timeMode === "duration" ? null : saved.end_time ?? endIso,
         timeline: saved.timeline ?? initial?.timeline ?? null,
         created_at: saved.created_at ?? initial?.created_at ?? new Date().toISOString(),
         display_name: saved.display_name ?? initial?.display_name ?? "You",
@@ -107,19 +152,55 @@ export function TimeLogForm({
 
   return (
     <div className="flex flex-col gap-2.5 rounded-[10px] border border-[#E2E7F2] bg-[#F9FAFD] p-3">
-      <div className="flex gap-2.5">
-        <div className="flex-1">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-bold uppercase tracking-wide text-[#5F6A88]">
+          {timeMode === "period" ? "Start & End Time" : "Duration"}
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            setTimeMode((m) => (m === "period" ? "duration" : "period"));
+            // Switching modes swaps which time field(s) are on screen — drop any error left over
+            // from the mode the user just left (same as the modal, task 294).
+            setError(null);
+          }}
+          className="text-[11px] font-semibold text-[#0063D6] hover:underline cursor-pointer"
+        >
+          {timeMode === "period" ? "Enter duration manually" : "Set start and end time"}
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-2.5 sm:flex-nowrap">
+        <div className={timeMode === "period" ? "flex-1 min-w-0 max-sm:basis-full" : "flex-1 min-w-0"}>
           <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">Date</label>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={`${inputClass} bg-white`} />
         </div>
-        <div className="flex-1">
-          <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">Start Time</label>
-          <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className={`${inputClass} bg-white`} />
-        </div>
-        <div className="flex-1">
-          <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">End Time</label>
-          <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={`${inputClass} bg-white`} />
-        </div>
+        {timeMode === "period" ? (
+          <>
+            <div className="flex-1 min-w-0">
+              <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">Start Time</label>
+              <input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} className={`${inputClass} bg-white`} />
+            </div>
+            <div className="flex-1 min-w-0">
+              <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">End Time</label>
+              <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={`${inputClass} bg-white`} />
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 min-w-0">
+            <span className="mb-1 flex items-center gap-1">
+              <label className="text-[11px] font-semibold text-[#0B1533]">Duration</label>
+              <Tooltip>
+                <TooltipTrigger render={
+                  <button type="button" aria-label="About Duration" className="flex items-center justify-center text-[#5F6A88] hover:text-[#007BFF] cursor-pointer transition-colors">
+                    <Info size={11} />
+                  </button>
+                } />
+                <TooltipContent side="top">Enter the total time worked, e.g. 01:30 for 1 hour 30 minutes</TooltipContent>
+              </Tooltip>
+            </span>
+            <DurationInput value={duration} onChange={(v) => { setDuration(v); if (error) setError(null); }} placeholder="00:00" />
+          </div>
+        )}
       </div>
       <div>
         <label className="text-[11px] font-semibold text-[#0B1533] mb-1 block">Notes (optional)</label>

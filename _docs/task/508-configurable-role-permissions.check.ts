@@ -21,8 +21,8 @@ for (const k of keys) assert.ok(!/^(users|roles|admin|test_data|credentials|zoho
 // Every MCP scope has a catalog key.
 for (const s of MCP_SCOPES) assert.ok(keys.includes(`mcp.${s.replace(/[:-]/g, "_")}` as never), `catalog key for ${s}`);
 
-// ── Seed in migration 195 = catalog defaults ──
-const sql = readFileSync("supabase/migrations/195_role_permissions.sql", "utf8");
+// ── Seed in migration 196 = catalog defaults ──
+const sql = readFileSync("supabase/migrations/196_role_permissions.sql", "utf8");
 const seedBlock = sql.slice(sql.indexOf("insert into public.role_permissions"), sql.indexOf("on conflict (role, action) do nothing"));
 const seeded = [...seedBlock.matchAll(/\('(\w+)', '([a-z._]+)', '(\w+)', (null|'(.*?)'::jsonb)\)/g)].map((m) => ({
   role: m[1], action: m[2], scope: m[3], params: m[5] ? JSON.parse(m[5]) : null,
