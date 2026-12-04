@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Chip } from "../../dashboard/_components/dashboard-shared";
 import type { ParityReport } from "@/lib/stackshift-support/parity";
 import { MIN_TICKETS, MIN_WINDOW_DAYS, evaluateOverall, type Ack } from "@/lib/stackshift-support/parity-logic";
+import { LocalDateTime } from "@/components/local-date-time";
 
 export type SignoffView = {
   id: string;
@@ -30,9 +31,7 @@ const ATTESTATIONS = [
 ] as const;
 type AttestationKey = (typeof ATTESTATIONS)[number]["key"];
 
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
+const DATE_TIME_MEDIUM: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 export default function ParityView({
   sites,
@@ -228,7 +227,7 @@ export default function ParityView({
                   </span>
                   <span>Paired: {report.counts.paired}</span>
                   <span>Direct only: {report.counts.directOnly}</span>
-                  <span>Generated {fmtDate(report.generatedAt)}</span>
+                  <span>Generated <LocalDateTime iso={report.generatedAt} options={DATE_TIME_MEDIUM} /></span>
                 </div>
               </div>
 
@@ -319,14 +318,14 @@ export default function ParityView({
                 {signoff && (
                   <div className={cn("mt-3 rounded-[10px] border px-4 py-3 text-[13px]", activeSignoff ? "border-[#BFE3CC] bg-[#E3F5EA] text-[#177E48]" : "border-[#E2E7F2] bg-[#FAFBFE] text-[#5F6A88]")}>
                     <p className="font-medium">
-                      {activeSignoff ? "Signed off" : "Revoked sign-off"} by {signoff.signedByName} on {fmtDate(signoff.signedAt)}
+                      {activeSignoff ? "Signed off" : "Revoked sign-off"} by {signoff.signedByName} on <LocalDateTime iso={signoff.signedAt} options={DATE_TIME_MEDIUM} />
                     </p>
                     <p className="mt-0.5 text-[12px]">
-                      Window {fmtDate(signoff.windowFrom)} – {fmtDate(signoff.windowTo)} · {signoff.ticketCount} tickets
+                      Window <LocalDateTime iso={signoff.windowFrom} options={DATE_TIME_MEDIUM} /> – <LocalDateTime iso={signoff.windowTo} options={DATE_TIME_MEDIUM} /> · {signoff.ticketCount} tickets
                       {signoff.acknowledgementCount > 0 && ` · ${signoff.acknowledgementCount} accepted difference${signoff.acknowledgementCount === 1 ? "" : "s"}`}
                     </p>
                     {signoff.note && <p className="mt-1 text-[12px]">“{signoff.note}”</p>}
-                    {signoff.revokedAt && <p className="mt-1 text-[12px]">Revoked {fmtDate(signoff.revokedAt)}: {signoff.revokeReason}</p>}
+                    {signoff.revokedAt && <p className="mt-1 text-[12px]">Revoked <LocalDateTime iso={signoff.revokedAt} options={DATE_TIME_MEDIUM} />: {signoff.revokeReason}</p>}
                     {activeSignoff && (
                       <div className="mt-3 flex flex-wrap items-center gap-2">
                         <input value={revokeReason} onChange={(e) => setRevokeReason(e.target.value)} placeholder="Reason to revoke" aria-label="Reason to revoke the sign-off" className={cn(input, "w-72 py-1.5 text-[12px] text-[#0B1533]")} />

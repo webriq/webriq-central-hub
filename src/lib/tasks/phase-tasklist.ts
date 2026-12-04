@@ -55,3 +55,32 @@ export async function resolvePhaseTasklist(
   }
   return { tasklistId: created.id, created };
 }
+
+// Task 547 — a task's phase is its list's phase (tasks.tasklist_id → tasklists.milestone_id), but the
+// create routes saved `milestone_id = null` when the form sent only a list. This resolves the list's
+// phase (null when the list has none, isn't in this project, or the read fails — never throws), so the
+// stored column agrees with what the Tasks tab derives. Runs on the caller's session.
+export async function milestoneForTasklist(
+  supabase: SupabaseClient<Database>,
+  projectUuid: string,
+  tasklistId: string,
+): Promise<string | null> {
+  const { data } = await supabase
+    .from("tasklists")
+    .select("milestone_id")
+    .eq("id", tasklistId)
+    .eq("project_id", projectUuid)
+    .maybeSingle();
+  return data?.milestone_id ?? null;
+}
+
+// The phase a new task is stored with: an explicit `milestone_id` always wins; otherwise the list's phase.
+export async function milestoneForNewTask(
+  supabase: SupabaseClient<Database>,
+  projectUuid: string,
+  explicitMilestoneId: string | null | undefined,
+  tasklistId: string | null | undefined,
+): Promise<string | null> {
+  if (explicitMilestoneId) return explicitMilestoneId;
+  return tasklistId ? milestoneForTasklist(supabase, projectUuid, tasklistId) : null;
+}

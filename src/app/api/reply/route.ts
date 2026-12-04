@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "crypto";
 import { z } from "zod";
 import { generateReplyDraft } from "@/lib/ai/reply";
 
@@ -10,13 +11,17 @@ const PostSchema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  // Internal route — requires shared secret when REPLY_SECRET env var is set
+  // Internal route — fails closed (task 546): without REPLY_SECRET configured it refuses to run,
+  // and the shared secret is compared timing-safe.
   const secret = process.env.REPLY_SECRET;
-  if (secret) {
-    const provided = req.headers.get("x-reply-secret");
-    if (provided !== secret) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  if (!secret) {
+    console.error("[reply] REPLY_SECRET is not configured");
+    return NextResponse.json({ error: "Reply endpoint not configured" }, { status: 503 });
+  }
+  const provided = Buffer.from(req.headers.get("x-reply-secret") ?? "");
+  const expected = Buffer.from(secret);
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
   const body = await req.json().catch(() => null);

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addProjectMember } from "@/lib/programme/phase-membership";
 import { touchProject } from "@/lib/projects/touch-project";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
+import { milestoneForNewTask } from "@/lib/tasks/phase-tasklist";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_PRIORITY = ["low", "normal", "high", "critical"] as const;
@@ -75,6 +76,9 @@ export async function POST(
     return NextResponse.json({ error: "invalid priority" }, { status: 400 });
   }
 
+  // Task 547 — a list in a phase puts the task in that phase; an explicit milestone_id still wins.
+  const milestoneId = await milestoneForNewTask(supabase, project.id, body.milestone_id, body.tasklist_id);
+
   const { data, error } = await supabase
     .from("tasks")
     .insert({
@@ -83,7 +87,7 @@ export async function POST(
       description: body.description?.trim() || null,
       status: body.status || "backlog",
       priority: body.priority || "normal",
-      milestone_id: body.milestone_id || null,
+      milestone_id: milestoneId,
       tasklist_id: body.tasklist_id || null,
       start_date: body.start_date,
       due_date: body.due_date,

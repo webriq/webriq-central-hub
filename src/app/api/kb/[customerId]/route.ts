@@ -1,18 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { requireStaffApi } from "@/lib/auth/require-staff-api";
 import { adminClient } from "@/lib/supabase/admin";
 
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ customerId: string }> }
 ) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireStaffApi();
+  if ("denied" in auth) return auth.denied;
 
   const { customerId } = await params;
 

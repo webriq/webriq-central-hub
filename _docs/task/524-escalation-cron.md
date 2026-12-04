@@ -1,4 +1,4 @@
-# 524: Escalation cron: risk levels, alerts, all-hands, Cliq behind a flag
+# 524: Escalation cron: risk levels, alerts, all-hands (in-app + email, assignable recipients)
 
 **Created:** 2026-12-03
 **Priority:** HIGH (Sprint 2, Dec 21–23; G3 Dec 23)
@@ -8,19 +8,30 @@
 
 Spec Escalation ladder; D10, R10, R15; S2, S3, S4.
 
+> **Revision 2026-12-04 (Allen, via the manager): channels and recipients changed. This overrides the Cliq, leadership and fixed-recipient parts below.**
+> - **Channels: in-app notification + email only. No Cliq in this task.** In-app = `createNotification()` (which also sends web push to subscribed devices, as today; `stale` keeps the `{ push: false }` option). Email = the existing mailer (`src/lib/email/mailer.ts`), one email per recipient per run (the overdue digest stays one email per day).
+> - **Recipients are assignable per level in Settings**, not hard-coded. New table `escalation_rules` (seeded in this task's migration):
+>   - `level` (stale / high_risk / critical / overdue / all_hands), `recipient_roles text[]` (`assignees`, `project_owner_pm`, `assigned_pm`, `all_pm`, `all_developers`), `recipient_profile_ids uuid[]` (named people), `channels text[]` (`in_app`, `email`), `is_active`.
+>   - Admin/super_admin edit it in Settings (a small grid; reuse the 508 permissions-grid pattern). Read with the route on every run (adminClient, cron service read).
+>   - **Default seed (Allen):** every level → the item's assigned PM(s) + assigned developer(s), channels in-app + email. `all_hands` default adds all PMs. No "leadership" env list; anyone extra (e.g. Jun) is added as a named person in Settings.
+> - **Dropped from this task:** `CLIQ_NOTIFICATIONS_ENABLED` env flag, `sendCliqNotification` calls, `PERFORMANCE_LEADERSHIP_PROFILE_IDS`, O2/O3, Operator steps 2–3, A4. Cliq stays as it is today (off); 460 owns Cliq.
+> - **Day-one flood guard (F1):** 1,174 tasks already show as overdue. Only escalate items whose committed date is on/after the go-live date (decision open; see `_docs/plan/task-automation-and-jev-ai-2026-12-04.md` §5a.2).
+> - Test data (R15) unchanged: test-project items notify Test Users in-app only, never email others.
+> - Plan context: `_docs/plan/task-automation-and-jev-ai-2026-12-04.md` (sections 1, 2a, 5a).
+
 ---
 
 ## Overview
 
 The ladder is computed by one cron route. It sets a separate **risk level** (it never touches the priority a person set) and alerts once per new raise.
 
-| Level | Trigger | Told | Channel |
+| Level | Trigger | Told (default seed, editable in Settings) | Channel (default) |
 |-------|---------|------|---------|
-| `stale` | in progress, no time log, comment or status change for **2 business days** (D10) | assignees | in-app only |
-| `high_risk` | ≤ 2 business days to due date, not yet `ready_for_qa` / `for_client_approval` / closed | assignees + project owner PM | in-app + push |
-| `critical` | ≤ 1 business day to due date (same exclusions) | all PMs + leadership (S4) | in-app + push + Cliq (when enabled) |
-| `overdue` | past the committed date, no excused extension | all PMs + leadership; daily digest until closed | in-app + Cliq (when enabled) |
-| `all_hands` | inbox ticket, priority `critical`, unresolved **2 wall-clock hours** after creation, any time of day (R10) | developers + PMs + leadership | push + Cliq dev channel (when enabled) |
+| `stale` | in progress, no time log, comment or status change for **2 business days** (D10) | assigned developer(s) + assigned PM(s) | in-app (no push) + email |
+| `high_risk` | ≤ 2 business days to due date, not yet `ready_for_qa` / `for_client_approval` / closed | assigned developer(s) + assigned PM(s) | in-app + email |
+| `critical` | ≤ 1 business day to due date (same exclusions) | assigned developer(s) + assigned PM(s) | in-app + email |
+| `overdue` | past the committed date, no excused extension | assigned developer(s) + assigned PM(s); daily digest until closed | in-app + email (one digest/day) |
+| `all_hands` | inbox ticket, priority `critical`, unresolved **2 wall-clock hours** after creation, any time of day (R10) | assigned developer(s) + all PMs | in-app + email |
 
 Risk clears when the item reaches QA, client approval or closed, or when an excused extension moves the date.
 
@@ -47,8 +58,7 @@ Risk clears when the item reaches QA, client approval or closed, or when an excu
 - [ ] Test data (R15): items in test projects alert **in-app to Test Users only** (`profiles.is_test_user`), never push to others and never Cliq. Non-test items never alert Test Users specially.
 - [ ] Channels:
   - `createNotification()` (`src/lib/notifications/index.ts:15`) always tries push. Add an optional `{ push?: boolean }` (default true) so `stale` stays in-app only. Callers that pass nothing are unchanged.
-  - Cliq: replace the hard-coded `CLIQ_NOTIFICATIONS_ENABLED = false` (`src/lib/zoho/index.ts:468`) with `process.env.CLIQ_NOTIFICATIONS_ENABLED === "true"` (S3). Default stays off, so behaviour is unchanged until ops sets it.
-  - Use `sendCliqNotification(msg, "pm" | "dev")`.
+  - ~~Cliq env flag + `sendCliqNotification`~~ — dropped 2026-12-04. Email via the existing mailer instead, per `escalation_rules.channels`.
 - [ ] `GET /api/performance/escalations?level=critical|overdue|high_risk|stale` (526's shape).
   - Returns items with a non-null `risk_level`: type, id, display_id, title, project, assignee, due, last activity, notified channels, plus a count per level.
   - Guard: `nav.team_performance`.
@@ -66,13 +76,14 @@ Risk clears when the item reaches QA, client approval or closed, or when an excu
 
 | File | Action | Purpose |
 |------|--------|---------|
-| `supabase/migrations/NNN_escalation.sql` | Create | Columns + two pg_cron jobs (Vault). |
+| `supabase/migrations/NNN_escalation.sql` | Create | Columns + `escalation_rules` table (seeded defaults, RLS admin write) + two pg_cron jobs (Vault). |
 | `src/app/api/cron/performance-escalation/route.ts` | Create | Ladder, alerts, digest. |
 | `src/app/api/performance/escalations/route.ts` | Create | 526 list. |
 | `src/lib/scorecard/escalation.ts` + `.check.ts` | Create | Pure `riskLevel(item, now, holidays)` + `shouldAlert(old, new)`. |
 | `src/lib/notifications/index.ts` | Modify | `{ push?: boolean }` option. |
-| `src/lib/zoho/index.ts` | Modify | Env flag for Cliq. |
-| `env.example` | Modify | `CLIQ_NOTIFICATIONS_ENABLED`, `PERFORMANCE_LEADERSHIP_PROFILE_IDS`. |
+| `src/lib/escalation/rules.ts` | Create | Load `escalation_rules`, resolve roles → profile ids per item, channel fan-out (in-app / email). |
+| `src/app/api/v2/settings/escalation-rules/route.ts` + Settings grid | Create | Admin edit of recipients/channels per level. |
+| `src/lib/email/escalation-email.ts` | Create | Email template (item list, links) using the existing mailer. |
 | `src/types/database.ts` | Modify | Columns. |
 
 ## Acceptance Criteria
@@ -84,7 +95,7 @@ Risk clears when the item reaches QA, client approval or closed, or when an excu
   - `shouldAlert` only on raise.
 - [ ] A2 (post-deploy, staging) running the route twice in a row sends alerts only on the first run.
 - [ ] A3 (post-deploy) a test-project task at `critical` alerts Test Users in-app only; no Cliq call (log shows the flag path skipped).
-- [ ] A4 (post-deploy) with `CLIQ_NOTIFICATIONS_ENABLED` unset, nothing posts to Cliq (no-regression for existing callers).
+- [ ] A4 (post-deploy) recipients follow `escalation_rules`: changing a level's roles/people/channels in Settings changes who gets the next raise (in-app and/or email); no Cliq call anywhere.
 - [ ] A5 (post-deploy) `select jobname, schedule from cron.job where jobname like 'performance-escalation%'` → 2 rows; route rejects calls without the secret or a session (401).
 - [ ] A6 (pre-merge) `npx tsc --noEmit` clean; existing `createNotification` callers unchanged.
 
@@ -102,5 +113,5 @@ Risk clears when the item reaches QA, client approval or closed, or when an excu
 ## Operator Steps
 
 1. Apply the migration (creates the jobs; Vault secrets `app_base_url` and `cron_secret_key` already exist from migration 171).
-2. Set `PERFORMANCE_LEADERSHIP_PROFILE_IDS` in Vercel after verifying the profile id(s).
-3. S3 (later): set the Cliq webhook env vars and `CLIQ_NOTIFICATIONS_ENABLED=true` when the channel exists.
+2. ~~Leadership env list~~ — dropped; extra people are added per level in Settings.
+3. ~~S3 Cliq~~ — dropped 2026-12-04. Review the seeded `escalation_rules` defaults in Settings after the migration.

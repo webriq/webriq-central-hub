@@ -21,6 +21,7 @@ export const metadata: Metadata = {
   description:
     "Internal operations platform for PMs and developers — synthesizes Zoho, Sanity, GitHub, and Supabase into a single AI-powered operational layer for customer onboarding, project and task tracking, requirements assessment, and developer time tracking.",
   manifest: "/manifest.json",
+  icons: { apple: "/icons/apple-touch-icon.png" },
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -32,7 +33,6 @@ export const viewport: Viewport = {
   themeColor: "#0F172A",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

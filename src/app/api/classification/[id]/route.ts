@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { adminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { requireStaffApi } from "@/lib/auth/require-staff-api";
 
 const ReclassifyBody = z.object({
   task_type: z.enum([
@@ -19,11 +19,8 @@ export async function PATCH(
 ) {
   const { id } = await params;
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const auth = await requireStaffApi();
+  if ("denied" in auth) return auth.denied;
 
   let rawBody: unknown;
   try {
@@ -45,7 +42,7 @@ export async function PATCH(
       priority,
       llm_eligible,
       status: "reviewed",
-      reviewed_by: user.id,
+      reviewed_by: auth.userId,
       reviewed_at: new Date().toISOString(),
     })
     .eq("id", id)

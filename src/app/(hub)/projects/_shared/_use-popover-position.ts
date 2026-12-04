@@ -34,7 +34,9 @@ export function usePopoverPosition(
       // trigger sits near it, or off the left edge on a narrow viewport. Same measure-after-
       // mount pattern as the vertical flip above: falls back to the trigger's own left edge
       // until the panel has actually rendered and `offsetWidth` is real.
-      const panelWidth = panelRef.current?.offsetWidth ?? 0;
+      // Task 544 — clamp with the final width: on the first pass the panel's own `width` isn't applied
+      // yet, so `offsetWidth` alone under-measures and the panel ends up past the right edge.
+      const panelWidth = Math.max(panelRef.current?.offsetWidth ?? 0, width ?? 0);
       const margin = 8;
       const left = panelWidth > 0
         ? Math.min(Math.max(r.left, margin), Math.max(margin, window.innerWidth - panelWidth - margin))
