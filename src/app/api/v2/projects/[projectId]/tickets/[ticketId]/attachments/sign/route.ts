@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getTicketEditPermission } from "@/lib/tickets/permissions";
 import { extensionInfoFor, isHardBlockedFilename, MAX_FILE_SIZE, MAX_FILES } from "@/config/attachment-types";
 import { createAttachmentUploadUrl } from "@/lib/uploads/attachment-storage";
+import { loadPermissions } from "@/lib/permissions/load";
 
 // Task 339 — mints a short-lived signed upload URL so the browser can send attachment bytes
 // straight to Supabase Storage, bypassing Vercel's ~4.5 MB request-body cap that made the old
@@ -31,7 +32,7 @@ export async function POST(
     .maybeSingle();
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
-  const perm = getTicketEditPermission(profile?.role, user.id, ticket);
+  const perm = getTicketEditPermission(profile?.role, user.id, ticket, await loadPermissions(profile?.role));
   if (!perm.canEditDetails) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

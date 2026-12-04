@@ -21,6 +21,7 @@ import { AttachmentIndicator } from "@/app/(hub)/projects/_shared/_attachment-in
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
+import { usePermissions } from "@/components/permissions-provider";
 
 const STATUS_OPTS: TaskStatus[] = [
   "open", "in_progress", "ready_for_qa", "testing_completed",
@@ -102,7 +103,8 @@ export default function TaskDetailClient({
 
   // Task 209 — creator: full edit. Assignee-only: status limited to in_progress/ready_for_qa.
   // Neither: fully read-only.
-  const perm = getTaskEditPermission(currentUserRole, currentUserId, task);
+  const perms = usePermissions(currentUserRole);
+  const perm = getTaskEditPermission(currentUserRole, currentUserId, task, perms);
   const statusOptions = perm.allowedStatusValues === "all"
     ? STATUS_OPTS
     : Array.from(new Set([task.status as TaskStatus, ...perm.allowedStatusValues]));

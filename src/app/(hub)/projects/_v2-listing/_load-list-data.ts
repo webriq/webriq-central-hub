@@ -209,6 +209,22 @@ export async function loadOnboardingProjectsList(
     }
   }
 
+  // Task 507: generic-engine projects (milestones) mark their current phase active with a
+  // non-programme source; without this the listing fell back to "Onboarding".
+  const activeMilestoneNameByProject = new Map<string, string>();
+  if (projectIds.length > 0) {
+    const { data: milestonePhases } = await supabase
+      .from("project_phases")
+      .select("project_id, name")
+      .in("project_id", projectIds)
+      .neq("source", "programme")
+      .eq("status", "active")
+      .order("position", { ascending: true, nullsFirst: false });
+    for (const row of milestonePhases ?? []) {
+      if (!activeMilestoneNameByProject.has(row.project_id)) activeMilestoneNameByProject.set(row.project_id, row.name);
+    }
+  }
+
   // Member avatars — deduped union of project_members + Phase 1 phase_members, same shape as
   // GET /api/onboarding/projects, scoped to this page's project IDs only.
   const memberIdsByProject = new Map<string, Set<string>>();
@@ -265,6 +281,7 @@ export async function loadOnboardingProjectsList(
       hasProduct: !!p.customer_product_id,
       current_phase_number: activePhaseNumber,
       current_phase_name: activePhaseNumber ? (activePhaseNameByProject.get(p.id) ?? null) : null,
+      active_milestone_name: activeMilestoneNameByProject.get(p.id) ?? null,
       current_day: currentDay,
       // Uncapped day + last-day date — the card shows "Day 154 · ended Oct 14" past the programme's end.
       actual_day: p.programme_started_at ? (currentDisplayDay(p.programme_started_at) as number) : null,

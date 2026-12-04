@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team Performance Spec</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm engineering spec for a decision meeting: conclusion first, every gap named, owner on every item.
+   IDEA: the Hub's own Design System v2 printed as a spec sheet; tables do the work.
+   PICTURE: the coverage matrix (six measures x data needed) is the graphic that sums it up.
+   COLOUR and TYPE: Hub v2 tokens: bg #F4F6FB, navy ink, blue links, ok/warn/late chips. Space Grotesk titles, Inter body, JetBrains Mono for IDs/dates.
+   LAYOUT: single 860px reading column, sticky section links, wide tables scroll. */
+:root{color-scheme:light;
+--bg:#F6F8FC;--sf:#FFFFFF;--line:#D9DEE8;--soft:#EAF0FB;
+--ink:#071133;--body:#1F2847;--muted:#5A6478;
+--blue:#0563C1;--navy:#071133;
+--ok:#177E48;--okb:#E3F5EA;--warn:#8A5A00;--warnb:#FFF3D6;
+--late:#C0392B;--lateb:#FDE8E6}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--body);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+::selection{background:#C3CAE0}
+a{color:var(--blue);text-underline-offset:3px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:4px}
+.wrap{max-width:900px;margin:0 auto;padding:0 max(4vw,16px)}
+header{padding:48px 0 36px;background:#071133;border-bottom:4px solid #FB914E}header h1{color:#fff}header .lede{color:#DDE3F2}header .lede strong{color:#FB914E}header .meta{color:#B4BCD6}header h1{margin-bottom:14px}header .mono{color:#C3CAE0}
+h1,h2,h3{font-family:Inter,system-ui,sans-serif;font-weight:800;letter-spacing:-.02em;color:var(--ink);text-wrap:balance;line-height:1.15}
+h1{font-size:clamp(30px,4.4vw,42px);margin:0 0 14px;letter-spacing:-.02em}
+h2{font-size:26px;margin:56px 0 12px}
+h3{font-size:18px;margin:32px 0 8px}
+.lede{font-size:18px;color:var(--ink);max-width:68ch}
+.meta{font-size:14px;color:var(--muted)}
+.mono,code,td.id{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
+code{background:var(--soft);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+nav.toc{position:sticky;top:0;z-index:5;background:#071133;border-bottom:1px solid #14205A;display:flex;gap:6px;overflow-x:auto;padding:10px max(4vw,16px)}
+nav.toc a{flex:none;font-size:14px;text-decoration:none;color:#C3CAE0;padding:6px 10px;border-radius:999px}
+nav.toc a:hover{background:#14205A;color:#fff}nav.toc a:focus-visible{outline-color:#8DB2FF}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:14px;padding:20px 22px;box-shadow:0 1px 2px rgba(11,21,51,.05)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--sf)}
+th{font-size:13px;font-weight:600;color:#fff;background:#071133;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--soft);vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.have{background:var(--okb);color:var(--ok)}.part{background:var(--warnb);color:var(--warn)}.miss{background:var(--lateb);color:var(--late)}
+.matrix td{text-align:center}.matrix td:first-child{text-align:left;font-weight:500;color:var(--ink)}
+ul,ol{padding-left:22px}li{margin:4px 0}
+.callout{border:1px solid var(--line);background:var(--sf);border-radius:12px;padding:16px 18px;margin:16px 0}
+.callout.red{background:var(--lateb);border-color:transparent;color:var(--ink)}
+.q{font-weight:700;color:var(--ink)}h2{padding-bottom:8px;border-bottom:2px solid #FB914E;display:inline-block}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+footer{padding:48px 0 64px;font-size:14px;color:var(--muted)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--soft)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-7.8em;color:var(--muted);font-weight:600;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<nav class="toc" aria-label="Sections">
+<a href="#summary">Summary</a><a href="#scoring">Scoring</a><a href="#audit">Data audit</a><a href="#measures">Measures</a><a href="#questions">Questions</a><a href="#escalation">Escalation</a><a href="#blockers">Blockers</a><a href="#setup">Setup</a><a href="#decisions">Decisions</a><a href="#build">What we build</a>
+</nav>
+<header><div class="wrap">
+<h1>Team Performance dashboard: the Hub cannot yet score any of the six incentive measures on its own</h1>
+<p class="lede">The 2027 plan pays a quarterly team pool on six measures. The Hub already holds most of the raw records (projects, phases, tasks, tickets, time logs, delay notes), but it does not record <em>when</em> things changed, <em>why</em> a date moved, or <em>whether the client accepted</em> the work. Those three gaps block four measures outright, and two more (process compliance and improvements) have no data source at all. Measurement starts <strong>January 1, 2027</strong>, so the data-capture pieces must ship before then or Q1 cannot be scored fairly.</p>
+<p class="meta">Feature spec and audit · Prepared by the Orchestrator session, December 3, 2026 · Sources: incentive plan deck (slides 6–9, 13–15, 17), meeting notes "WEBRIQ HUB", leadership brief, codebase at commit <span class="mono">7e491e9</span> · Decisions signed December 3 · Ships before January 1, 2027 (see the sprint plan)</p>
+</div></header>
+<div class="wrap">
+<section id="summary" style="margin-top:32px">
+<div class="card">
+<p style="margin-top:0;font-weight:700;color:var(--ink)">The short version</p>
+<ul>
+<li><strong>The whole feature ships before 2027.</strong> The capture layer (status-change log, deadline-change log with reasons, completion times, SLA policy, on-hold reasons) goes live first, by Dec 11, because nothing from January can be scored after the fact. Scoring, pages and escalation follow; a December dry run proves the numbers by Dec 29.</li>
+<li><strong>Decided (Dec 3):</strong> all fifteen decisions are resolved, see <a href="#decisions">Decisions</a>. The narrower rule questions are resolved too (R1–R20).</li>
+<li><strong>Two measures need new manual workflows:</strong> the monthly process spot-check and the improvements register. They have no data source to pull from.</li>
+<li><strong>The dashboard tracks the team, not individuals</strong> (deck slide 17). No per-person scores or leaderboards anywhere in the design.</li>
+<li>No new agent session is needed: Senior Backend Dev, UI/UX Expert and QA Specialist cover the work; the Orchestrator reviews each gate. See the sprint plan artifact.</li>
+</ul>
+</div>
+</section>
+
+<section id="scoring">
+<h2>How the score is calculated</h2>
+<p>Each measure earns up to its weight in points. The formulas below reproduce every worked example in the deck (checked against slides 7, 8, 9 and 10).</p>
+<div class="tbl scroll"><table class="stack">
+<thead><tr><th>Measure</th><th class="n">Weight</th><th>Target</th><th>Points formula</th><th>Deck check</th></tr></thead>
+<tbody>
+<tr><td>On-time delivery</td><td class="n">30</td><td>90% on time</td><td><code>30 × min(1, on_time ÷ (0.90 × total))</code></td><td>16 of 20 → 16 ÷ 18 → 26.7 ✓</td></tr>
+<tr><td>SLA compliance</td><td class="n">20</td><td>95%</td><td><code>20 × min(1, met ÷ (0.95 × total))</code></td><td>Hit target → 20 ✓</td></tr>
+<tr><td>First-pass acceptance</td><td class="n">20</td><td>90%</td><td><code>20 × min(1, accepted ÷ (0.90 × total))</code></td><td>"Just short" → 19</td></tr>
+<tr><td>Rework (lower is better)</td><td class="n">10</td><td>Under 10%</td><td><code>10 × min(1, (0.10 × total) ÷ reworked)</code>; 0 reworked = 10</td><td>4 allowed, 5 actual → 8 ✓; 6 → 6.7 ✓; 8 → 5 ✓</td></tr>
+<tr><td>Process compliance</td><td class="n">10</td><td>90% of spot-checks pass</td><td><code>10 × min(1, passed ÷ (0.90 × sampled))</code></td><td>Hit target → 10 ✓</td></tr>
+<tr><td>Verified improvements</td><td class="n">10</td><td>3 a quarter</td><td><code>10 × min(1, verified ÷ 3)</code></td><td>3 of 3 → 10 ✓</td></tr>
+</tbody></table></div>
+<p><strong>Team score</strong> = the six points added unrounded, then rounded once to one decimal (R4); the displayed score decides the 70 minimum. <strong>The Hub never shows payout, pool or peso amounts</strong> (D8): screens show the score, the 70 minimum, the 90 target and when the quarter ends. Payouts are worked out outside the Hub.</p>
+<div class="callout"><span class="q">A measure with nothing to count</span> in a quarter earns full points and is labelled "nothing due" (D7).</div>
+</section>
+
+<section id="audit">
+<h2>Data audit: what the Hub records today</h2>
+<p>Read from migrations 001–195, <code>src/types/database.ts</code> and the routes that write each column. "Partial" means the column exists but is incomplete, mutable, or only filled by one source.</p>
+<div class="tbl scroll"><table class="matrix">
+<thead><tr><th>Needed for scoring</th><th>On-time</th><th>SLA</th><th>First-pass</th><th>Rework</th><th>Process</th><th>Improve.</th></tr></thead>
+<tbody>
+<tr><td>Committed due date</td><td><span class="pill part">Partial</span></td><td><span class="pill part">Partial</span></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Original date frozen (baseline)</td><td><span class="pill miss">Missing</span></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Date-change reason + when logged</td><td><span class="pill part">Partial</span></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Completion timestamp</td><td><span class="pill part">Partial</span></td><td><span class="pill part">Partial</span></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Status-change history</td><td><span class="pill miss">Missing</span></td><td><span class="pill miss">Missing</span></td><td><span class="pill miss">Missing</span></td><td><span class="pill miss">Missing</span></td><td></td><td></td></tr>
+<tr><td>SLA targets per severity</td><td></td><td><span class="pill miss">Missing</span></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>First response time</td><td></td><td><span class="pill part">Partial</span></td><td></td><td></td><td></td><td></td></tr>
+<tr><td>Client acceptance outcome</td><td><span class="pill miss">Missing</span></td><td></td><td><span class="pill miss">Missing</span></td><td><span class="pill miss">Missing</span></td><td></td><td></td></tr>
+<tr><td>Return reason (ours vs client's)</td><td></td><td></td><td><span class="pill miss">Missing</span></td><td><span class="pill miss">Missing</span></td><td></td><td></td></tr>
+<tr><td>Checklists on finished work</td><td></td><td></td><td></td><td></td><td><span class="pill part">Partial</span></td><td></td></tr>
+<tr><td>Spot-check records</td><td></td><td></td><td></td><td></td><td><span class="pill miss">Missing</span></td><td></td></tr>
+<tr><td>Improvements register</td><td></td><td></td><td></td><td></td><td></td><td><span class="pill miss">Missing</span></td></tr>
+<tr><td>Projects, phases, tasks, tickets</td><td><span class="pill have">Have</span></td><td><span class="pill have">Have</span></td><td><span class="pill have">Have</span></td><td><span class="pill have">Have</span></td><td><span class="pill have">Have</span></td><td></td></tr>
+</tbody></table></div>
+
+<h3>What exists and can be reused</h3>
+<div class="tbl scroll"><table class="stack">
+<thead><tr><th>Asset</th><th>Where</th><th>Use for</th></tr></thead>
+<tbody>
+<tr><td>Phase used/allotted days, overdue, health rollup</td><td><code>src/lib/programme/status-report.ts</code></td><td>Phase health on the overview; the scoring loaders read status history and baselines instead</td></tr>
+<tr><td>Phase dates</td><td><code>project_phases.due_date</code></td><td>Phase 1's committed date is the due date of the 14 checklist items (D1)</td></tr>
+<tr><td>Programme deliverables</td><td><code>project_deliverables</code> (<code>source='programme'</code>, dates from the kickoff)</td><td>On-time items (D1)</td></tr>
+<tr><td>Tasks and subtasks</td><td><code>tasks</code> (<code>kind='task'</code> and <code>'checklist'</code>, parent/subtask depth)</td><td>On-time items at the lowest dated level (R17)</td></tr>
+<tr><td>Delay notes with who/when</td><td><code>projects.delay_note*</code>, <code>phase_programme_state.delay_note*</code> (migration 177, <strong>written, not applied</strong>)</td><td>Seed of the exception log; free text only, one note, overwritten on edit</td></tr>
+<tr><td>Ticket SLA fields</td><td><code>inbox.sla_due_at / first_response_at / resolved_at</code>, <code>inbox.priority</code> (low|normal|high|critical)</td><td>SLA. Today <code>first_response_at</code> comes only from the old Desk poll/import; task 513 stamps it from Hub replies instead (Zoho Desk is deactivated). <code>resolved_at</code> is set on Hub close and cleared on reopen. Note: <code>inbox</code> (customer tickets, SLA fields) and <code>tickets</code> (filed issues, severity) are separate tables.</td></tr>
+<tr><td>Task statuses incl. <code>for_client_approval</code>, <code>ready_for_qa</code>, <code>post_live_qa</code></td><td>migration 034</td><td>Hook points for acceptance and rework capture</td></tr>
+<tr><td>Checklist rows (<code>tasks.kind='checklist'</code>)</td><td>migration 163 (<strong>written, not applied</strong>)</td><td>Process compliance for StackShift I onboarding</td></tr>
+<tr><td>Holidays</td><td><code>hr_holidays</code> via <code>src/lib/hr/queries.ts</code></td><td>Business-day SLA and escalation clocks</td></tr>
+<tr><td>Notifications + preferences</td><td><code>notifications</code>, <code>notification_preferences</code>, <code>src/lib/notifications</code></td><td>Escalation alerts in-app, push, email</td></tr>
+<tr><td>Cliq sender</td><td><code>sendCliqNotification()</code> in <code>src/lib/zoho/index.ts</code></td><td>Escalation to channel; currently switched off (<code>CLIQ_NOTIFICATIONS_ENABLED = false</code>)</td></tr>
+<tr><td>Dashboard pieces</td><td><code>KpiCard</code>, <code>SectionCard</code>, <code>StatusChip</code> in <code>dashboard/_components/dashboard-shared.tsx</code>; Recharts 3 via <code>next/dynamic</code></td><td>Dashboard UI</td></tr>
+<tr><td>Test-data exclusion</td><td><code>loadTestScope()</code> + <code>notInList()</code> in <code>src/lib/test-data.ts</code></td><td>Every scorecard query (CLAUDE.md requires it for dashboards)</td></tr>
+<tr><td>Permission catalog</td><td><code>src/lib/permissions/catalog.ts</code>, <code>can()</code></td><td>Sidebar link and page access; exception approval</td></tr>
+<tr><td>Wiki</td><td><code>wiki_pages</code></td><td>"Documented in the Hub" (slide 15): rules page; improvement documentation links</td></tr>
+</tbody></table></div>
+
+<h3>Gaps found</h3>
+<ol>
+<li><strong>No status history.</strong> <code>audit_logs</code> exists but nothing in <code>src/</code> writes to it (noted in <code>dashboard/_dev/_recently-moved.tsx</code>). Pause time, returns from client approval and reopenings cannot be reconstructed later.</li>
+<li><strong>Hub tasks never get a completion time.</strong> <code>tasks.completed_on</code> is only set by the Zoho import and checklist sync. Closing a task in the Hub leaves it null; <code>updated_at</code> moves on any edit.</li>
+<li><strong>Due dates are overwritten.</strong> <code>tasks.due_date</code>, <code>tickets.due_date</code> and phase dates hold only the current value, so "recorded before the original deadline" (slide 13) cannot be proven.</li>
+<li><strong>Delay notes are not an exception log.</strong> One free-text note per phase/project, no reason category, no old/new date, no approver; migration 177 is not applied.</li>
+<li><strong>No SLA policy.</strong> <code>support_sla_config</code> is a validation cache, not SLA targets. <code>inbox.sla_due_at</code> comes from Zoho Desk's due date or StackShift; Hub-created tickets get none.</li>
+<li><strong>First response is only known for Desk-polled tickets.</strong> Hub replies (<code>POST /api/desk/tickets/[ticketId]/reply</code> and <code>replyOnDirectTicket()</code>) insert <code>inbox_messages</code> but never stamp <code>first_response_at</code>. Worse, the Desk poll overwrites it on every run with Zoho's <code>customerResponseTime ?? null</code> (<code>desk-ticket-poll/route.ts:344</code>), which may mean the customer's last response, not our first reply. <em>Fixed by 513: first response comes from Hub replies only; Zoho Desk is deactivated.</em></li>
+<li><strong>No waiting-on-client status on tickets.</strong> Migration 124 folded <code>waiting_on_client</code> into <code>open</code>; statuses are now open/on_hold/escalated/closed, so the SLA pause has nothing to key on. <em>Fixed by D12 / task 533: On hold with a required reason; only "waiting on client" pauses.</em></li>
+<li><strong>Four severity vocabularies.</strong> <code>tickets.severity</code> uses Zoho's None/Minor/Major/Critical/Show stopper; <code>tasks.priority</code> is CRITICAL/HIGH/NORMAL/LOW; <code>inbox.priority</code> is already low/normal/high/critical; the meeting used Low/Medium/High/Critical.</li>
+<li><strong>One phase table, two names.</strong> <code>milestones</code> is a compatibility view over <code>project_phases</code> (migration 160); programme and StackShift Access/II phases are both <code>project_phases</code> rows, told apart by <code>source</code>. Triggers go on <code>project_phases</code> only. Phase due dates are also recomputed in bulk from the kickoff (<code>rematerialiseProgrammeDates()</code>), so date changes must be captured by database triggers, not only in API routes.</li>
+<li><strong>Task statuses are free text</strong> after migration 042 dropped the constraint for Zoho imports; scoring must map statuses, not trust a fixed enum.</li>
+<li><strong>Many migrations are written, not applied</strong> (163, 177 and others). Anything built on them must degrade gracefully (<code>42703</code> retry) until applied.</li>
+<li><strong>Who is "the team"</strong> (17 members) is not stored anywhere. Not needed: the Hub shows team scores only, and payouts are worked out outside it.</li>
+</ol>
+</section>
+
+<section id="measures">
+<h2>Measure definitions (signed December 3)</h2>
+<p>Counts and exclusions are taken from slides 13–14; the data rule says how the Hub decides automatically.</p>
+
+<h3>On-time delivery · 30 points</h3>
+<p><strong>Counts:</strong> finished and accepted by the committed date. <strong>Not held against us:</strong> the date moved for a scope change or client delay, <em>logged before the original deadline</em>.<br>
+<strong>Items (D1, D2, R17):</strong> every task at the lowest dated level, every programme deliverable, the 14 Phase 1 checklist items (due on Phase 1's committed date) and every Desk Inbox ticket (due at its SLA resolution deadline). Phases and the handover are not separate items.<br>
+<strong>Data rule:</strong> an item counts in the quarter its committed date falls in. On time if its <em>first</em> completion (first move to done, from the status history; R5) falls on or before the committed date, end of day Manila. Committed date = the original date, moved only by a scope change or client delay logged on or before the original deadline (R6) and approved by a PM who isn't the project owner, or an admin (D5). Reason "internal" never moves it. Tasks with no date anywhere in their chain are flagged for the spot-check (R8, R17).<br>
+<strong>Needs:</strong> original dates, deadline-change log, status history.</p>
+
+<h3>SLA compliance · 20 points</h3>
+<p><strong>Counts:</strong> both response and resolution targets met. <strong>Not held against us:</strong> time waiting on the client, if recorded when it happens.<br>
+<strong>Data rule:</strong> per Desk Inbox ticket, response = first public staff reply in the Hub Desk − created (D13); resolution = closed − created − time On hold with reason "waiting on client" (D12). Both must meet target. Targets come from an SLA policy per severity, inside the 7:00–19:00 weekday working window (Manila time, <code>hr_holidays</code> excluded; R1). Day targets keep the clock time on business days; weekend tickets start at 00:00 the next business day (R16). A reopened ticket resumes its clock and counts in the quarter of its final close (R9).<br>
+<strong>Needs:</strong> status history, SLA policy table, first-response stamping on Hub replies, on-hold reasons.</p>
+
+<h3>First-pass acceptance · 20 points</h3>
+<p><strong>Counts:</strong> client accepts without a major correction. <strong>Not held against us:</strong> small wording or cosmetic tweaks.<br>
+<strong>Data rule:</strong> each time work leaves <code>for_client_approval</code>, the project PM (D5) records one outcome: <em>accepted</em>, <em>accepted with minor tweaks</em>, <em>major correction</em>, or <em>new request</em>. First-pass rate = (accepted + minor) ÷ (all outcomes except new request), first submission only.<br>
+<strong>Needs:</strong> acceptance outcome record.</p>
+
+<h3>Rework · 10 points</h3>
+<p><strong>Counts:</strong> instructions were complete, we did the task, it came back because it was not done as instructed. <strong>Not counted:</strong> client forgot something, changed their mind, or asked for something new.<br>
+<strong>Data rule:</strong> a "major correction" outcome also carries a reason: <em>not as instructed</em> (rework), <em>client changed / forgot</em> (neither), <em>new scope</em> (becomes a new task). Rework rate = reworked ÷ deliverables submitted.<br>
+<strong>D4:</strong> a rework also fails first-pass (the same event seen two ways, as in the deck where both drop).</p>
+
+<h3>Process compliance · 10 points</h3>
+<p><strong>Counts:</strong> a monthly spot-check finds required fields, reviews, checklists and documentation complete. <strong>Doesn't count:</strong> work that's done but missing its checklist or documentation.<br>
+<strong>Data rule:</strong> on the 1st of each month the Hub draws a random sample of last month's closed work, each with a checklist by work type (meeting notes: thorough checking, no Supabase errors, login/checkout/cart working). A reviewer marks pass/fail per line; the item passes only if every required line passes.<br>
+<strong>Needs:</strong> spot-check tables, checklist templates per work type. <strong>D6:</strong> 10 items or 10%, whichever is larger, reviewed by a PM or admin not on the project; the draw is repeatable (R14); unreviewed at month close = fail (R7).</p>
+
+<h3>Verified improvements · 10 points</h3>
+<p><strong>Counts:</strong> live, used in real work, documented, measurable benefit. <strong>Doesn't count:</strong> ideas not put in place, documents no one uses.<br>
+<strong>Data rule:</strong> a register entry moves proposed → live → verified. Verified needs a wiki link, evidence of use, a before/after number, and a verifier who did not submit it. Counted in the quarter it is verified.<br>
+<strong>Needs:</strong> improvements table and page.</p>
+</section>
+
+<section id="questions">
+<h2>Questions from the brief, with the agreed answers</h2>
+<div class="grid2">
+<div class="card"><p class="q">a. How do we capture SLA automatically?</p><p>Clock starts at ticket creation; response stops at the first public staff reply in the Hub Desk (513); resolution stops at close. Every status change is logged (511), and time On hold with reason "waiting on client" is subtracted (533). Targets come from the SLA policy per priority inside the 7:00–19:00 weekday window (D3, R1). The meeting example (3-day SLA, fixed in 1 day, client says not fully fixed) resumes from 1 day used: 2 days left, minus any time waiting on the client.</p></div>
+<div class="card"><p class="q">b. What is the scope the customer provided?</p><p>The scope baseline is what exists at kickoff (<code>programme_started_at</code>): the order and onboarding form answers, phases and deliverables with their dates. The Hub snapshots that list and its dates when kickoff is confirmed. For a single task, the description at the moment it moves to In progress is its instruction baseline, which the rework rule reads.</p></div>
+<div class="card"><p class="q">c. The scope turns out to have more holes: extend the deadline?</p><p>Yes, through a logged scope change: the PM records the extra work as new linked tasks with their own dates and asks for the extra days (notes: 100 days + new scope = new date, still on time). If the hole is something the client did not provide or mention, the reason is "scope change" or "client delay" and it is excused. If we under-estimated, the reason is "internal": the new date is tracked, but on-time is still judged against the original.</p></div>
+<div class="card"><p class="q">d. A task goes stale or is forgotten: escalate?</p><p>Yes. A daily job raises a separate <em>risk level</em> (it does not overwrite the priority a person set): 2 business days left → High risk, 1 day left → Critical, notify PMs and Jun, and post to Cliq once it is set up (S3). Details in <a href="#escalation">Escalation</a>.</p></div>
+<div class="card"><p class="q">e. Other items found</p><ul><li>Severity vocabularies must be unified (gap 7).</li><li>Who may approve an exception: any PM other than the project owner, or an admin (D5).</li><li>Disputes: the score is live all quarter; a quarter stays provisional for 5 business days after it ends, then freezes (D15).</li><li>Zoho-managed work outside the Hub cannot be scored; all incentive work must live in the Hub from January 1.</li></ul></div>
+</div>
+</section>
+
+<section id="escalation">
+<h2>Escalation ladder (agreed: D10, R10, R15)</h2>
+<div class="tbl scroll"><table class="stack">
+<thead><tr><th>Trigger</th><th>Risk level</th><th>Who is told</th><th>Channel</th></tr></thead>
+<tbody>
+<tr><td>In progress, no time log, comment or status change for 2 business days (D10)</td><td>Stale</td><td>Assignee</td><td>In-app</td></tr>
+<tr><td>2 business days to due date, not yet in QA or client approval</td><td>High risk</td><td>Assignee, project PM</td><td>In-app, push</td></tr>
+<tr><td>1 business day to due date</td><td>Critical</td><td>All PMs, Jun</td><td>In-app, push; Cliq once set up</td></tr>
+<tr><td>Past due, no excused extension</td><td>Overdue</td><td>All PMs, Jun; daily digest until closed</td><td>In-app; Cliq once set up</td></tr>
+<tr><td>Critical/Show-stopper ticket not resolved within 2 hours (meeting: try 1–2 hrs, then all-hands)</td><td>All-hands</td><td>Dev team, PMs, Jun</td><td>Push; Cliq dev channel once set up</td></tr>
+</tbody></table></div>
+<p>Risk clears automatically when the item reaches QA, client approval or closed, or when an excused extension moves the date. Each step is recorded once (no repeat alerts at the same level). Test-project items alert Test Users in-app only (R15).</p>
+</section>
+
+<section id="blockers">
+<h2>Blockers</h2>
+<div class="callout red"><strong>Time-critical:</strong> January 1 is 4 weeks away and includes the holidays. B1–B3 decide whether Q1 can be scored at all.</div>
+<div class="tbl scroll"><table class="stack">
+<thead><tr><th>#</th><th>Blocker</th><th>Effect</th><th>Unblocked by</th></tr></thead>
+<tbody>
+<tr><td class="id">B1</td><td>No status-change history</td><td>SLA pause, first-pass and rework cannot be computed</td><td>Task 511, live by Dec 11</td></tr>
+<tr><td class="id">B2</td><td>Due dates overwritten; no extension log</td><td>On-time exclusions cannot be proven</td><td>Task 512, live by Dec 11</td></tr>
+<tr><td class="id">B3</td><td>Hub-closed tasks have no completion time</td><td>On-time for tasks impossible</td><td>Task 511, live by Dec 11</td></tr>
+<tr><td class="id">B4</td><td>Definitions not signed off</td><td>Resolved Dec 3 (D1–D15)</td><td>Done</td></tr>
+<tr><td class="id">B5</td><td>Migrations written but not applied (163, 177 …)</td><td>Checklist and delay-note data unavailable</td><td>Operator applies pending migrations</td></tr>
+<tr><td class="id">B6</td><td>Cliq is switched off and has no channel configured</td><td>No channel escalation</td><td>Setup S3</td></tr>
+<tr><td class="id">B7</td><td>Work still tracked in Zoho</td><td>That work is invisible to the score</td><td>Policy: incentive work lives in the Hub from Jan 1</td></tr>
+<tr><td class="id">B8</td><td>No SLA targets agreed</td><td>Resolved by D3</td><td>Done</td></tr>
+<tr><td class="id">B9</td><td>Programme phase and deliverable original dates depend on task 532, which waits for the in-progress programme cutover (429)</td><td>If 532 misses Sprint 0 (Dec 11), programme deliverables and checklist items cannot be scored for on-time in Q1</td><td>429 finished, or its owner takes 532's file edits (your call)</td></tr>
+<tr><td class="id">B10</td><td>First-response source</td><td>Resolved: Zoho Desk is deactivated, so all replies are timed in the Hub</td><td>Done</td></tr>
+</tbody></table></div>
+</section>
+
+<section id="setup">
+<h2>Setup needed</h2>
+<ol>
+<li><strong>S1 Apply pending migrations</strong> and the new ones in the right order on production (operator).</li>
+<li><strong>S2 pg_cron jobs</strong> for daily escalation, daily snapshot (00:05 Manila) and monthly spot-check draw, reading URL/secret from Supabase Vault as CLAUDE.md requires.</li>
+<li><strong>S3 Zoho Cliq:</strong> create or choose the escalation channel, set <code>ZOHO_CLIQ_WEBHOOK_URL</code>, <code>ZOHO_CLIQ_WEBHOOK_TOKEN</code>, <code>ZOHO_CLIQ_DEV_WEBHOOK_URL</code> in Vercel, and turn the sender back on behind an env flag.</li>
+<li><strong>S4 Jun's profile</strong> identified for the "notify Jun" rule (verify the profile ID before seeding).</li>
+<li><strong>S5 SLA policy rows</strong> per priority with the 7:00–19:00 window and Asia/Manila timezone (seeded by task 513).</li>
+<li><strong>S6 Checklist templates</strong> per work type for spot-checks (StackShift I build, support fix, content change …).</li>
+<li><strong>S7 Permission seeds:</strong> <code>nav.team_performance</code>, <code>performance.approve_exception</code>, <code>performance.spot_check</code>, <code>performance.verify_improvement</code> (no quarter close: quarters freeze automatically, D15).</li>
+<li><strong>S8 Wiki page</strong> "How the team score works" (slide 15), linked from the dashboard.</li>
+<li><strong>S9 Team briefing:</strong> log date changes with the right reason when they happen, put tickets On hold with the right reason, reply to clients from the Hub Desk; PMs record client outcomes.</li>
+<li><strong>S10 December clean-up:</strong> PMs set a reason on every ticket already On hold (R3), and the operator confirms the old Zoho Desk poll job (<code>stackshift-desk-ticket-poll</code>) is unscheduled (QA check W7).</li>
+</ol>
+</section>
+
+<section id="decisions">
+<h2>Decisions · resolved December 3, 2026</h2>
+<p>All fifteen decisions were answered by the product owner. Bold marks where the answer differs from the original recommendation.</p>
+<div class="tbl scroll"><table class="stack">
+<thead><tr><th>#</th><th>Question</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td class="id">D1</td><td>On-time unit</td><td><strong>Changed Dec 3: every task and programme item.</strong> Each task, and each 120-day programme deliverable, with a due date is one item, judged against its original date. The 14 Phase 1 checklist items count too, each due on Phase 1's committed date. Phases and the handover are no longer counted separately, so nothing is counted twice. Desk Inbox tickets still count (D2).</td></tr>
+<tr><td class="id">D2</td><td>Do support tickets count toward on-time delivery?</td><td><strong>Both measures.</strong> A Desk Inbox ticket counts toward SLA and toward on-time. Its committed date is its resolution deadline, so a ticket resolved late loses points in both measures (accepted double effect).</td></tr>
+<tr><td class="id">D3</td><td>SLA targets per priority</td><td>Critical 1h / 4h · High 4h / 1 day · Normal 1 day / 3 days · Low 1 day / 5 days (response / resolution, inside the 7:00–19:00 weekday window, Manila; R1).</td></tr>
+<tr><td class="id">D4</td><td>Does rework also fail first-pass?</td><td>Yes, both.</td></tr>
+<tr><td class="id">D5</td><td>Who records outcomes and approves exceptions?</td><td>Project PM records client outcomes; any PM other than the project owner, or an admin, approves exceptions.</td></tr>
+<tr><td class="id">D6</td><td>Spot-check sample and reviewer</td><td>10 items or 10% of last month's closed work, whichever is larger; reviewer is a PM (or an admin) not on that project. <em>Updated Dec 3: the Hub has no QA reviewer role, so QA is dropped as a reviewer.</em></td></tr>
+<tr><td class="id">D7</td><td>Measure with nothing to count</td><td>Full points, labelled "nothing due".</td></tr>
+<tr><td class="id">D8</td><td>Who sees peso amounts?</td><td>Nobody, in the Hub. No payout, pool or peso text anywhere; screens show when the quarter ends.</td></tr>
+<tr><td class="id">D9</td><td>Priority vocabulary</td><td>Low / Normal / High / Critical everywhere; Zoho values mapped onto it.</td></tr>
+<tr><td class="id">D10</td><td>Stale threshold</td><td><strong>2 business days</strong> with no time log, comment or status change.</td></tr>
+<tr><td class="id">D11</td><td>What is a "ticket" for SLA?</td><td>Desk Inbox rows only.</td></tr>
+<tr><td class="id">D12</td><td>How is waiting on the client recorded?</td><td><strong>"On hold" with a required reason.</strong> Putting a ticket on hold asks why (e.g. waiting on client, waiting on a third party, internal blocker). Only "waiting on client" pauses the SLA clock. The reason prompt ships with the capture layer (task 533, Dec 11).</td></tr>
+<tr><td class="id">D13</td><td>First-response time</td><td><strong>Hub Desk only.</strong> Zoho Desk is deactivated (user, Dec 3), so every reply is sent from the Hub and first response is the first public staff reply in the Hub Desk. Internal notes, auto-acknowledgements and the client's own messages don't count. Zoho's value is never used.</td></tr>
+<tr><td class="id">D14</td><td>Programme phase original dates</td><td>Fixed when the PM first confirms kickoff. A later kickoff change asks for one reason, stamped on every phase and deliverable it moves; programmes already running are back-filled (R2). No automatic fix if never confirmed.</td></tr>
+<tr><td class="id">D15</td><td>When does a quarter freeze?</td><td>Provisional for 5 business days after the quarter ends (Q1: until Wed Apr 7, holidays skipped), then frozen automatically. Exceptions approved in that window count; still pending at the freeze = not approved.</td></tr>
+</tbody></table></div>
+<h3>Rule details · resolved December 3, 2026</h3>
+<p>Narrower questions raised by QA and the date-change dialog design. R14–R16 are Orchestrator defaults that follow existing Hub rules.</p>
+<div class="tbl scroll"><table class="stack">
+<thead><tr><th>#</th><th>Question</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td class="id">R1</td><td>SLA working window</td><td>7:00–19:00 Mon–Fri, Manila (the team clocks in between 7 and 10am). Hour targets count only inside this window; day targets mean "by the same time N business days later". Weekends and HR holidays pause.</td></tr>
+<tr><td class="id">R2</td><td>Programmes already running when task 532 ships</td><td>Back-filled automatically: today's kickoff is treated as confirmed and today's phase dates become the original dates.</td></tr>
+<tr><td class="id">R3</td><td>Tickets already On hold on Jan 1</td><td>December clean-up: PMs set a reason on every held ticket in the last week of December, using a new "On hold, no reason" Inbox filter.</td></tr>
+<tr><td class="id">R4</td><td>Rounding at the 70 minimum</td><td>The displayed score decides (69.98 shows 70.0 = not below 70). The team score is the unrounded sum, rounded once.</td></tr>
+<tr><td class="id">R5</td><td>Reworked work: which date counts for on-time</td><td>The first delivery to the client: on-time is judged on the first submission, so rework doesn't also make the item late.</td></tr>
+<tr><td class="id">R6</td><td>Extension logged on the deadline day</td><td>Counts as before the deadline (any time that Manila date).</td></tr>
+<tr><td class="id">R7</td><td>Spot-check item unreviewed at month close</td><td>Counts as a fail.</td></tr>
+<tr><td class="id">R8</td><td>Work with no committed due date</td><td>Not scored for on-time, but flagged and counted as a missing required field in the process spot-check.</td></tr>
+<tr><td class="id">R9</td><td>Ticket resolved, reopened, resolved again</td><td>Counted once, in the quarter of its final close; the SLA clock resumes on reopen.</td></tr>
+<tr><td class="id">R10</td><td>Critical-ticket all-hands alert</td><td>After 2 real (wall-clock) hours unresolved, any time of day.</td></tr>
+<tr><td class="id">R11</td><td>Pause pushes a deadline past quarter end</td><td>The ticket counts in the quarter of its deadline as it stands at resolution.</td></tr>
+<tr><td class="id">R12</td><td>Moving a date earlier / clearing it</td><td>Earlier: no prompt (still logged). Clearing a committed date: same reason prompt as moving it later.</td></tr>
+<tr><td class="id">R13</td><td>Where the reason prompt appears</td><td>Everywhere a committed date can change, legacy project pages and filed tickets included.</td></tr>
+<tr><td class="id">R14</td><td>Spot-check draw</td><td>Repeatable: re-running the draw for a month returns the same sample (Orchestrator default).</td></tr>
+<tr><td class="id">R15</td><td>Alerts on test projects; repeat alerts</td><td>Test-project escalations go in-app to Test Users only, never Cliq. An item alerts once per new raise to a level (Orchestrator defaults).</td></tr>
+<tr><td class="id">R16</td><td>Day targets: weekends, holidays and pauses</td><td>A ticket created on a weekend or holiday starts its clock at 00:00 of the next business day (Sat 10:00 + 1 business day = end of Monday), so a later ticket is never due sooner. A pause or closed-then-reopened gap moves the deadline by the business time it covered (Fri 15:00 → Mon 11:00 = 20h). Weekday tickets keep "same time N business days later" exactly (Orchestrator + Backend).</td></tr>
+<tr><td class="id">R17</td><td>Subtasks and on-time</td><td>The lowest dated level counts: a task is an item if it has a due date and no dated subtask under it. A parent with dated subtasks is judged through them; an undated subtask is ignored and its dated parent counts. A task is flagged for having no due date when it is a lowest-level task (no subtasks), has no due date, and no task above it has one. A parent with subtasks is never flagged, so each flag stands for one item that would have counted.</td></tr>
+<tr><td class="id">R18</td><td>What the dashboard shows before Jan 1</td><td>December 2026 runs as a trial, labelled "Trial · December 2026", so the team sees it working and QA can check it against a hand count. It never enters the quarter history. On Jan 1 the dashboard switches to Q1 2027.</td></tr>
+<tr><td class="id">R19</td><td>Who sees what</td><td>Everyone sees the same team totals: the scoring code (<code>src/lib/scorecard/**</code>, server only) reads all non-test projects, a documented CLAUDE.md exception. Every page that lists items (measure pages, needs-attention, escalations, exceptions, spot-checks) shows only items from projects the viewer can already open (in practice this limits developers only, to projects they're on; PMs and admins see every project); the rest are counted but not listed, and no names or IDs from them reach the browser.</td></tr>
+<tr><td class="id">R20</td><td>Which quarter a spot-check counts in</td><td>The quarter it is drawn in: Q1 counts the checks drawn Jan 1, Feb 1 and Mar 1 (December, January and February's work). Every check gets the full 8-business-day review window before its quarter freezes.</td></tr>
+
+</tbody></table></div>
+</section>
+
+<section id="build">
+<h2>What we build</h2>
+<h3>Pages</h3>
+<ul>
+<li><code>/performance</code> · Overview: a live vital-signs monitor (a running trace whose beat height is today's quarter-to-date score, recalculated every 5 minutes), the change since yesterday, six measures, needs-attention list.</li>
+<li><code>/performance/[measure]</code> · one page per measure: the calculation in a sentence, the what-if ladder (slides 7–8), every counted item with its outcome, exclusions.</li>
+<li><code>/performance/escalations</code> · items at High risk, Critical, Overdue, Stale.</li>
+<li><code>/performance/exceptions</code> · deadline changes and waiting-on-client claims, pending and approved.</li>
+<li><code>/performance/spot-checks</code> · this month's sample with checklists.</li>
+<li><code>/performance/improvements</code> · register and verification.</li>
+<li><code>/performance/quarters</code> · quarter history: each quarter's team score and six measure scores, frozen when the quarter ends.</li>
+</ul>
+<h3>Data (new)</h3>
+<ul>
+<li><code>status_events</code> (entity_type, entity_id, from_status, to_status, actor_id, at) filled by triggers on <code>tasks</code>, <code>inbox</code>, <code>tickets</code>, <code>project_phases</code>, <code>project_deliverables</code>; carries the on-hold reason and note.</li>
+<li>Baseline columns: <code>baseline_due_date</code> on tasks, tickets, phases and programme deliverables, set once (programme rows at kickoff confirmation); <code>tasks.completed_on</code> stamped on close.</li>
+<li><code>deadline_changes</code> (entity, old_date, new_date, reason: scope_change | client_delay | internal, note, recorded_at, recorded_by, approved_by, approved_at).</li>
+<li><code>sla_policies</code> (priority, response and resolution targets each with a unit: window minutes or business days; window 07:00–19:00; Asia/Manila).</li>
+<li><code>inbox.hold_reason</code>, <code>hold_note</code>, <code>hold_since</code> (waiting_on_client | third_party | internal_blocker).</li>
+<li><code>acceptance_reviews</code> (entity, submission_no, outcome, return_reason, recorded_by, at).</li>
+<li><code>spot_checks</code>, <code>spot_check_items</code>, <code>checklist_templates</code>.</li>
+<li><code>improvements</code> (title, description, status, live_at, wiki_page_id, evidence, metric_before, metric_after, submitted_by, verified_by, verified_at).</li>
+<li><code>risk_level</code> + <code>risk_raised_at</code> on tasks and tickets.</li>
+<li><code>scorecard_snapshots</code> (day or quarter, measure, numerator, denominator, points, frozen) daily at 00:05 Manila for "since yesterday", plus the frozen quarter rows.</li>
+</ul>
+<h3>Logic</h3>
+<ul>
+<li><code>src/lib/scorecard/score.ts</code>: pure formulas above, with a <code>score.check.ts</code> asserting every deck example.</li>
+<li><code>src/lib/scorecard/measures/*.ts</code>: one loader per measure, paginated (1000-row rule), test data excluded; the live score is cached for 5 minutes.</li>
+<li><code>slaDeadline()</code>: business-time deadlines (R1, R16) with pauses and reopen gaps, checked against QA's fixtures.</li>
+<li>Escalation and snapshot routes under <code>/api/cron/</code> accepting <code>x-cron-secret</code>.</li>
+</ul>
+<h3>Not in scope</h3>
+<p>Individual scores or rankings, salary data and per-person payouts, Zoho back-fill of 2026 history, AI summaries of the score (can follow once the numbers are trusted).</p>
+</section>
+<footer>Prototype and sprint plan are separate artifacts. Nothing here is implemented yet.</footer>
+</div>
+</body>
+</html>

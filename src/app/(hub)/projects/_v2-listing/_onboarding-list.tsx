@@ -31,6 +31,8 @@ export type OnboardingProjectListItem = {
   hasProduct: boolean;
   current_phase_number: number | null;
   current_phase_name: string | null;
+  // Task 507: active non-programme phase (generic engine). Listing only; /api/onboarding/projects omits it.
+  active_milestone_name?: string | null;
   current_day: number | null; // capped at programme_duration_days
   actual_day: number | null; // uncapped — keeps counting past the programme's last day
   programme_end_date: string | null; // YYYY-MM-DD of the programme's last day

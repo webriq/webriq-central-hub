@@ -12,6 +12,7 @@ import {
   splitScopes,
 } from "@/lib/mcp/authorize-request";
 import { mintMcpSupabaseSession } from "@/lib/mcp/mint-session";
+import { loadPermissions } from "@/lib/permissions/load";
 
 const AUTHORIZATION_CODE_TTL_MS = 60_000;
 
@@ -39,7 +40,7 @@ export async function approveConsent(formData: FormData) {
   if (!client || !isValidCodeChallenge(codeChallenge)) redirect("/dashboard");
 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).single();
-  const scopes = grantableScopes(postedScopes, profile?.role ?? "client");
+  const scopes = grantableScopes(postedScopes, profile?.role ?? "client", await loadPermissions(profile?.role ?? "client"));
   if (scopes.length === 0) {
     redirect(clientRedirectUrl(redirectUri, { error: "access_denied", state }));
   }

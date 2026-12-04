@@ -21,6 +21,7 @@ import { AttachmentIndicator } from "./_attachment-indicator";
 import { CopyLinkButton } from "./_copy-link-button";
 import { AssigneeMultiSelect } from "./_assignee-multi-select";
 import { formatHoursAsHHMM, formatHoursInWords } from "@/lib/timer/format";
+import { usePermissions } from "@/components/permissions-provider";
 
 // 24px per nesting level (task 487 — the old 16px steps read as alignment noise, not nesting).
 const DEPTH_INDENT = ["pl-0", "pl-6", "pl-12", "pl-18", "pl-24", "pl-30", "pl-36"] as const;
@@ -82,7 +83,8 @@ export function TaskRow({
 
   // Task 209 — creator: full edit. Assignee-only: status limited to in_progress/ready_for_qa.
   // Neither: fully read-only.
-  const perm = getTaskEditPermission(currentUserRole, currentUserId, task);
+  const perms = usePermissions(currentUserRole);
+  const perm = getTaskEditPermission(currentUserRole, currentUserId, task, perms);
   const statusOptions = perm.allowedStatusValues === "all"
     ? STATUS_OPTS
     : Array.from(new Set([norm as TaskStatus, ...perm.allowedStatusValues]));

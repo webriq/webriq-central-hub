@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { Toaster } from "@/components/ui/sonner";
 import { getDepartmentHome, isPathAllowedForDepartment } from "@/lib/auth/department-map";
 import V2HubShell from "./_components/v2-hub-shell";
+import { PermissionsProvider } from "@/components/permissions-provider";
+import { loadPermissions } from "@/lib/permissions/load";
 
 export default async function HubLayout({ children }: { children: React.ReactNode }) {
   const pathname = (await headers()).get("x-pathname") ?? "";
@@ -63,12 +65,22 @@ export default async function HubLayout({ children }: { children: React.ReactNod
     isTestUser = !error && data?.is_test_user === true;
   }
 
+  // Task 508 — role permissions for the sidebar and Client Components. A Test User also gets pm's,
+  // since they act as pm on test projects (task 476 D4).
+  const permissionsByRole = Object.fromEntries(
+    await Promise.all(
+      [...new Set([userRole, isTestUser ? "pm" : null].filter((r): r is string => !!r))].map(
+        async (role) => [role, await loadPermissions(role)] as const
+      )
+    )
+  );
+
   if (!isPathAllowedForDepartment(pathname, departmentName)) {
     redirect(getDepartmentHome(departmentName));
   }
 
   return (
-    <>
+    <PermissionsProvider value={permissionsByRole}>
       <V2HubShell
         userId={userId}
         userRole={userRole}
@@ -81,6 +93,6 @@ export default async function HubLayout({ children }: { children: React.ReactNod
         {children}
       </V2HubShell>
       <Toaster position="bottom-right" />
-    </>
+    </PermissionsProvider>
   );
 }

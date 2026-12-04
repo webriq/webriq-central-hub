@@ -1,4 +1,6 @@
 import type { ProfileRow } from "@/types/database";
+import { can, defaultPermissions, type Permissions } from "@/lib/permissions/can";
+import type { PermissionKey } from "@/lib/permissions/catalog";
 
 export const MCP_SCOPES = [
   "projects:read",
@@ -25,36 +27,13 @@ export const MCP_SCOPE_DESCRIPTIONS: Record<McpScope, string> = {
   "orchestration:run": "Run the automation pipeline (classify, enumerate sub-tasks, execute in Sanity) on a task",
 };
 
-// task 182 (ops-chat tool parity): admin/super_admin/pm get the full staff
-// surface. developer stays at the original read-only grant — none of the new
-// scopes are granted to developer in this pass (confirmed with user), even
-// for read-only tools, so a developer's MCP token can't reach list_tasks or
-// list_classifications despite RLS technically allowing those reads. Widening
-// that later is a scope-catalog-only change, no new tool code needed.
-// hr/marketing/client get nothing: RLS would still confine them, but no
-// use case exists yet for exposing the connector to those roles.
-const STAFF_SCOPES: McpScope[] = [
-  "projects:read",
-  "tasks:read",
-  "tasks:manage",
-  "tasks:delete",
-  "classifications:read",
-  "classifications:write",
-  "tickets:read",
-  "filed-tickets:read",
-  "orchestration:run",
-];
+// Task 508 — per-role grants are configurable permissions `mcp.<scope>` (src/lib/permissions/catalog.ts).
+// Defaults keep task 182's grants: admin / super_admin / pm get every scope; developer only
+// projects:read + tasks:read (confirmed with user then); hr / marketing / client get nothing.
+export function mcpKey(scope: McpScope): PermissionKey {
+  return `mcp.${scope.replace(/[:-]/g, "_")}` as PermissionKey;
+}
 
-const ROLE_SCOPE_GRANTS: Record<ProfileRow["role"], McpScope[]> = {
-  admin: STAFF_SCOPES,
-  super_admin: STAFF_SCOPES,
-  pm: STAFF_SCOPES,
-  developer: ["projects:read", "tasks:read"],
-  hr: [],
-  marketing: [],
-  client: [],
-};
-
-export function allowedScopesForRole(role: ProfileRow["role"]): McpScope[] {
-  return ROLE_SCOPE_GRANTS[role] ?? [];
+export function allowedScopesForRole(role: ProfileRow["role"], perms: Permissions = defaultPermissions(role)): McpScope[] {
+  return MCP_SCOPES.filter((scope) => can(perms, mcpKey(scope)) === "all");
 }

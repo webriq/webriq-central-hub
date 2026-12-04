@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getTicketEditPermission } from "@/lib/tickets/permissions";
 import { isHardBlockedFilename, MAX_FILES } from "@/config/attachment-types";
+import { loadPermissions } from "@/lib/permissions/load";
 
 // Task 394 — copies attachments from a Desk Inbox message onto a newly-filed project Ticket
 // ("File a Ticket" — src/app/(hub)/desk/inbox/[inboxId]/_thread-to-project-modal.tsx). The two
@@ -39,7 +40,7 @@ export async function POST(
     .maybeSingle();
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
-  const perm = getTicketEditPermission(profile?.role, user.id, ticket);
+  const perm = getTicketEditPermission(profile?.role, user.id, ticket, await loadPermissions(profile?.role));
   if (!perm.canEditDetails) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

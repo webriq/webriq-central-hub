@@ -5,6 +5,9 @@ import { adminClient } from "@/lib/supabase/admin";
 import { getSettingsViewer, MIGRATION_MISSING } from "@/lib/test-data";
 import { SettingsFields } from "./_settings-fields";
 import type { PickerItem } from "./_chip-picker";
+import { RolePermissions, type GridValues, type HistoryEntry } from "./_role-permissions";
+import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING } from "@/lib/permissions/load";
+import type { Scope } from "@/lib/permissions/catalog";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -28,6 +31,7 @@ export default async function SettingsPage() {
 
   // Saved selections. adminClient: RLS hides test rows from admins (see api/v2/settings/_gate.ts).
   const [users, companies, projects] = viewer.migrated ? await loadSelections(viewer.isAdmin) : [[], [], []];
+  const grid = viewer.isAdmin ? await loadRolePermissions() : null;
 
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">
@@ -42,6 +46,7 @@ export default async function SettingsPage() {
       ) : (
         <p role="alert" className="rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{MIGRATION_MISSING}</p>
       )}
+      {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} />}
     </div>
   );
 }
@@ -69,4 +74,37 @@ async function loadSelections(isAdmin: boolean): Promise<[PickerItem[], PickerIt
     (c.data ?? []).map((r) => ({ id: r.customer_id, label: r.company_name, sub: r.customer_id })),
     (p.data ?? []).map((r) => ({ id: r.id, label: r.name, sub: [r.project_id, companyById.get(r.customer_id)].filter(Boolean).join(" · ") || null })),
   ];
+}
+
+// Task 508 — Role permissions grid (admins only). Session client: role_permissions is readable by
+// every signed-in user and its history by admins (migration 195 RLS).
+async function loadRolePermissions(): Promise<{ values: GridValues; history: HistoryEntry[]; migrated: boolean }> {
+  const supabase = await createClient();
+  const [rows, hist] = await Promise.all([
+    supabase.from("role_permissions").select("role, action, scope, params"),
+    supabase.from("role_permissions_history").select("id, role, action, old_scope, new_scope, changed_by, changed_at")
+      .order("changed_at", { ascending: false }).limit(50),
+  ]);
+  if (rows.error) {
+    if (!TABLE_MISSING.has(rows.error.code)) console.warn("[settings] role_permissions read failed:", rows.error.message);
+    return { values: {}, history: [], migrated: false };
+  }
+  const values: GridValues = {};
+  for (const r of rows.data ?? []) {
+    const statuses = (r.params as { statuses?: string[] } | null)?.statuses ?? null;
+    (values[r.action] ??= {})[r.role] = { scope: r.scope as Scope, statuses };
+  }
+  const byIds = [...new Set((hist.data ?? []).map((h) => h.changed_by).filter((id): id is string => !!id))];
+  const { data: people } = byIds.length
+    ? await supabase.from("profiles").select("id, full_name").in("id", byIds)
+    : { data: [] as { id: string; full_name: string | null }[] };
+  const nameById = new Map((people ?? []).map((p) => [p.id, p.full_name ?? "Unknown user"]));
+  return {
+    values,
+    history: (hist.data ?? []).map((h) => ({
+      id: h.id, role: h.role, action: h.action, oldScope: h.old_scope, newScope: h.new_scope,
+      by: (h.changed_by && nameById.get(h.changed_by)) || "Unknown user", at: h.changed_at,
+    })),
+    migrated: true,
+  };
 }

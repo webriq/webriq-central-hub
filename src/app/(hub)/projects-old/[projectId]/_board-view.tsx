@@ -15,6 +15,7 @@ import {
   type Task, type TaskStatus, BOARD_COLUMNS, PRIORITY_STYLE, midpoint, formatDueDate, decodeHtmlEntities,
 } from "../_pm-shared";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
+import { usePermissions } from "@/components/permissions-provider";
 
 export default function BoardView({
   tasks,
@@ -31,6 +32,7 @@ export default function BoardView({
   currentUserId: string;
   currentUserRole: string | null;
 }) {
+  const perms = usePermissions(currentUserRole);
   const [activeId, setActiveId] = useState<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   // Stable across SSR + hydration — dnd-kit's default a11y ids come from a module counter that doesn't match.
@@ -70,7 +72,7 @@ export default function BoardView({
 
     // Task 209 — a developer restricted to specific status values can't drop into any other
     // column (moving within the same column is a position-only change, always allowed).
-    const perm = getTaskEditPermission(currentUserRole, currentUserId, current);
+    const perm = getTaskEditPermission(currentUserRole, currentUserId, current, perms);
     if (!perm.canChangeStatus) return;
     if (
       perm.allowedStatusValues !== "all" &&
@@ -129,7 +131,7 @@ export default function BoardView({
                         key={t.id}
                         task={t}
                         onOpen={() => onOpen(t)}
-                        canDrag={getTaskEditPermission(currentUserRole, currentUserId, t).canChangeStatus}
+                        canDrag={getTaskEditPermission(currentUserRole, currentUserId, t, perms).canChangeStatus}
                       />
                     ))}
                   </div>

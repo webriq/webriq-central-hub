@@ -20,6 +20,7 @@ import { CopyLinkButton } from "@/app/(hub)/projects/_shared/_copy-link-button";
 import { AttachmentIndicator } from "@/app/(hub)/projects/_shared/_attachment-indicator";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { usePermissions } from "@/components/permissions-provider";
 
 const STATUS_OPTS: TaskStatus[] = [
   "open", "in_progress", "ready_for_qa", "testing_completed",
@@ -93,6 +94,7 @@ export default function TaskDetailClient({
   // Task 502 — phase of the task's list (what the Tasks tab groups by); undefined = list not loaded.
   listMilestoneId?: string | null;
 }) {
+  const perms = usePermissions(currentUserRole);
   const router = useRouter();
   const projectId = project.project_id ?? project.id;
   const assigneeNamesById = new Map(assigneeProfiles.map((p) => [p.id, p.full_name]));
@@ -100,7 +102,7 @@ export default function TaskDetailClient({
 
   // Task 209 — creator: full edit. Assignee-only: status limited to in_progress/ready_for_qa.
   // Neither: fully read-only.
-  const perm = getTaskEditPermission(currentUserRole, currentUserId, task);
+  const perm = getTaskEditPermission(currentUserRole, currentUserId, task, perms);
   const statusOptions = perm.allowedStatusValues === "all"
     ? STATUS_OPTS
     : Array.from(new Set([task.status as TaskStatus, ...perm.allowedStatusValues]));

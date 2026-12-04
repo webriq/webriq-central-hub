@@ -4,6 +4,7 @@ import { uploaderNamesById } from "@/lib/uploads/asset-uploader";
 import { getTicketEditPermission } from "@/lib/tickets/permissions";
 import { extensionInfoFor, isHardBlockedFilename, MAX_FILES } from "@/config/attachment-types";
 import { verifyUploadedObject } from "@/lib/uploads/attachment-storage";
+import { loadPermissions } from "@/lib/permissions/load";
 
 // Task 235 — Attachments tab for Ticket Detail. Reuses the existing polymorphic `attachments`
 // table (entity_type: "issue") and the shared private `project-assets` bucket — same mechanism
@@ -120,7 +121,7 @@ export async function POST(
     .maybeSingle();
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
-  const perm = getTicketEditPermission(profile?.role, user.id, ticket);
+  const perm = getTicketEditPermission(profile?.role, user.id, ticket, await loadPermissions(profile?.role));
   if (!perm.canEditDetails) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

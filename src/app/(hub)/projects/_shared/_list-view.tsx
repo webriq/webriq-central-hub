@@ -21,6 +21,7 @@ import { MoveTaskDialog } from "./_tasks/_move-task-dialog";
 import { ListEmptyState, useStickyHeader } from "./_tasks/_list-chrome";
 import { groupStripe } from "./_tasks/_tree-colors";
 import type { useTaskMoves } from "./_tasks/_use-task-moves";
+import { usePermissions } from "@/components/permissions-provider";
 
 // Task 470 — sort types/helpers, the row and the table chrome live in shared modules.
 // Task 487 — Phase › Group › Task tree, drag-and-drop moves, row menu; tree/move logic in `_tasks/`.
@@ -64,7 +65,8 @@ export default function ListView(p: {
   const { scrollRef, sentinelRef, headerStuck } = useStickyHeader();
   const [moving, setMoving] = useState<Task | null>(null);
 
-  const permOf = (t: Task) => getTaskEditPermission(currentUserRole, currentUserId, t);
+  const perms = usePermissions(currentUserRole);
+  const permOf = (t: Task) => getTaskEditPermission(currentUserRole, currentUserId, t, perms);
   const canArrange = ARRANGERS.includes(currentUserRole ?? "");
   const anywhereFor = (t: Task) => permOf(t).canEditDetails && !moves.crossDisabled;
 
