@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { hoursRangeError, readDurationHours } from "@/lib/time-logs/duration-hours";
 import { ticketAssigneeIds } from "@/lib/tickets/permissions";
+import { canLogTime, roleCanLogTime } from "@/lib/time-logs/can-log-time";
 import { touchProject } from "@/lib/projects/touch-project";
 
 // Time Logs tab for the ticket detail page (task 237) — adapted from
@@ -71,9 +72,9 @@ export async function GET(
 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
   let canAdd = false;
-  if (profile?.role === "developer") {
+  if (roleCanLogTime(profile?.role)) {
     const { data: ticket } = await supabase.from("tickets").select("assignee_id, assignees").eq("id", ticketId).maybeSingle();
-    canAdd = !!ticket && ticketAssigneeIds(ticket).includes(user.id);
+    canAdd = !!ticket && canLogTime(profile?.role, ticketAssigneeIds(ticket), user.id);
   }
   const canSeeSource = !!profile?.role && SOURCE_VISIBLE_ROLES.includes(profile.role);
 
@@ -95,13 +96,13 @@ export async function POST(
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (!profile?.role || profile.role === "client") {
+  if (!roleCanLogTime(profile?.role)) {
     return NextResponse.json({ error: "You do not have permission to log time" }, { status: 403 });
   }
 
   const { data: ticket } = await supabase.from("tickets").select("id, assignee_id, assignees, project_id").eq("id", ticketId).maybeSingle();
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
-  if (!ticketAssigneeIds(ticket).includes(user.id)) {
+  if (!canLogTime(profile?.role, ticketAssigneeIds(ticket), user.id)) {
     return NextResponse.json({ error: "You must be assigned to this ticket to log time" }, { status: 403 });
   }
 

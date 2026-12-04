@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { hoursRangeError, readDurationHours } from "@/lib/time-logs/duration-hours";
+import { canLogTime, roleCanLogTime } from "@/lib/time-logs/can-log-time";
 import { touchProject } from "@/lib/projects/touch-project";
 
 // Time Logs tab for the task detail page (task 214; task 215 adds start_time/end_time/timeline
@@ -71,9 +72,9 @@ export async function GET(
 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
   let canAdd = false;
-  if (profile?.role === "developer") {
+  if (roleCanLogTime(profile?.role)) {
     const { data: task } = await supabase.from("tasks").select("assignees").eq("id", taskId).maybeSingle();
-    canAdd = !!task?.assignees?.includes(user.id);
+    canAdd = canLogTime(profile?.role, task?.assignees ?? [], user.id);
   }
   const canSeeSource = !!profile?.role && SOURCE_VISIBLE_ROLES.includes(profile.role);
 
@@ -97,13 +98,13 @@ export async function POST(
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (!profile?.role || profile.role === "client") {
+  if (!roleCanLogTime(profile?.role)) {
     return NextResponse.json({ error: "You do not have permission to log time" }, { status: 403 });
   }
 
   const { data: task } = await supabase.from("tasks").select("id, assignees, project_id").eq("id", taskId).maybeSingle();
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
-  if (!task.assignees?.includes(user.id)) {
+  if (!canLogTime(profile?.role, task.assignees ?? [], user.id)) {
     return NextResponse.json({ error: "You must be assigned to this task to log time" }, { status: 403 });
   }
 
