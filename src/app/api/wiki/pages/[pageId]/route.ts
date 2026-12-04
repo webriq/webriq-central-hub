@@ -166,6 +166,7 @@ export async function GET(
         avatarUrl: holderAvatars.get(h.user_id) ?? null,
         updatedAt: h.updated_at,
         baseRevision: h.base_revision,
+        savedAt: h.saved_at ?? null,
       })),
       relatedPages: (siblingRows ?? []).map((row) => ({
         id: row.id,

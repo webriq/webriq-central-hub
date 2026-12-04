@@ -111,7 +111,8 @@ export function WikiPresenceBar({
           <FileClock size={12} className="shrink-0" />
           <WikiAvatar contributor={{ id: holder.id, name: holder.name, avatarUrl: holder.avatarUrl }} size="sm" />
           <span className="flex-1">
-            <span className="font-semibold text-[#0B1533]">{holder.name}</span> has unsaved draft changes · {relative(holder.updatedAt)} ago
+            <span className="font-semibold text-[#0B1533]">{holder.name}</span>{" "}
+            {holder.savedAt ? "has unpublished changes" : "has unsaved draft changes"} · {relative(holder.updatedAt)} ago
             {holder.baseRevision < pageRevision && " (based on an older version)"}
           </span>
           <MailLink name={holder.name} email={holder.email} />

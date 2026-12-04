@@ -8,6 +8,7 @@ import type { WikiPageDetail, WikiRevisionDetail, WikiRevisionSummary } from "@/
 import { WikiAvatar } from "./_wiki-avatar";
 import { WikiDiffView, type WikiDiffSide } from "./_wiki-diff-view";
 import { WikiChoiceDialog } from "./_wiki-conflict-modal";
+import { WikiPrivateSaveDetail, WikiPrivateSavesList } from "./_wiki-private-saves";
 
 // Task 402 — page history: every Save / Publish / Restore snapshot (migration 151), newest
 // first, with author + a full diff of the selected revision against either its predecessor or
@@ -62,6 +63,8 @@ export function WikiHistoryPanel({
   const [compare, setCompare] = useState<Compare>("previous");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  // Task 552 — a private working-copy save is selected instead of a public revision.
+  const [privateId, setPrivateId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -180,6 +183,12 @@ export function WikiHistoryPanel({
         )}
 
         <div className="scrollbar-hover flex-1 overflow-y-auto px-2 py-2">
+          <WikiPrivateSavesList
+            pageId={detail.id}
+            refreshKey={`${detail.revision}:${detail.workingCopy?.savedAt ?? ""}`}
+            selectedId={privateId}
+            onSelect={setPrivateId}
+          />
           {revisions === null ? (
             <div className="flex items-center gap-2 px-2 py-3 text-[12px] text-[#94A3B8]">
               <Loader2 size={12} className="animate-spin" /> Loading history…
@@ -194,10 +203,10 @@ export function WikiHistoryPanel({
               <button
                 key={rev.id}
                 type="button"
-                onClick={() => setSelectedId(rev.id)}
+                onClick={() => { setPrivateId(null); setSelectedId(rev.id); }}
                 className={cn(
                   "w-full text-left rounded-[8px] px-2.5 py-2 mb-0.5 cursor-pointer transition-colors",
-                  rev.id === selectedId ? "bg-[#FDEEE6]" : "hover:bg-[#F4F6FB]"
+                  rev.id === selectedId && privateId === null ? "bg-[#FDEEE6]" : "hover:bg-[#F4F6FB]"
                 )}
               >
                 <div className="flex items-center gap-1.5">
@@ -218,6 +227,16 @@ export function WikiHistoryPanel({
 
       <div className="scrollbar-hover flex-1 min-w-0 overflow-y-auto">
         <div className="max-w-[900px] mx-auto px-8 py-6">
+          {privateId ? (
+            <WikiPrivateSaveDetail
+              detail={detail}
+              saveId={privateId}
+              canWrite={canWrite}
+              editing={editing}
+              onRestored={(result) => { setPrivateId(null); onRestored(result); }}
+            />
+          ) : (
+          <>
           {selectedSummary && (
             <div className="flex items-center justify-between gap-3 flex-wrap mb-5">
               <div className="flex items-center rounded-full border border-[#E2E7F2] bg-white p-0.5" role="group" aria-label="Compare with">
@@ -264,6 +283,8 @@ export function WikiHistoryPanel({
             </div>
           ) : (
             <WikiDiffView {...sides} />
+          )}
+          </>
           )}
         </div>
       </div>

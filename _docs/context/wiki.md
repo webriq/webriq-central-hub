@@ -12,4 +12,6 @@ Moved verbatim from CLAUDE.md. Read before working in this area.
   - **GET:** returns `workingCopy` (the caller's own only) and `workingCopySupported`.
   - **UI:** "Unpublished changes" banner (View published / View my changes, Discard, Publish); "Save changes" label. Exports, TOC and the doc panel follow the displayed version. `page-saved` broadcasts only on live writes.
   - **Until 197 is applied:** routes treat `42883`/`42703`/`42P01`/`PGRST202`/`PGRST204`/`PGRST205` as "schema missing" (`src/lib/wiki/working-copy.ts`). Save falls back to the live write, publish returns 503, and the UI shows the plain "Save" with no banner.
-  - **Not built yet:** "has saved changes" in presence (holders RPC), and a History list of private saves.
+  - **Migration 198 / task 552 (written, not applied; apply after 197, each as one transaction):** `wiki_page_draft_holders()` also returns `saved_at`, so the presence bar says "has unpublished changes" or "has unsaved draft changes". 198 is guarded: without 197 it raises and keeps the old function.
+  - **Private saves in History (552):** owner-only session routes `…/working-saves`, `…/working-saves/[saveId]` and `…/working-saves/[saveId]/restore` (restores into the working copy, never broadcast). The "Your unpublished saves" group appears only when the list isn't empty.
+  - **Deferred:** a separate autosave scratch, so Publish includes only explicit saves.

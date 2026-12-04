@@ -5051,6 +5051,8 @@ export interface Database {
           email: string | null;
           updated_at: string;
           base_revision: number;
+          // Migration 198 — absent until applied; null = autosave scratch only.
+          saved_at?: string | null;
         }[];
       };
       wiki_save_page: {

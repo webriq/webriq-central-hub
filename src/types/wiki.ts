@@ -100,6 +100,30 @@ export type WikiRevisionDetail = {
   previous: WikiRevisionSnapshot | null;
 };
 
+// Task 552 — the caller's own private working-copy saves (migration 197): never visible to others.
+export type WikiWorkingSaveSummary = {
+  id: string;
+  kind: "save" | "restore";
+  title: string;
+  tags: string[];
+  baseRevision: number;
+  createdAt: string;
+};
+
+export type WikiWorkingSaveSnapshot = {
+  id: string;
+  title: string;
+  contentHtml: string;
+  tags: string[];
+  createdAt: string;
+};
+
+export type WikiWorkingSaveDetail = {
+  save: WikiWorkingSaveSnapshot;
+  // The caller's previous private save (null for the oldest) — the default diff baseline.
+  previous: WikiWorkingSaveSnapshot | null;
+};
+
 export type WikiMyDraft = {
   baseRevision: number;
   updatedAt: string;
@@ -128,6 +152,9 @@ export type WikiDraftHolder = {
   avatarUrl: string | null;
   updatedAt: string;
   baseRevision: number;
+  // Task 552 — set when the holder has explicitly saved their changes as an unpublished working
+  // copy (migration 198); null = autosave scratch only, or 198 not applied yet.
+  savedAt: string | null;
 };
 
 export type WikiPresenceMode = "viewing" | "editing";
