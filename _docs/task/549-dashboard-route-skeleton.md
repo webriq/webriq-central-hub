@@ -3,7 +3,7 @@
 **Created:** 2026-12-04
 **Priority:** MEDIUM
 **Type:** Enhancement (perceived performance), follow-up to 484
-**Status:** Planned. Waiting for Allen's go-ahead to assign.
+**Status:** QA PASS 2026-12-04. Committed to `allen-branch`, waiting for the next PR.
 **Source:** QA backlog run 2026-12-04, 484 check 6. Sidebar → Dashboard took 924 / 999 / 976 ms (median 976) on the local allen-branch build. The target is < 100 ms; Legacy takes 88 ms. The same delay showed from the StackShift I listing (972 ms). It is not a cold start.
 
 ---
@@ -32,3 +32,22 @@
 1. Create a worktree from `allen-branch` under `/Volumes/SSD_256/projects/worktrees/`, with `.env.local` symlinked.
 2. Report the plan to the manager: the file moves, the skeleton shape, and how you'll measure. Wait for go-ahead.
 3. Implement, then report the diff and the measurements. QA rechecks 484 check 6 after it lands.
+
+## Implementation (developer-2, 2026-12-04)
+- `src/app/(hub)/dashboard/page.tsx` moved to `dashboard/(overview)/page.tsx`. Only 3 import paths changed (`./` → `../`).
+- New `dashboard/(overview)/loading.tsx`: a neutral, content-only skeleton that copies PMDashboard's wrapper, 4 stat tiles and 3 cards (`animate-pulse motion-reduce:animate-none`).
+- The route group keeps it off `/dashboard/*` child routes.
+- Developers see the neutral skeleton first, then the developer `_dev/_skeleton`, then the content.
+- tsc and the webpack build pass. Signed out, /dashboard → 307 to login.
+
+## QA (2026-12-04): PASS 5/5
+Local `next start` (:3270), Danessa session, production data, look-only.
+1. **Timing:** sidebar → Dashboard shows the URL change and skeleton in 55–68 ms (6 runs, from /dashboard/tasks and from Legacy). Before 549 the median was 976 ms with nothing painted.
+2. **Stability:** the skeleton box matches the page, and the swap adds no layout shift. 0 console or hydration errors.
+3. **Child routes:** /dashboard/tasks, /timelogs, /users and /settings show no dashboard skeleton.
+4. **Signed out:** 307 to `/auth/login?returnTo=%2Fdashboard`.
+5. **Code read:** the moved page is identical apart from the imports.
+
+**Follow-ups (not 549):**
+- **(a) Cosmetic, at 360 px:** the `w-28`/`w-32` bones spill past their 63 px tiles (no page overflow). Add `max-w-full` to the bones.
+- **(b) Pre-existing layout shift:** the "120-Day Programme" card causes a 0.48 shift when its client data arrives. It already happens without 549. Give the card a placeholder height.

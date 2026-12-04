@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSettingsViewer } from "@/lib/test-data";
-import DashboardView from "./_components/dashboard-view";
-import DevDashboardLoader from "./_dev/_dev-dashboard-loader";
-import DevDashboardSkeleton from "./_dev/_skeleton";
+import DashboardView from "../_components/dashboard-view";
+import DevDashboardLoader from "../_dev/_dev-dashboard-loader";
+import DevDashboardSkeleton from "../_dev/_skeleton";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
