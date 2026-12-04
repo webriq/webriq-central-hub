@@ -1,12 +1,12 @@
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
-import { isRoleGatedByMembership, canManageProjectMembers, canSetProjectOwner } from "@/lib/programme/membership-rules";
-import { getDeveloperAccessibleProjectIds } from "../../projects-old/_project-access";
-import { DEFAULT_PROGRAMME_DAYS, legacyClassificationValues, normalizeClassification, normalizeClassifications, type Classification } from "@/config/customer-phases";
+import { canManageProjectMembers, canSetProjectOwner } from "@/lib/programme/membership-rules";
+import { DEFAULT_PROGRAMME_DAYS, normalizeClassification, normalizeClassifications, type Classification } from "@/config/customer-phases";
 import { asDisplayDay, currentDisplayDay, displayDayToYmd } from "@/lib/programme/calendar";
 import { RECENT_SORT, RECENT_FETCH_PAGE, loadViewStats, sortByRecentAccess } from "../_shared/_recent-sort";
 import type { OnboardingProjectListItem } from "./_onboarding-list";
-import { effectiveProjectRole, getSettingsViewer, loadTestScope } from "@/lib/test-data";
+import { effectiveProjectRole } from "@/lib/test-data";
+import { applyListingVisibility, classificationOrFilter, loadListingVisibility, LISTING_CREATED_FROM, ZERO_ROWS_ID } from "./_visibility";
 
 // Server-only paginated/filtered/sorted query for the Portfolio Tracker list page (task 263).
 // Mirrors src/app/(hub)/projects/page.tsx's searchParams -> Supabase query pattern. Deliberately
@@ -23,7 +23,12 @@ export type OnboardingListParams = {
   statusValues: string[] | null; // null = all (unfiltered), [] = explicitly none
   // Task 361 — the active classification tab. Single and required: the tab strip replaced the
   // old multi-select Classification filter, so there is no "all classifications" state.
-  classification: Classification;
+  // Task 534 — null = every classification (the By customer view, which narrows by customerId instead).
+  classification: Classification | null;
+  /** Task 534 — only this customer's projects (By customer view). */
+  customerId?: string | null;
+  /** Task 534 — restrict to these project ids ("At risk only"); null/undefined = no restriction. */
+  onlyProjectIds?: string[] | null;
   sort: string;
   page: number;
   pageSize: number;
@@ -39,8 +44,6 @@ const SORT_MAP: Record<string, { column: "created_at" | "name" | "target_handove
   due_soonest: { column: "target_handover_at", ascending: true, nullsFirst: false },
 };
 
-const ZERO_ROWS_ID = "00000000-0000-0000-0000-000000000000";
-
 export async function loadOnboardingProjectsList(
   userId: string,
   role: string | null,
@@ -51,37 +54,10 @@ export async function loadOnboardingProjectsList(
   const from = (params.page - 1) * params.pageSize;
   const to = from + params.pageSize - 1;
 
-  // Task 153: marketing only sees projects they're a member of; a project with zero
-  // project_members rows is unrestricted (backward compatibility for already in-progress
-  // projects that predate this feature) — mirrors GET /api/onboarding/projects exactly.
-  // pm was exempted from this gate entirely in task 291 (isRoleGatedByMembership no longer
-  // includes "pm") — full unrestricted access, matching admin/super_admin.
-  // project_members is small (bounded by onboarding project count x ~1-3 members each), unlike
-  // the tasks/issues tables this task's fixes target, so an unscoped read here isn't the kind of
-  // full-table fetch this task eliminates elsewhere — the untouched GET route has this same
-  // characteristic today.
-  // Task 476 — a Test User has full access to every test project (D4): test projects bypass the
-  // membership gates below, and row permissions use the effective role. RLS already hides test
-  // projects from everyone else.
-  const viewer = await getSettingsViewer(userId);
-  const testProjectIds = new Set(viewer.isTestUser ? (await loadTestScope()).projectIds : []);
-
-  let excludedProjectIds: string[] = [];
-  if (isRoleGatedByMembership(role)) {
-    const { data: memberRows } = await supabase.from("project_members").select("project_id, user_id");
-    const projectsWithMembers = new Set((memberRows ?? []).map((r) => r.project_id));
-    const myMemberProjectIds = new Set((memberRows ?? []).filter((r) => r.user_id === userId).map((r) => r.project_id));
-    excludedProjectIds = [...projectsWithMembers].filter((id) => !myMemberProjectIds.has(id) && !testProjectIds.has(id));
-  }
-
-  // Task 284 — developer: strict allow-list (member OR assigned task), not an exclusion list.
-  // No "zero members = unrestricted" carve-out like the gated-role branch above, since the
-  // member∪assigned-task union already covers both routes into a project for a developer —
-  // mirrors isProjectVisibleToCurrentUser()'s per-project gate at the detail route.
-  let allowedProjectIds: string[] | null = null;
-  if (role === "developer") {
-    allowedProjectIds = [...(await getDeveloperAccessibleProjectIds(userId)), ...testProjectIds];
-  }
+  // Task 534 — the visibility gate (membership / developer allow-list / Test Users) lives in
+  // _visibility.ts so the nav-panel counts and the By customer view apply exactly the same rules.
+  const visibility = await loadListingVisibility(supabase, userId, role);
+  const { viewer, testProjectIds } = visibility;
 
   let query = supabase
     .from("projects")
@@ -105,7 +81,7 @@ export async function loadOnboardingProjectsList(
     `,
       { count: "exact" }
     )
-    .gte("created_at", "2026-07-06T00:00:00Z")
+    .gte("created_at", LISTING_CREATED_FROM)
     .neq("status", "deleted")
     .not("customer_product_id", "is", null)
     // Task 361 — tab membership: the linked customer_products row's multi-select array OR its
@@ -120,12 +96,9 @@ export async function loadOnboardingProjectsList(
     // (verified against the live DB).
     // Task 504 — also match the tab's legacy stored value(s) ("Discrete Development" for FlowForge)
     // until migration 192 renames them.
-    .or(
-      [params.classification, ...legacyClassificationValues(params.classification)]
-        .map((v) => `classification.eq."${v}",classifications.cs.{"${v}"}`)
-        .join(","),
-      { referencedTable: "customer_products" }
-    );
+    // Task 534 — no classification (By customer view) = any known classification, so classification-
+    // less import noise still drops out exactly as it does on every classification listing.
+    .or(classificationOrFilter(params.classification ? [params.classification] : null), { referencedTable: "customer_products" });
 
   // Task 468 — projects merged into another are archived and hidden from the v2 listing (needs migration 180).
   query = query.filter("merged_into_project_id", "is", null);
@@ -156,14 +129,11 @@ export async function loadOnboardingProjectsList(
     const customerIdFilter = customerIds.length > 0 ? `,customer_id.in.(${customerIds.join(",")})` : "";
     query = query.or(`name.ilike.%${params.search}%,project_id.ilike.%${params.search}%${customerIdFilter}`);
   }
-  if (excludedProjectIds.length > 0) {
-    query = query.not("id", "in", `(${excludedProjectIds.join(",")})`);
+  if (params.customerId) query = query.eq("customer_id", params.customerId);
+  if (params.onlyProjectIds) {
+    query = params.onlyProjectIds.length > 0 ? query.in("id", params.onlyProjectIds) : query.eq("id", ZERO_ROWS_ID);
   }
-  if (allowedProjectIds !== null) {
-    query = allowedProjectIds.length > 0
-      ? query.in("id", allowedProjectIds)
-      : query.eq("id", ZERO_ROWS_ID);
-  }
+  query = applyListingVisibility(query, visibility);
 
   let projectRows: NonNullable<Awaited<ReturnType<typeof query.range>>["data"]>;
   let total: number;

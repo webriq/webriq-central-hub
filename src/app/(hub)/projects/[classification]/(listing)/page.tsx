@@ -7,6 +7,8 @@ import { RECENT_SORT } from "../../_shared/_recent-sort";
 import V2ProjectsListing from "../../_v2-listing/_onboarding-list";
 import ListingShell from "../../_listing-shell";
 import { classificationForTab, isClassificationTabId } from "../../_classification-tabs";
+import { loadNavProjects, loadNavRisk } from "../../_nav-panel/_load-nav-counts";
+import { ProductsChips, ProductsPanel } from "../../_nav-panel/_products-panel";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Projects" };
@@ -21,6 +23,7 @@ type SearchParams = {
   sort?: string;
   page?: string;
   pageSize?: string;
+  risk?: string;
 };
 
 export default async function ProjectsClassificationListingPage({
@@ -50,11 +53,19 @@ export default async function ProjectsClassificationListingPage({
   const page = Math.max(1, parseInt(params.page ?? "1", 10) || 1);
   const pageSize = Math.max(1, parseInt(params.pageSize ?? "15", 10) || 15);
 
-  const [{ projects, paginationMeta, canCreate }, { data: pref }] = await Promise.all([
+  // Task 535 — panel totals (one query) are awaited beside the listing; at-risk signals are started
+  // here and handed to the panel un-awaited, so badges stream in and never hold up the listing.
+  // Only "At risk only" waits for them, because it filters the listing by the at-risk ids.
+  const riskPromise = loadNavRisk(userId, role);
+  const risk = params.risk === "1" ? await riskPromise : null;
+  const atRiskOnly = !!risk?.available;
+
+  const [{ projects, paginationMeta, canCreate }, { data: pref }, navTotals] = await Promise.all([
     loadOnboardingProjectsList(userId, role, {
       search: params.search?.trim() ?? "",
       statusValues,
       classification: classificationForTab(tabId),
+      onlyProjectIds: atRiskOnly ? risk!.atRiskProjectIds : null,
       sort: params.sort ?? RECENT_SORT,
       page,
       pageSize,
@@ -63,11 +74,18 @@ export default async function ProjectsClassificationListingPage({
     // user_preferences isn't in the generated Database types until `supabase gen types` re-runs.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase as any).from("user_preferences").select("projects_view").eq("user_id", userId).maybeSingle() as Promise<{ data: { projects_view: string } | null }>,
+    loadNavProjects(userId, role),
   ]);
   const savedView = pref?.projects_view === "grid" ? "grid" : "list";
 
   return (
-    <ListingShell activeTab={tabId}>
+    <ListingShell
+      activeTab={tabId}
+      panel={{
+        aside: <ProductsPanel activeTab={tabId} totals={navTotals.byClassification} risk={riskPromise} />,
+        chips: <ProductsChips activeTab={tabId} totals={navTotals.byClassification} risk={riskPromise} />,
+      }}
+    >
       <V2ProjectsListing
         role={role}
         currentUserId={userId}

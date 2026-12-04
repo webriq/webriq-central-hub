@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useSyncExternalStore, type Ref } from "react";
+import { useCallback, useSyncExternalStore, type Ref } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   LayoutDashboard, LayoutGrid, Inbox, Cpu, Users,
-  Megaphone, BookOpen, HardDrive, Settings, ChevronLeft, ChevronDown,
+  BookOpen, HardDrive, Settings, ChevronLeft, ChevronDown,
   Circle, LogOut, Building2,
   Clock, ClipboardList, ListChecks,
 } from "lucide-react";
@@ -16,7 +16,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { signOut } from "@/app/(auth)/actions";
 import { useSelfOnlineStatus } from "@/components/presence/use-online-status";
-import { CLASSIFICATION_TABS, classificationTabHref } from "@/app/(hub)/projects/_classification-tabs";
+import { classificationTabHref, customersViewHref, isClassificationTabId, type ClassificationTabId } from "@/app/(hub)/projects/_classification-tabs";
+import { useLastTab } from "@/app/(hub)/projects/_use-last-tab";
 import { hrNavChildren } from "./hr-nav";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
 import { usePermissions } from "@/components/permissions-provider";
@@ -32,13 +33,26 @@ function isChildActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
+// Task 534 — "By product" covers every /projects/<classification>/… page (listing, status report,
+// project pages; "unclassified" project pages too), whichever classification its href points at.
+function isByProductPath(pathname: string): boolean {
+  const [, root, slug] = pathname.split("/");
+  return `/${root}` === V2_ROUTES.PROJECTS && (isClassificationTabId(slug) || slug === "unclassified");
+}
+
+type NavChild = { label: string; href: string; match?: (pathname: string) => boolean };
+
+function childMatches(pathname: string, child: NavChild): boolean {
+  return child.match ? child.match(pathname) : isChildActive(pathname, child.href);
+}
+
 type NavItem = {
   label: string;
   icon: React.ReactNode;
   href: string;
   exact?: boolean;
   stub?: boolean;
-  children?: { label: string; href: string }[];
+  children?: NavChild[];
 };
 
 type NavGroup = {
@@ -46,7 +60,7 @@ type NavGroup = {
   items: NavItem[];
 };
 
-function getNavGroups(role: string | null, departmentName: string | null, hasDirectReports: boolean, isTestUser: boolean, perms: Permissions): NavGroup[] {
+function getNavGroups(role: string | null, departmentName: string | null, hasDirectReports: boolean, isTestUser: boolean, perms: Permissions, lastProductTab: ClassificationTabId): NavGroup[] {
   const isAdmin = role === "admin" || role === "super_admin";
   // Task 508 — role-gated links are configurable `nav.*` permissions (defaults = the old role checks).
   // They only hide the link; each page keeps its own guard.
@@ -62,13 +76,12 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
       label: "Projects",
       icon: <LayoutGrid size={18} />,
       href: V2_ROUTES.PROJECTS,
-      // Task 361 follow-up — one sidebar link per classification (linking into the same
-      // /projects/<slug> routes, task 473) plus Legacy, replacing the
-      // old flat "V2 Projects" / "Legacy Projects" pair. classificationTabHref() and
-      // CLASSIFICATION_TABS are the single source of truth for the tab catalog and its order —
-      // see _classification-tabs.ts.
+      // Task 534 — views, not one link per classification: By customer, By product (the
+      // classification is picked in the page's own panel; the link returns to the last one used),
+      // Legacy. Replaces task 361's six classification links.
       children: [
-        ...CLASSIFICATION_TABS.map((tab) => ({ label: tab.classification, href: classificationTabHref(tab.id) })),
+        { label: "By customer", href: customersViewHref() },
+        { label: "By product", href: classificationTabHref(lastProductTab), match: isByProductPath },
         { label: "Legacy", href: V2_ROUTES.PROJECTS_LEGACY },
       ],
     },
@@ -85,12 +98,8 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
           { label: "Inbox",    href: V2_ROUTES.DESK_INBOX },
           { label: "Tickets",  href: V2_ROUTES.DESK_TICKETS },
           { label: "Contacts", href: V2_ROUTES.DESK_CONTACTS },
-          // Task 446 — StackShift event delivery + replay; admin / super_admin only (matches the page + replay API).
-          ...(isAdmin ? [{ label: "StackShift outbox", href: V2_ROUTES.DESK_STACKSHIFT_OUTBOX }] : []),
-          // Task 449 — parity gate evidence + sign-off for the Desk step-down; admin / super_admin only.
-          ...(isAdmin ? [{ label: "StackShift parity", href: V2_ROUTES.DESK_STACKSHIFT_PARITY }] : []),
-          // Task 450 — Desk step-down status + reconcile misses (inert until a site is signed off); admin only.
-          ...(isAdmin ? [{ label: "StackShift step-down", href: V2_ROUTES.DESK_STACKSHIFT_STEPDOWN }] : []),
+          // Task 534 — the admin-only StackShift tools (outbox 446, parity 449, step-down 450) moved
+          // to Settings › StackShift tools; their routes are unchanged.
         ],
       },
     ] : []),
@@ -113,7 +122,7 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
     ...(show("nav.hr") ? [
       { label: "HR", icon: <Users size={18} />, href: V2_ROUTES.HR, children: hrNavChildren(role, hasDirectReports) },
     ] : []),
-    { label: "Announcements", icon: <Megaphone size={18} />,       href: V2_ROUTES.DASHBOARD, stub: true },
+    // Task 534 — the Announcements stub is hidden until the feature exists.
   ];
 
   const knowledgeItems: NavItem[] = [
@@ -139,7 +148,7 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
   const quickLinksItems: NavItem[] = [
     ...(show("nav.quick_links") ? [
       { label: "Tasks",    icon: <ListChecks size={18} />, href: V2_ROUTES.DASHBOARD_TASKS },
-      { label: "Tickets",  icon: <Inbox size={18} />,       href: V2_ROUTES.DESK_TICKETS },
+      // Task 534 — Tickets removed here: it duplicated Desk › Tickets.
     ] : []),
     // Task 226 — time_logs RLS grants no role but client/marketing any access
     // (time_logs_manager_read / time_logs_developer_own / time_logs_developer_read_all).
@@ -214,6 +223,33 @@ function useIsPhone(): boolean {
   return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
 }
 
+// Task 534 — manually toggled group expand state survives reloads, same store pattern as the rail choice.
+const EXPANDED_KEY = "hub:sidebar-expanded";
+const EMPTY_EXPANDED: Record<string, boolean> = {};
+const expandedListeners = new Set<() => void>();
+let expandedMemory: Record<string, boolean> | null = null;
+function readExpanded(): Record<string, boolean> {
+  if (expandedMemory !== null) return expandedMemory;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? "{}");
+    expandedMemory = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch { expandedMemory = {}; }
+  return expandedMemory!;
+}
+function subscribeExpanded(cb: () => void) {
+  expandedListeners.add(cb);
+  return () => { expandedListeners.delete(cb); };
+}
+function useStoredExpanded(): [Record<string, boolean>, (label: string, open: boolean) => void] {
+  const expanded = useSyncExternalStore(subscribeExpanded, readExpanded, () => EMPTY_EXPANDED);
+  const set = useCallback((label: string, open: boolean) => {
+    expandedMemory = { ...readExpanded(), [label]: open };
+    try { localStorage.setItem(EXPANDED_KEY, JSON.stringify(expandedMemory)); } catch { /* private mode — in-memory only */ }
+    expandedListeners.forEach((l) => l());
+  }, []);
+  return [expanded, set];
+}
+
 interface V2HubSidebarProps {
   userRole: string | null;
   departmentName: string | null;
@@ -235,11 +271,13 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
   // `collapsed` = rail mode: the stored choice, ignored on phones (the drawer always shows the full sidebar).
   const collapsed = useStoredCollapsed() && !isPhone;
   // Collapsible nav items ("Projects" — task 279; "Desk" — task 335), keyed by label.
-  // Absent = not yet manually toggled this session, so expand state follows the current route.
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  // Absent = never manually toggled, so expand state follows the current route.
+  // Task 534 — a manual toggle is remembered across reloads (localStorage, per browser).
+  const [expanded, setExpanded] = useStoredExpanded();
+  const { lastProductTab } = useLastTab();
   const shouldReduceMotion = useReducedMotion();
   const perms = usePermissions(userRole);
-  const navGroups = getNavGroups(userRole, departmentName, hasDirectReports, isTestUser, perms);
+  const navGroups = getNavGroups(userRole, departmentName, hasDirectReports, isTestUser, perms, lastProductTab);
   const initials = getInitials(displayName);
   const selfStatus = useSelfOnlineStatus();
   // Task 490 — live count of Desk Inbox threads with new customer messages, for the roles that can open the Inbox.
@@ -323,7 +361,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
             )}
             {group.items.map(item => {
               const hasChildren = !!item.children?.length;
-              const childActive = hasChildren && item.children!.some(c => isChildActive(pathname, c.href));
+              const childActive = hasChildren && item.children!.some(c => childMatches(pathname, c));
               const active = item.exact
                 ? pathname === item.href
                 : pathname === item.href || pathname.startsWith(item.href + "/") || childActive;
@@ -345,7 +383,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
                     <button
                       onClick={() => {
                         if (collapsed) { router.push(item.href); return; }
-                        setExpanded((e) => ({ ...e, [item.label]: !isExpanded }));
+                        setExpanded(item.label, !isExpanded);
                       }}
                       title={collapsed ? item.label : undefined}
                       aria-expanded={collapsed ? undefined : isExpanded}
@@ -402,7 +440,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
                           className="overflow-hidden"
                         >
                           {item.children!.map(child => {
-                            const childIsActive = isChildActive(pathname, child.href);
+                            const childIsActive = childMatches(pathname, child);
                             return (
                               // Task 484 — <Link> so the target route's loading shell is prefetched.
                               <Link

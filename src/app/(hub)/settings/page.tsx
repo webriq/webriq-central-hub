@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { Lock } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, Lock } from "lucide-react";
+import { V2_ROUTES } from "@/config/constants";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { getSettingsViewer, MIGRATION_MISSING } from "@/lib/test-data";
@@ -47,7 +49,38 @@ export default async function SettingsPage() {
         <p role="alert" className="rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{MIGRATION_MISSING}</p>
       )}
       {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} />}
+      {viewer.isAdmin && <StackShiftTools />}
     </div>
+  );
+}
+
+// Task 534 — the admin-only StackShift tools moved here from the Desk sidebar group (routes unchanged;
+// each page keeps its own admin guard).
+const STACKSHIFT_TOOLS = [
+  { label: "StackShift outbox", href: V2_ROUTES.DESK_STACKSHIFT_OUTBOX, description: "Event delivery and replay." },
+  { label: "StackShift parity", href: V2_ROUTES.DESK_STACKSHIFT_PARITY, description: "Parity gate evidence and sign-off." },
+  { label: "StackShift step-down", href: V2_ROUTES.DESK_STACKSHIFT_STEPDOWN, description: "Desk step-down status and reconcile misses." },
+] as const;
+
+function StackShiftTools() {
+  return (
+    <section aria-labelledby="stackshift-tools" className="rounded-xl border border-[#E2E7F2] bg-white p-5">
+      <h2 id="stackshift-tools" className="text-[15px] font-semibold text-[#0B1533]">StackShift tools</h2>
+      <p className="mt-1 text-[13px] text-[#5F6A88]">Admin tools for the StackShift ↔ Desk support flow.</p>
+      <ul className="mt-3 divide-y divide-[#EDF0F7]">
+        {STACKSHIFT_TOOLS.map((t) => (
+          <li key={t.href}>
+            <Link href={t.href} className="flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-[#F4F6FB] outline-none focus-visible:ring-[3px] focus-visible:ring-[#007BFF]/30">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-semibold text-[#0B1533]">{t.label}</span>
+                <span className="block text-[12px] text-[#5F6A88]">{t.description}</span>
+              </span>
+              <ChevronRight size={14} className="shrink-0 text-[#5F6A88]" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

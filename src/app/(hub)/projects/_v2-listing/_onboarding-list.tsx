@@ -10,7 +10,8 @@ import {
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { V2_ROUTES } from "@/config/constants";
-import { isRoleGatedByMembership } from "@/lib/programme/membership-rules";
+import { canOpenListedProject, isListingRoleEditable } from "./_project-card-parts";
+import { useScrollRoot } from "../_nav-panel/_use-scroll-root";
 import { classificationStatusReportHref, classificationTabHref, labelForTab, type ClassificationTabId } from "../_classification-tabs";
 import { FilterMultiSelect, parseMultiParam } from "./_filter-multi-select";
 import { SortSelect } from "./_sort-select";
@@ -128,14 +129,16 @@ export default function V2ProjectsListing({
   const classificationHref = classificationTabHref(activeTabId);
   const clearFiltersHref = `${classificationHref}?view=${view}`;
 
+  // Task 535 — with the nav panel the page scrolls in PanelFrame's right column on md+, not <main>.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const scrollRoot = useScrollRoot(rootRef);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
-    const main = document.querySelector("main");
-    if (!main) return;
-    const onScroll = () => setScrolled(main.scrollTop > 4);
-    main.addEventListener("scroll", onScroll, { passive: true });
-    return () => main.removeEventListener("scroll", onScroll);
-  }, []);
+    if (!scrollRoot) return;
+    const onScroll = () => setScrolled(scrollRoot.scrollTop > 4);
+    scrollRoot.addEventListener("scroll", onScroll, { passive: true });
+    return () => scrollRoot.removeEventListener("scroll", onScroll);
+  }, [scrollRoot]);
 
   function buildUrl(overrides: Record<string, string | number | null>) {
     const p = new URLSearchParams(searchParams.toString());
@@ -191,22 +194,14 @@ export default function V2ProjectsListing({
   // The active tab is not a "filter" for this purpose — an empty tab with no search/status
   // narrowing is the "nothing here yet" empty state, not the "no match" one.
   const isFiltered = (searchParams.get("search") ?? "").length > 0
-    || !statusIsDefault;
+    || !statusIsDefault
+    // Task 534 — the nav panel's "At risk only" (?risk=1) narrows the list too; Clear filters drops it.
+    || searchParams.get("risk") === "1";
 
-  const roleEditable = role === "marketing" || role === "admin" || role === "super_admin" || role === "pm";
-  // A gated role (marketing, as of task 291 — pm moved into roleEditable above) that's a
-  // project/Phase-1 member (item.members, task 154's deduped union) can open that specific
-  // project even without a role-wide editable grant — mirrors the detail route's own
-  // DETAIL_ROLES + membership gate (_load-detail-data.ts), which this list previously didn't
-  // account for at all (editable was role-only).
-  const canOpenProject = (item: OnboardingProjectListItem) =>
-    roleEditable
-    // Task 284 — developer: the listing query already restricts rows to projects the developer
-    // is a member of or has an assigned task in (_load-list-data.ts), so any card that reaches
-    // this list is safe to open; item.members alone (project_members + Phase 1 members only)
-    // can't express the "assigned task" half of that rule client-side.
-    || role === "developer"
-    || (isRoleGatedByMembership(role) && !!currentUserId && item.members.some((m) => m.id === currentUserId));
+  const roleEditable = isListingRoleEditable(role);
+  // Task 534 — the open rule (editable roles, developer, gated-role members) is shared with the
+  // By customer view: canOpenListedProject() in _project-card-parts.tsx.
+  const canOpenProject = (item: OnboardingProjectListItem) => canOpenListedProject(role, currentUserId, item);
   // Task 233 — a separate capability from roleEditable above (different role set: marketing is
   // roleEditable but must not see Delete) and independent of project membership — deletion is a
   // role capability, not a membership one. pm is in both sets as of task 291 (pm is no longer
@@ -214,7 +209,7 @@ export default function V2ProjectsListing({
   const canDeleteProjects = role === "admin" || role === "pm" || role === "super_admin";
 
   return (
-    <div>
+    <div ref={rootRef}>
       {/* ── Sticky header (title row + toolbar row) ─────────────────────────── */}
       <div className={cn("sticky top-0 z-20 bg-[#F4F6FB] transition-shadow duration-150", scrolled && "shadow-[0_1px_0_0_rgba(7,17,51,0.06)]")}>
         <div className="max-w-350 mx-auto px-4 sm:px-8 pt-6 pb-4">
