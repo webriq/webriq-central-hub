@@ -21,11 +21,41 @@ export function saveProgrammeCount(count: number) {
   document.cookie = `${PROGRAMME_COUNT_COOKIE}=${n}; path=/; max-age=31536000; samesite=lax`;
 }
 
-// The greeting block fades after 3 minutes of a browser session (use-greeting.ts). A session cookie
-// (no max-age) mirrors "already faded" so the server doesn't reserve space for a greeting that will
-// collapse right after mount. `hidden=false` clears it.
-export function setGreetingHiddenCookie(hidden: boolean) {
-  document.cookie = hidden
-    ? `${GREETING_HIDDEN_COOKIE}=1; path=/; samesite=lax`
-    : `${GREETING_HIDDEN_COOKIE}=; path=/; max-age=0; samesite=lax`;
+// Task 554: the greeting fades 3 minutes after it is first shown in a browser session
+// (use-greeting.ts). The hook mirrors that fade-at time (epoch ms) into a session cookie, and the
+// server compares it with now, so a load after the fade never reserves the greeting's height.
+export const GREETING_UNTIL_COOKIE = "hub-dashboard-greeting-until";
+// Task 551's cookie, replaced by the one above. The hook deletes it if it is still present.
+const LEGACY_GREETING_HIDDEN_COOKIE = "hub-dashboard-greeting-hidden";
+
+// Digits only (a 13-digit epoch-ms value), already past, and within the last year; else "not faded".
+// A far-future value (a legit one is at most now + 3 min) is therefore ignored too, so a bad cookie
+// can only make the server reserve the space, never hide the greeting for good.
+export function isGreetingFaded(raw: string | undefined): boolean {
+  if (!raw || !/^\d{13}$/.test(raw)) return false;
+  const until = Number(raw);
+  const now = Date.now();
+  return until <= now && until > now - 365 * 24 * 60 * 60 * 1000;
+}
+
+// Browser-only; call from callbacks or effects.
+export function setGreetingUntilCookie(untilMs: number) {
+  document.cookie = `${GREETING_UNTIL_COOKIE}=${Math.round(untilMs)}; path=/; samesite=lax`;
+  document.cookie = `${LEGACY_GREETING_HIDDEN_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+// Task 554: the Running-late tile's note (company names, 11px) wraps to 0–2 lines once data
+// arrives. The line count is remembered so the loading tile reserves exactly that height.
+export const LATE_NOTE_LINES_COOKIE = "hub-dashboard-late-note-lines";
+export type LateNoteLines = 0 | 1 | 2;
+
+// A single digit 0-2, anything else counts as 0.
+export function parseLateNoteLines(raw: string | undefined): LateNoteLines {
+  return raw === "1" ? 1 : raw === "2" ? 2 : 0;
+}
+
+// Browser-only. Call only after a successful load.
+export function saveLateNoteLines(lines: number) {
+  const n = Math.min(2, Math.max(0, Math.round(lines)));
+  document.cookie = `${LATE_NOTE_LINES_COOKIE}=${n}; path=/; max-age=31536000; samesite=lax`;
 }

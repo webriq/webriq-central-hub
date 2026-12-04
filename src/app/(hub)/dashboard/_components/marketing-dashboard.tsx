@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Building2, FolderKanban, ChevronRight, ChartGantt } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useGreeting } from "@/hooks/use-greeting";
+import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
 import { KpiCard, SectionCard, SkeletonRow, OnboardingStatusPill } from "./dashboard-shared";
 import type { OnboardingProjectListItem } from "../../projects/_v2-listing/_onboarding-list";
@@ -44,10 +45,11 @@ interface Props {
   userId: string;
   displayName: string | null;
   excludeTest: boolean; // task 476 — see pm-dashboard.tsx
+  greetingHidden?: boolean; // task 554 — server saw the greeting already faded (see pm-dashboard.tsx)
 }
 
-export default function MarketingDashboard({ displayName, excludeTest }: Props) {
-  const { visible, text, dateLabel, dismiss } = useGreeting(displayName);
+export default function MarketingDashboard({ displayName, excludeTest, greetingHidden = false }: Props) {
+  const { visible, faded, text, dateLabel, dismiss } = useGreeting(displayName);
 
   const [trackerProjects, setTrackerProjects] = useState<OnboardingProjectListItem[]>([]);
   const [customersCount, setCustomersCount] = useState(0);
@@ -84,11 +86,12 @@ export default function MarketingDashboard({ displayName, excludeTest }: Props) 
       <AnimatePresence>
         {visible && text && (
           <motion.div
-            className="cursor-pointer select-none"
+            className={cn("cursor-pointer select-none", faded && "pointer-events-none")}
+            aria-hidden={faded || undefined}
             initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={{ opacity: faded ? 0 : 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.35 }}
+            transition={{ duration: faded ? 0.6 : 0.35 }}
             onClick={dismiss}
             title="Click to dismiss"
           >
@@ -97,6 +100,13 @@ export default function MarketingDashboard({ displayName, excludeTest }: Props) 
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Task 554: reserve the greeting's h1 + p until the client-picked text mounts (see pm-dashboard.tsx). */}
+      {!text && !greetingHidden && (
+        <div aria-hidden className="invisible select-none">
+          <h1 className="font-heading text-[22px] font-bold tracking-[-0.02em]">&nbsp;</h1>
+          <p className="text-[13px] mt-0.5">&nbsp;</p>
+        </div>
+      )}
 
       {/* KPI Row */}
       <div className="grid grid-cols-4 gap-4">

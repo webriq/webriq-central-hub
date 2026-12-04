@@ -4,7 +4,14 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSettingsViewer } from "@/lib/test-data";
-import { GREETING_HIDDEN_COOKIE, PROGRAMME_COUNT_COOKIE, parseProgrammeCount } from "@/lib/dashboard/layout-hints";
+import {
+  GREETING_UNTIL_COOKIE,
+  LATE_NOTE_LINES_COOKIE,
+  PROGRAMME_COUNT_COOKIE,
+  isGreetingFaded,
+  parseLateNoteLines,
+  parseProgrammeCount,
+} from "@/lib/dashboard/layout-hints";
 import DashboardView from "../_components/dashboard-view";
 import DevDashboardLoader from "../_dev/_dev-dashboard-loader";
 import DevDashboardSkeleton from "../_dev/_skeleton";
@@ -48,10 +55,11 @@ export default async function DashboardPage() {
   // Task 476 — RLS shows test rows to Test Users only, so only their counts need the explicit filter (D8).
   const excludeTest = (await getSettingsViewer(userId)).isTestUser;
   // Task 551 — layout hints from cookies (placeholder heights only), so the server render already
-  // reserves the 120-Day Programme card's rows and the greeting block.
+  // reserves the 120-Day Programme card's rows, the greeting block and the Running-late note.
   const cookieStore = await cookies();
   const initialProgrammeCount = parseProgrammeCount(cookieStore.get(PROGRAMME_COUNT_COOKIE)?.value);
-  const greetingHidden = cookieStore.get(GREETING_HIDDEN_COOKIE)?.value === "1";
+  const greetingHidden = isGreetingFaded(cookieStore.get(GREETING_UNTIL_COOKIE)?.value);
+  const lateNoteLines = parseLateNoteLines(cookieStore.get(LATE_NOTE_LINES_COOKIE)?.value);
   return (
     <DashboardView
       role={role}
@@ -60,6 +68,7 @@ export default async function DashboardPage() {
       excludeTest={excludeTest}
       initialProgrammeCount={initialProgrammeCount}
       greetingHidden={greetingHidden}
+      lateNoteLines={lateNoteLines}
     />
   );
 }

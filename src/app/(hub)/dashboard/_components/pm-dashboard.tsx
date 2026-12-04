@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -8,13 +8,14 @@ import {
   ChartGantt, CheckCircle2, Clock3, Download, ListChecks, Inbox, Clock,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
 import { useGreeting } from "@/hooks/use-greeting";
 import { getPhaseByNumber, PROGRAMME_PHASES, INTERNAL_DELIVERABLES } from "@/config/customer-phases";
 import {
   Chip, PhaseChip, ProgrammeTrack, OnboardingStatusPill, SkeletonRow,
 } from "./dashboard-shared";
-import { saveProgrammeCount } from "@/lib/dashboard/layout-hints";
+import { saveLateNoteLines, saveProgrammeCount, type LateNoteLines } from "@/lib/dashboard/layout-hints";
 import type { OnboardingProjectListItem } from "../../projects/_v2-listing/_onboarding-list";
 import { projectResolverHref } from "@/app/(hub)/projects/_classification-tabs";
 
@@ -117,9 +118,14 @@ function projectStatusChip(p: OnboardingProjectListItem) {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function StatTile({ icon, iconBg, iconColor, label, value, note, loading }: {
+// Task 554: the Running-late tile's note (up to 2 wrapped lines at 11px) arrives with the data. The
+// loading tile reserves the last-known line count via a static class lookup (never a built class).
+const NOTE_RESERVE = { 0: "", 1: "min-h-[1lh]", 2: "min-h-[2lh]" } as const;
+
+function StatTile({ icon, iconBg, iconColor, label, value, note, loading, noteReserve = 0, noteRef }: {
   icon: React.ReactNode; iconBg: string; iconColor: string; label: string;
-  value: React.ReactNode; note?: string; loading: boolean;
+  value: React.ReactNode; note?: string; loading: boolean; noteReserve?: LateNoteLines;
+  noteRef?: React.Ref<HTMLDivElement>;
 }) {
   return (
     <div className="rounded-[14px] border border-[#E2E7F2] bg-white shadow-[0_1px_2px_rgba(7,17,51,0.05)] p-[17px_15px] flex flex-col gap-1.5 min-w-0">
@@ -132,7 +138,11 @@ function StatTile({ icon, iconBg, iconColor, label, value, note, loading }: {
       <div className="font-heading text-[28px] font-bold leading-none tracking-[-0.02em] text-[#0B1533]">
         {loading ? "—" : value}
       </div>
-      {note && <div className="text-[11px] text-[#5F6A88]">{note}</div>}
+      {loading && noteReserve > 0 ? (
+        <div aria-hidden className={`text-[11px] ${NOTE_RESERVE[noteReserve]}`} />
+      ) : (
+        note && <div ref={noteRef} className="text-[11px] text-[#5F6A88]">{note}</div>
+      )}
     </div>
   );
 }
@@ -422,10 +432,11 @@ interface Props {
   // Task 551 — layout hints read from cookies on the server (placeholder heights only).
   initialProgrammeCount?: number;
   greetingHidden?: boolean;
+  lateNoteLines?: LateNoteLines;
 }
 
-export default function PMDashboard({ displayName = null, role = null, excludeTest = false, initialProgrammeCount = 6, greetingHidden = false }: Props) {
-  const { visible, text, dateLabel, dismiss } = useGreeting(displayName);
+export default function PMDashboard({ displayName = null, role = null, excludeTest = false, initialProgrammeCount = 6, greetingHidden = false, lateNoteLines = 0 }: Props) {
+  const { visible, faded, text, dateLabel, dismiss } = useGreeting(displayName);
   const canSeeTasksTickets = role === "admin" || role === "super_admin" || role === "pm";
   const canSeeTimeLogs = role !== null && role !== "client" && role !== "marketing";
 
@@ -433,6 +444,9 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
   const [customersCount, setCustomersCount] = useState(0);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // True only after the tracker fetch succeeded: gates writing the layout-hint cookies (task 551/554).
+  const [loadedOk, setLoadedOk] = useState(false);
+  const lateNoteRef = useRef<HTMLDivElement>(null);
 
   const [devQueueRows, setDevQueueRows] = useState<ReturnType<typeof buildDevQueueRows>>([]);
   const [intakeProject, setIntakeProject] = useState<OnboardingProjectListItem | null>(null);
@@ -455,6 +469,7 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
       // succeeded: the catch above yields `failed`, and an error body has no `projects` array.
       if (!trackerResult.failed && Array.isArray(trackerResult.projects)) {
         saveProgrammeCount(loaded.filter((p) => p.status === "in_progress").length);
+        setLoadedOk(true);
       }
       setTrackerProjects(loaded);
       setCustomersCount(customersResult.count ?? 0);
@@ -462,6 +477,15 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
       setLoading(false);
     });
   }, [excludeTest]);
+
+  // Task 554: remember how many lines the Running-late note wraps to (0-2), so the next load's
+  // placeholder reserves that height. Read from the rendered note; only after a successful load.
+  useEffect(() => {
+    if (!loadedOk) return;
+    const el = lateNoteRef.current;
+    const lineHeight = el ? parseFloat(getComputedStyle(el).lineHeight) : 0;
+    saveLateNoteLines(el && lineHeight > 0 ? Math.round(el.offsetHeight / lineHeight) : 0);
+  }, [loadedOk, trackerProjects]);
 
   // Phase-scoped data: Developer queue (Phase 2), intake checklist (soonest Phase-1 gate),
   // publish progress (Phase 3) — depends on the tracker project list above.
@@ -516,11 +540,12 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
         <AnimatePresence>
           {visible && text && (
             <motion.div
-              className="cursor-pointer select-none"
+              className={cn("cursor-pointer select-none", faded && "pointer-events-none")}
+              aria-hidden={faded || undefined}
               initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
+              animate={{ opacity: faded ? 0 : 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.35 }}
+              transition={{ duration: faded ? 0.6 : 0.35 }}
               onClick={dismiss}
               title="Click to dismiss"
             >
@@ -603,7 +628,7 @@ export default function PMDashboard({ displayName = null, role = null, excludeTe
         />
         <StatTile
           icon={<AlertTriangle size={15} />} iconBg="#FDE8E6" iconColor="#C0392B"
-          label="Running late" loading={loading} value={lateProjects.length}
+          label="Running late" loading={loading} noteReserve={lateNoteLines} noteRef={lateNoteRef} value={lateProjects.length}
           note={lateProjects.length > 0 ? lateProjects.slice(0, 2).map((p) => p.company_name).join(" · ") : undefined}
         />
         <StatTile

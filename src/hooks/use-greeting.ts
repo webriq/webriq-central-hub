@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { setGreetingHiddenCookie } from "@/lib/dashboard/layout-hints";
+import { setGreetingUntilCookie } from "@/lib/dashboard/layout-hints";
 
 const TIME_GREETINGS: Record<string, string[]> = {
   morning:   ["Good morning", "Morning!", "Rise and shine", "Hey, good morning"],
@@ -37,7 +37,9 @@ const SESSION_KEY = "hub_greeting_ts";
 
 export function useGreeting(displayName: string | null) {
   const firstName = displayName?.split(" ")[0] ?? "there";
-  const [visible, setVisible] = useState(true);
+  // "show": greeting shown. "faded": the 3-minute fade ran, opacity only so the layout keeps its
+  // space (task 554). "gone": removed from the layout (expired before mount, or the user clicked it).
+  const [mode, setMode] = useState<"show" | "faded" | "gone">("show");
   // null on both server + initial client render — prevents SSR hydration mismatch
   const [phrase, setPhrase] = useState<string | null>(null);
   const [dateLabel, setDateLabel] = useState<string | null>(null);
@@ -54,13 +56,10 @@ export function useGreeting(displayName: string | null) {
     const shownAt = stored ? parseInt(stored, 10) : now;
     if (!stored) sessionStorage.setItem(SESSION_KEY, String(now));
     const remaining = FADE_DELAY_MS - (now - shownAt);
-    // Task 551: mirror "already faded" into a cookie so the server page can skip reserving the
-    // greeting's height (it would collapse right after mount). Cleared while the greeting is fresh.
-    setGreetingHiddenCookie(remaining <= 0);
-    const fadeTimer = setTimeout(() => {
-      setGreetingHiddenCookie(true);
-      setVisible(false);
-    }, remaining <= 0 ? 0 : remaining);
+    // Task 554: mirror the fade-at time into a cookie so the server page can skip reserving the
+    // greeting's height when a load happens after the fade (it would collapse right after mount).
+    setGreetingUntilCookie(shownAt + FADE_DELAY_MS);
+    const fadeTimer = setTimeout(() => setMode(remaining <= 0 ? "gone" : "faded"), remaining <= 0 ? 0 : remaining);
 
     return () => {
       clearTimeout(phraseTimer);
@@ -69,9 +68,10 @@ export function useGreeting(displayName: string | null) {
   }, []);
 
   return {
-    visible,
+    visible: mode !== "gone",
+    faded: mode === "faded",
     text: phrase ? `${phrase}, ${firstName} ✦` : null,
     dateLabel,
-    dismiss: () => setVisible(false),
+    dismiss: () => setMode("gone"),
   };
 }

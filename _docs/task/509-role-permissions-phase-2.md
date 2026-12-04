@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** refactor (+ migrations, security)
 **Recommended Tier:** deep
-**Status:** Planned (follow-up of 508; split per area before implementing)
+**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. Now on 509a (projects), plan first.
 
 ---
 
@@ -47,3 +47,21 @@ Task 508 added configurable role permissions (`role_permissions`, catalog, `can(
 ## Acceptance Criteria
 
 Per area task: the 508 no-regression check extended with the area's old rules; PGlite RLS check per role; browser check as each role; widening tested only after RLS is converted.
+
+## Decisions (Allen, 2026-12-05)
+- **D1:** one sub-task per area, each with its own migration, PGlite test and widening step, in this order:
+  - **509a** projects (two PRs: API/page keys, then RLS);
+  - **509b** customers;
+  - **509c** desk;
+  - **509d** tasks delete/move/assign;
+  - **509e** the rest: wiki, orders, drive, programme after 429, timer, and HR last.
+- **D2:** no `api/admin/**` route becomes configurable. A route converted later must move out of the admin folder first.
+- **Time-log read drift:** RLS 094 still lets developers read all time logs, while the API/UI limits read-all to admin/super_admin/pm/hr. This is a bug, to fix in 509d: tighten RLS to own logs plus logs on assigned tasks.
+
+## Step 1 (developer-1, 2026-12-04)
+`_docs/plan/rbac-access-audit.md` gained a "Refresh 2026-12-04" section (migrations 128–199, routes by grep):
+- 11 changed cells and the new surfaces;
+- the inventory re-run (131 files, including a v2 line the 12-02 table missed);
+- a drift list.
+
+Not verified: live production RLS. Helper-based checks and about 26 page redirects need their own inventory per area.
