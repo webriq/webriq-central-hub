@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   LayoutDashboard, LayoutGrid, Inbox, Cpu, Users,
   Megaphone, BookOpen, HardDrive, Settings, ChevronLeft, ChevronDown,
-  Circle, LogOut, Building2,
+  Circle, LogOut, Building2, Download, Share, X,
   Clock, ClipboardList, ListChecks,
 } from "lucide-react";
 import { DRIVE_LABEL, V2_ROUTES } from "@/config/constants";
@@ -19,6 +19,7 @@ import { useSelfOnlineStatus } from "@/components/presence/use-online-status";
 import { CLASSIFICATION_TABS, classificationTabHref } from "@/app/(hub)/projects/_classification-tabs";
 import { hrNavChildren } from "./hr-nav";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
+import { useInstallPrompt } from "@/lib/pwa/use-install-prompt";
 import { usePermissions } from "@/components/permissions-provider";
 import { can, type Permissions } from "@/lib/permissions/can";
 import type { PermissionKey } from "@/lib/permissions/catalog";
@@ -242,6 +243,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
   const navGroups = getNavGroups(userRole, departmentName, hasDirectReports, isTestUser, perms);
   const initials = getInitials(displayName);
   const selfStatus = useSelfOnlineStatus();
+  const installHint = useInstallPrompt();
   // Task 490 — live count of Desk Inbox threads with new customer messages, for the roles that can open the Inbox.
   const inboxUnread = useInboxUnreadCount(["admin", "super_admin", "pm"].includes(userRole ?? ""));
   const badgeFor = (href: string) => (href === V2_ROUTES.DESK_INBOX ? inboxUnread.count : 0);
@@ -499,6 +501,36 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
           </div>
         ))}
       </nav>
+
+      {/* Task 545 — "Install the Hub" hint. Phones / touch only (the hook decides); never in the desktop rail. */}
+      {!collapsed && installHint.mode !== "none" && (
+        <div className="flex shrink-0 items-center gap-1 border-t border-[#1E293B] px-3 py-2">
+          {installHint.mode === "android" ? (
+            <button
+              type="button"
+              onClick={() => void installHint.install()}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-left text-[13px] font-medium text-[#CBD5E1] transition-colors hover:bg-[#1E293B] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] max-md:min-h-11"
+            >
+              <Download size={16} className="shrink-0 text-brand-orange" aria-hidden />
+              <span className="truncate">Install app</span>
+            </button>
+          ) : (
+            <p className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2 text-[12px] leading-snug text-[#CBD5E1]">
+              <Share size={16} className="shrink-0 text-brand-orange" aria-hidden />
+              <span>Tap Share, then Add to Home Screen</span>
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={installHint.dismiss}
+            aria-label="Dismiss install hint"
+            title="Dismiss"
+            className="flex shrink-0 cursor-pointer items-center justify-center rounded-md p-1.5 text-[#64748B] transition-colors hover:bg-[#1E293B] hover:text-[#94A3B8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B82F6] max-md:size-11"
+          >
+            <X size={14} aria-hidden />
+          </button>
+        </div>
+      )}
 
       {/* User card */}
       <div
