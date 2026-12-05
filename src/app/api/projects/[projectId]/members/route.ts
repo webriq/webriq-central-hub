@@ -1,3 +1,4 @@
+import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { projectId } = await params;
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
     const createdBy = await getProjectCreator(supabase, projectId);
-    if (!canManageProjectMembers(profile?.role ?? null, createdBy === user.id)) {
+    if (!canManageProjectMembers(await loadPermissions(profile?.role), createdBy === user.id)) {
       return NextResponse.json({ error: "Not permitted to manage project members" }, { status: 403 });
     }
 
@@ -156,7 +157,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const { projectId } = await params;
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
     const createdBy = await getProjectCreator(supabase, projectId);
-    if (!canSetProjectOwner(profile?.role ?? null, createdBy === user.id)) {
+    if (!canSetProjectOwner(await loadPermissions(profile?.role), createdBy === user.id)) {
       return NextResponse.json({ error: "Not permitted to set the project owner" }, { status: 403 });
     }
 
@@ -242,7 +243,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     const { projectId } = await params;
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
     const createdBy = await getProjectCreator(supabase, projectId);
-    if (!canManageProjectMembers(profile?.role ?? null, createdBy === user.id)) {
+    if (!canManageProjectMembers(await loadPermissions(profile?.role), createdBy === user.id)) {
       return NextResponse.json({ error: "Not permitted to manage project members" }, { status: 403 });
     }
 

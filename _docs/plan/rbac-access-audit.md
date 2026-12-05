@@ -1,6 +1,6 @@
 # WebriQ Central Hub — Role Access Audit
 
-> **Stale (2026-12-02):** snapshot at migration 127. Since task 508, task/ticket edit tiers, MCP scopes and sidebar links are configurable in Settings › Role permissions (`src/lib/permissions/catalog.ts`; defaults = the cells below). Refresh is task 509.
+> **Refreshed 2026-12-04 (task 509 step 1):** the tables below are the migration-127 snapshot (2026-09-01). Every cell that changed since, and every new surface, is in [Refresh 2026-12-04](#refresh-2026-12-04--what-changed-since-the-migration-127-snapshot-task-509-step-1). Since task 508, task/ticket edit tiers, MCP scopes and sidebar links are configurable in Settings › Role permissions (`src/lib/permissions/catalog.ts`; defaults = the cells below).
 
 **Snapshot:** 2026-09-01 · `main` branch · migrations through 127 · current `(hub)` route group.
 
@@ -371,6 +371,91 @@ Ops Chat is a live panel mounted in the hub shell (header input + side panel). E
 
 ---
 
+## Refresh 2026-12-04 — what changed since the migration-127 snapshot (task 509, step 1)
+
+Refreshed from migrations 128–199 (written; 187–199 may be unapplied in prod — see each row) and the routes on `allen-branch` c1587fb. The tables above are the 127 snapshot; **this section lists only cells that changed or are new**. Cells not listed here were re-checked against code and are unchanged (programme `WRITE_ROLES` sets, Notes, Milestones, Files, customer/contact/product writes, project create/update/delete, MCP scopes).
+
+Legend as above. **Layer** says where the rule lives: `RLS` policy, `API` route array, `page` redirect, `lib`.
+
+### A. Cells that changed (existing features)
+
+| Area / action | Snapshot (127) | Now | Layer · source |
+|---|---|---|---|
+| Time logs — read all (`VIEW_ALL_ROLES`) | admin, pm, **dev**, hr | admin, pm, hr (developer **removed** from the API/UI list; RLS 094 unchanged, so a developer can still read via PostgREST) | API/page · `v2/time-logs/route.ts:22`, `_time-logs-content.tsx:21` |
+| Time logs — log time on a task/ticket | assigned only (226) | any assigned staff member (task 541), time-log forms on phones (540) | API |
+| Desk inbox tables renamed | `tickets` = Desk | Desk is now `inbox` / `inbox_messages`; `tickets` / `ticket_comments` are the former Zoho "issues". Policy names renamed, role sets unchanged | RLS · 147 |
+| Tickets / tasks RLS rewritten for init-plan | `get_my_role()` | `(select get_my_role())`, same role sets, no semantic change. Checklist rows (`kind='checklist'`): write = admin/SA/marketing | RLS · 163, 187 |
+| Task edit tiers, ticket edit tiers, MCP scopes, sidebar links | hard-coded | **configurable** (`role_permissions`, 196); defaults = the cells above; narrow-only | `can()` · 508 |
+| Task delete / comment edit | admin, pm, own dev | comment edit: author within admin/dev/pm/SA (155); delete unchanged | RLS · 155 |
+| Issues update (developer) | creator or assignee | assignee now an **array** (`assignees`) | RLS · 132 |
+| StackShift orders read | (new in 130) admin, SA, pm, marketing | 130: +pm; **140: pm removed**; **193: pm restored** — current = admin, SA, pm, marketing | RLS · 130/140/193 |
+| Project archive (task 501) | part of update (pm-write) | moving a project into/out of `archived` needs `DELETE_ROLES` = admin, pm, SA; merged projects can't be restored | API · `v2/projects/[projectId]/route.ts:11,88` |
+| Programme kickoff (455) | — | `KICKOFF_WRITE_ROLES` admin, SA, pm; programme notes `NOTE_WRITE_ROLES` admin, SA, marketing, pm | lib · `programme/note-rules.ts` |
+| Project phases / deliverables RLS (160) | admin/SA/marketing write | write: admin, SA, marketing, **pm** (phases, deliverables); `phase_programme_state` write: admin, SA, marketing (pm excluded) | RLS · 160 |
+
+### B. New surfaces since 127
+
+| Area | Action | Admin | PM | Dev | Mktg | HR | Client | Layer · source |
+|---|---|---|---|---|---|---|---|---|
+| **HR leave (435)** `/hr/*` | Manage employees, types, allotments, adjustments, holidays, all leave requests | ✓ | — | — | — | ✓ | — | RLS 164/165 `hr_*_manager_*`; `MANAGER_ROLES` = SA, admin, hr (`lib/hr/roles.ts`) |
+| | Read employees / all leave requests | ✓ | ✓ (read) | direct reports only | direct reports only | ✓ | — | RLS `*_pm_read`, `*_reports_read` |
+| | Request / cancel own leave | ✓ | ✓ | ✓ | ✓ | ✓ | — | RLS `*_self_*` (any non-client) |
+| | Decide a request | ✓ | direct reports | direct reports | direct reports | ✓ | — | RLS `*_reports_decide`; `canReviewRequests` |
+| | Calendar | ✓ | ✓ | — | — | ✓ | — | `canSeeCalendar` (manager or pm tier) |
+| **Test data (476/181)** | See / edit test customers, projects, tasks, tickets | `is_test_user` only — **admins included in the hiding** | | | | | | RLS `*_test_hidden`, `*_test_user_all`; Test User acts as `pm` on test data (`asTestRole`) |
+| **Orders (503/504)** `/orders` | Open page, read orders | ✓ | ✓ | — | — | — | — | page redirect `orders/page.tsx:42`; `_auth.ts` `REVIEWER_ROLES`; RLS read adds marketing (193) |
+| | Convert / dismiss / reopen | ✓ | ✓ (Finance department refused) | — | — | — | — | `requireOrderMutator()` |
+| | Delete (soft, 498) | SA only | — | — | — | — | — | `[orderId]/route.ts:84` |
+| **Drive (436)** `/drive` | Own folders / files; share with staff | ✓ | ✓ | ✓ | ✓ | ✓ | — | `DRIVE_STAFF_ROLES`; RLS owner-based (166/167); client blocked |
+| **Wiki (149–154, 197/198)** | Read pages, versions, assets | ✓ | ✓ | ✓ | — | ✓ | — | RLS `wiki_pages_select`; `wiki/assets` READ_ROLES |
+| | Create / edit / delete / publish / restore | ✓ | ✓ | ✓ | — | — | — | RLS `wiki_pages_insert/update/delete`; `wiki/page.tsx` `WRITE_ROLES` |
+| | Own drafts / working saves | owner only (admin/dev/pm/SA) | | | | | | RLS `wiki_page_drafts_owner_all`, `wiki_page_working_saves_owner_all` |
+| | Upload images / import PDF | ✓ | ✓ | ✓ | — | — | — | storage 153/154 |
+| **Timer breaks (168)** | Own break rows | own | own | own | own | own | own | RLS `timer_breaks_own` |
+| | Read everyone's breaks | ✓ | ✓ | — | — | ✓ | — | `timer_breaks_manager_read` |
+| | Timer start | no role check in `v2/timer/start`; effectively assignee-only (locked rule per 508 doc) | | | | | | API |
+| **Project merges (180)** | Merge projects | ✓ | ✓ | — | — | — | — | RLS `project_merges_manage`; `MERGE_ROLES` |
+| **StackShift support (169–174)** | Read outbox, audit | ✓ | ✓ | — | — | — | — | RLS |
+| | SLA config read / write | read admin/pm/dev · write admin | | | | | | RLS 169 |
+| | Replay outbox, parity sign-off, step-down dismiss | ✓ | — | — | — | — | — | `desk/stackshift-*` API arrays |
+| | Parity / reconcile tables | ✓ | — | — | — | — | — | RLS 173/174 |
+| **Desk (tickets UI)** | Reply, notes, status, resend-notification | ✓ | ✓ | — | — | — | — | `desk/tickets/[ticketId]/*` + `inbox-staff-gate.ts` (admin, SA, pm) |
+| **Role permissions (508/196)** | Read grid values | all authenticated | | | | | | RLS `role_permissions_read` |
+| | Edit grid / history | ✓ | — | — | — | — | — | RLS `*_admin_write`, `*_history_admin_read` |
+| **Contact validation (133)** | Read validation logs | ✓ | ✓ | — | — | — | — | RLS |
+| **Project views (156), user preferences (182), departments (139)** | own-row / authenticated read | all | | | | | | RLS owner-based |
+| **KB storage / tables (199, not applied)** | kb tables + `kb` bucket | service_role only after 199 | | | | | | grants revoked, policies dropped |
+
+### C. API inventory re-run (2026-12-04)
+
+Grep from task 509 requirement 2 → **131 files** (the 2026-12-02 table **omitted the whole `v2/` folder**; the 4 "tasks", "time-logs", "tickets", "tasklists" files in it were really `src/app/api/v2/*`).
+
+| Top folder | Files | Change vs the 12-02 table / notes |
+|---|---|---|
+| admin | 62 | = 28 `zoho-export` + 26 `zoho-import` + 5 `desk` backfills + 2 `hub-users` + 1 `zoho-sync`. All admin-only |
+| v2 | 16 | not in the old table: projects 8 (delete/archive, tasklists, attachments, description images), tasks 4, tickets 1, tasklists 1, time-logs 1, users 1 |
+| projects | 13 (was 21) | 10 programme (`WRITE_ROLES`), notes folder shares, notes description images. Project create/update/delete/members/tags live in `v2/projects` and `lib/auth` helpers, which the grep does not match |
+| customers | 11 (same) | assets 4 (`role ===` admin/SA), contacts/primary, products, projects (`STAFF_READ_ROLES`/`STAFF_WRITE_ROLES`), reopen-onboarding |
+| desk | 8 (same) | 4 ticket actions (admin/SA/pm), 4 StackShift tools (admin/SA) |
+| wiki / onboarding / classification | 3 / 3 / 3 | same |
+| stackshift-orders | 2 | `_auth.ts` `REVIEWER_ROLES`; delete SA-only |
+| others (1 each) | staff-directory, reply, plan, orchestrate, ops-chat, execution, digest, assessment, cron, auth | cron/auth locked |
+| **hr** | **0 matches** | HR API uses `lib/hr/access.ts` tiers, not role arrays — the grep cannot see it; ~11 route files |
+| **tasks / tickets / time-logs / tasklists** | now `can()` (508) in most routes; leftover arrays only for attachments, description images, time-log source visibility, tasklist create | |
+
+**Grep blind spots:** helper-based checks (`requireStaffApi`, `API_STAFF_ROLES`, `INBOX_STAFF_ROLES`, `asTestRole`, `lib/hr/access.ts`, `lib/drive/access.ts`) and page `redirect()` guards. About 26 page/layout files redirect on role (desk 9, projects 6, orders 2, drive, wiki, hr, dashboard 3, orchestration 2). Phase 2 must inventory these separately (requirement 4).
+
+### D. Drift worth fixing in phase 2
+
+1. Developers lost the API view-all for time logs but keep RLS read (094): the UI and the database disagree.
+2. `stackshift_orders` read flipped pm off/on across 140 → 193; the live role set is only in the last migration.
+3. Wiki and HR are fully policied by role arrays in RLS, so converting them needs `my_permission()` rewrites, not just API changes.
+4. `lib/auth/role-access.ts` / `require-role.ts` are still stale (observation 4) and nothing uses them — delete candidates.
+5. Programme `start`/`generic-*` allow pm; `complete-phase`, `deliverables/[key]`, `schedule`, `internal-deliverables`, `phase`, `wizard-data` do not. RLS on `phase_programme_state` also excludes pm. Unchanged since 127; requirement 3 waits for task 429.
+6. Migrations 187 (RLS init-plan), 193, 196–199 may not be applied in prod; verify before relying on a cell.
+
+---
+
 ## Audit observations
 
 1. **The `(hub)` layout does not gate routes by role.** It authenticates, resolves the role, and renders. Route protection is spread across sidebar visibility (cosmetic), four page-level `redirect()`s (Desk, Projects V2, New Project, Time Logs), API guards, and RLS. Typing a URL reaches most page shells; the data is what's protected, by RLS.
@@ -399,6 +484,7 @@ Ops Chat is a live panel mounted in the hub shell (header input + side panel). E
 
 - `src/app/(hub)/**` page & layout guards; page-body line counts / `Sprint N` placeholder grep for the stub list
 - `src/app/api/**/route.ts` role checks
+- 2026-12-04 refresh: migrations 128–199, `src/app/api/**` role arrays (grep in task 509 req. 2), `src/lib/{hr,drive,desk,projects/merge}/*`, `src/app/(hub)/{orders,drive,wiki,hr}/**` guards
 - `supabase/migrations/026, 033, 035, 048, 050–052, 056, 070, 084, 085, 092, 094, 100, 101, 111, 113, 115, 120, 121, 127`
 - `src/lib/{tasks,issues,programme,mcp,auth}/*`
 - `src/app/(hub)/_components/v2-hub-sidebar.tsx`, `v2-hub-shell.tsx`, `ops-chat.tsx`; `src/lib/mcp/scopes.ts`; `src/lib/ai/ops-chat-tools.ts`

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { PresenceDot } from "@/components/presence/presence-dot";
 import { Crown, Loader2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { usePermissions } from "@/components/permissions-provider";
 import { canManageProjectMembers, canSetProjectOwner } from "@/lib/programme/membership-rules";
 import { ManageCollaboratorsModal } from "@/components/projects/manage-collaborators-modal";
 import { mapMembers, type MemberRow, type RawMemberRow } from "@/components/projects/member-types";
@@ -47,8 +48,9 @@ export function MembersTab({
   // uses for fetch-on-mount effects (e.g. `manage-collaborators-modal.tsx`).
   const [loading, startTransition] = useTransition();
 
-  const canManage = canManageProjectMembers(currentUserRole, isCreator);
-  const canSetOwner = canSetProjectOwner(currentUserRole, isCreator);
+  const perms = usePermissions(currentUserRole);
+  const canManage = canManageProjectMembers(perms, isCreator);
+  const canSetOwner = canSetProjectOwner(perms, isCreator);
 
   const load = useCallback(() => {
     startTransition(async () => {

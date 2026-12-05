@@ -6,9 +6,10 @@ import { Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useDeleteProject } from "@/hooks/use-delete-project";
+import { usePermissions } from "@/components/permissions-provider";
+import { hasPermission } from "@/lib/permissions/can";
 import { V2_ROUTES } from "@/config/constants";
 
-const DELETE_ROLES = ["admin", "pm", "super_admin"];
 
 // Soft-deletes a project (status → "deleted", row never removed — task 231). Header-level
 // action on the Projects detail page, mirroring Portfolio Tracker's Settings-menu placement
@@ -21,10 +22,11 @@ export function DeleteProjectAction({
   currentUserRole: string | null;
 }) {
   const router = useRouter();
+  const perms = usePermissions(currentUserRole);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const { deleteProject, deleting, error } = useDeleteProject();
 
-  if (!currentUserRole || !DELETE_ROLES.includes(currentUserRole) || !projectId) return null;
+  if (!hasPermission(perms, "projects.delete") || !projectId) return null;
 
   async function handleConfirm() {
     const ok = await deleteProject(projectId!);

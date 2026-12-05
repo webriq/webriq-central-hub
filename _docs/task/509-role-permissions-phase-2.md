@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** refactor (+ migrations, security)
 **Recommended Tier:** deep
-**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. Now on 509a (projects), plan first.
+**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05; PR 2 (projects RLS) being planned.
 
 ---
 
@@ -65,3 +65,34 @@ Per area task: the 508 no-regression check extended with the area's old rules; P
 - a drift list.
 
 Not verified: live production RLS. Helper-based checks and about 26 page redirects need their own inventory per area.
+
+## 509a PR 1 implementation (projects: API + page keys, no RLS)
+
+**Status:** QA PASS 2026-12-05; committed to `allen-branch`. Migration 200 is written, not applied (until then the catalog defaults, identical, are used). Apply 200 before any projects RLS (PR 2): SQL `my_permission()` returns `none` for a missing row.
+
+**Keys** (area "Projects", defaults = the old hard-coded lists, narrow-only): `projects.create` (pm, marketing), `projects.delete` (pm), `projects.archive` (pm), `projects.merge` (pm; cross-customer merges stay admin-only), `projects.manage_members` (pm `all`; developer, marketing, hr, client `own`), `projects.set_owner` (every non-admin role `own`). `own` = projects they created. Admin/super_admin always full.
+
+**Files:** `src/lib/permissions/{catalog,can}.ts` (6 keys, `hasPermission()`); `src/lib/programme/membership-rules.ts` (`canManageProjectMembers` / `canSetProjectOwner` now take `Permissions`); API: `v2/projects/[projectId]` (DELETE, archive), `lib/projects/merge/auth.ts`, `projects/[projectId]/members` (POST/DELETE/PATCH), `v2/projects/[projectId]/classification`, `onboarding/projects` (+`/import`); pages/UI: `projects/new`, `projects/import`, `_v2-listing` and `_legacy-listing` loaders, `projects-old/page.tsx`, project header, Members tab, onboarding list, projects-old delete + collaborator actions; `supabase/migrations/200_role_permissions_projects_seed.sql`; `_docs/context/permissions.md`; `_docs/plan/rbac-access-audit.md` (refresh).
+
+**Checks:** `npx tsc --noEmit`; `next build --webpack`; `npx tsx _docs/task/509a-projects-permissions.check.ts` (old rule vs `can()` for every role incl. null/unknown × creator × key, seed = defaults, narrowing, narrow-only); the 508 check (seed now read from 196 + 200); `bash _docs/task/509a-seed.sql-check.sh <scratch>` (196 + 200 on a throwaway Postgres: idempotent, 135 rows, no seed history, trigger still logs).
+
+**Decisions:** a role with no profile is denied member/owner management (the old code let `isCreator` through; unreachable). `applyRoleRules` blocks cross-customer merges for anyone not admin/super_admin (was `pm` only; same today).
+
+**Follow-ups for PR 2:** legacy listing `canCreateProject` and `canManageTags` (admin/pm/SA, tasks 209/232) stay hard-coded in `_legacy-listing/_load-list-data.ts` and `projects-old/page.tsx`. Tags fit with the RLS work (tags is a `projects` column written under `projects_pm_write`). Project field edit, milestones, tab writes and project view are keyed in PR 2.
+
+**Not live-tested:** the Settings grid with the Projects area while logged in; the per-role browser pass (QA); any narrowing against the production `role_permissions` (no prod write — narrowing is covered by the check script); migration 200 on the real Supabase (tested on a throwaway Postgres 17 only).
+
+### QA (2026-12-05): PASS
+- **Equivalence:** both checks pass. QA built an independent matrix: 12 role values × creator × 6 keys + the cross-customer block = 99 cells.
+  - The only differences are the accepted null/unknown-role denial.
+  - Production has 0 null or unknown roles.
+  - No old role arrays are left in the code.
+- **Auth and asTestRole:** every converted check still runs after getUser/getClaims plus the profile read, and the 403 texts are unchanged. asTestRole is used exactly as before.
+- **Migration 200:** re-run on loopback Postgres 17: idempotent, 135 rows, 0 seed history rows. Production `role_permissions` is owned by postgres, so `disable trigger` works.
+- **Live, look-only (Super Admin):**
+  - pages, the gear menu and the Members tab show full access;
+  - Settings has a "Projects" area with the defaults and narrow-only options;
+  - 0 console or hydration errors.
+
+  Other roles live: not verifiable with one session; covered by the code read and the matrix.
+- **Note:** an admin edit to a projects.* cell made before 200 is applied survives 200 (`on conflict do nothing`).

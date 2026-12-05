@@ -15,6 +15,8 @@ import { classificationStatusReportHref, classificationTabHref, labelForTab, typ
 import { FilterMultiSelect, parseMultiParam } from "./_filter-multi-select";
 import { SortSelect } from "./_sort-select";
 import { ProjectCard } from "./_project-card";
+import { usePermissions } from "@/components/permissions-provider";
+import { hasPermission } from "@/lib/permissions/can";
 import { ProjectRow } from "./_project-row";
 import { CardSkeletonGrid, RowSkeletonList } from "./_list-skeleton";
 import type { OnboardingPaginationMeta } from "./_load-list-data";
@@ -211,7 +213,7 @@ export default function V2ProjectsListing({
   // roleEditable but must not see Delete) and independent of project membership — deletion is a
   // role capability, not a membership one. pm is in both sets as of task 291 (pm is no longer
   // membership-gated, so it was added to roleEditable too), which is incidental, not a rule.
-  const canDeleteProjects = role === "admin" || role === "pm" || role === "super_admin";
+  const canDeleteProjects = hasPermission(usePermissions(role), "projects.delete");
 
   return (
     <div>

@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { adminClient } from "@/lib/supabase/admin";
 import { isRoleGatedByMembership, canManageProjectMembers, canSetProjectOwner } from "@/lib/programme/membership-rules";
 import { getDeveloperAccessibleProjectIds } from "../../projects-old/_project-access";
@@ -12,8 +14,6 @@ import { effectiveProjectRole, getSettingsViewer, loadTestScope } from "@/lib/te
 // Mirrors src/app/(hub)/projects/page.tsx's searchParams -> Supabase query pattern. Deliberately
 // separate from GET /api/onboarding/projects (untouched — shared by pm-dashboard.tsx and
 // marketing-dashboard.tsx for unrelated summary widgets, see the task doc's Out of Scope).
-
-const CREATE_ROLES = ["admin", "super_admin", "marketing", "pm"];
 
 // projects.onboarding_status values the Status filter can select (plus "on_hold" / "archived", from projects.status).
 const PROGRAMME_STATUSES = ["draft", "scheduled", "in_progress", "completed"] as const;
@@ -64,6 +64,7 @@ export async function loadOnboardingProjectsList(
   // membership gates below, and row permissions use the effective role. RLS already hides test
   // projects from everyone else.
   const viewer = await getSettingsViewer(userId);
+  const [rolePerms, pmPerms] = await Promise.all([loadPermissions(role), loadPermissions("pm")]);
   const testProjectIds = new Set(viewer.isTestUser ? (await loadTestScope()).projectIds : []);
 
   let excludedProjectIds: string[] = [];
@@ -266,6 +267,7 @@ export async function loadOnboardingProjectsList(
         : [];
     const isTest = testProjectIds.has(p.id);
     const rowRole = effectiveProjectRole(viewer, isTest);
+    const rowPerms = rowRole === "pm" ? pmPerms : rolePerms; // effectiveProjectRole: the viewer's role, or "pm" for a Test User on test data
     const activePhaseNumber = activePhaseByProject.get(p.id) ?? null;
     const durationDays = p.programme_duration_days ?? DEFAULT_PROGRAMME_DAYS;
     const currentDay = p.programme_started_at ? currentDisplayDay(p.programme_started_at, durationDays) : null;
@@ -296,8 +298,8 @@ export async function loadOnboardingProjectsList(
       // onboarding_status.
       status: (p.status === "archived" || p.status === "on_hold" ? p.status : (p.onboarding_status ?? "draft")) as OnboardingProjectListItem["status"],
       members: [...(memberIdsByProject.get(p.id) ?? [])].map((id) => ({ id, full_name: memberFullNameById.get(id) ?? null, avatar_url: memberAvatarUrlById.get(id) ?? null })),
-      canManageCollaborators: canManageProjectMembers(rowRole, p.created_by === userId),
-      canSetOwner: canSetProjectOwner(rowRole, p.created_by === userId),
+      canManageCollaborators: canManageProjectMembers(rowPerms, p.created_by === userId),
+      canSetOwner: canSetProjectOwner(rowPerms, p.created_by === userId),
       is_test: isTest,
     };
   });
@@ -305,6 +307,6 @@ export async function loadOnboardingProjectsList(
   return {
     projects,
     paginationMeta: { page: params.page, pageSize: params.pageSize, total },
-    canCreate: !!role && CREATE_ROLES.includes(role),
+    canCreate: !!role && hasPermission(rolePerms, "projects.create"),
   };
 }

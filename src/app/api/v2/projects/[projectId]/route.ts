@@ -1,4 +1,6 @@
 import { asTestRole } from "@/lib/test-data";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
@@ -8,7 +10,6 @@ const VALID_STATUS = ["active", "on_hold", "completed", "archived"] as const;
 // Who may soft-delete a project (task 231) — mirrors the RLS write policy
 // (projects_pm_write: admin, pm) plus super_admin, the admin-plus superset already used
 // elsewhere in the Projects module (e.g. canManageTags/canCreateProject).
-const DELETE_ROLES = ["admin", "pm", "super_admin"] as const;
 type ProjectUpdate = Database["public"]["Tables"]["projects"]["Update"];
 
 // Task 501 — current status + merged flag. select("*") so merged_into_project_id (migration 180)
@@ -88,7 +89,7 @@ export async function PATCH(
     if (crossesArchive) {
       const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
       const profile = await asTestRole(profileRow, user.id, { projectId }); // task 476
-      if (!profile?.role || !(DELETE_ROLES as readonly string[]).includes(profile.role)) {
+      if (!profile?.role || !hasPermission(await loadPermissions(profile.role), "projects.archive")) {
         return NextResponse.json({ error: "Not permitted to archive projects" }, { status: 403 });
       }
       if (current.status === "archived" && current.merged) {
@@ -147,7 +148,7 @@ export async function DELETE(
 
   const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
   const profile = await asTestRole(profileRow, user.id, { projectId }); // task 476
-  if (!profile?.role || !(DELETE_ROLES as readonly string[]).includes(profile.role)) {
+  if (!profile?.role || !hasPermission(await loadPermissions(profile.role), "projects.delete")) {
     return NextResponse.json({ error: "Not permitted to delete projects" }, { status: 403 });
   }
 

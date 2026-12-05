@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { canManageProjectMembers, canSetProjectOwner } from "@/lib/programme/membership-rules";
 import { getDeveloperAccessibleProjectIds } from "./_project-access";
 import ProjectsIndex, { type ProjectListItem, type CustomerOption, type PaginationMeta } from "./_projects-index";
@@ -49,7 +51,8 @@ export default async function ProjectsPage({
   // Task 209 — separate capability from canManageTags even though the role set matches today.
   const canCreateProject = role === "admin" || role === "pm" || role === "super_admin";
   // Task 232 — separate capability, same reasoning as canCreateProject above.
-  const canDeleteProjects = role === "admin" || role === "pm" || role === "super_admin";
+  const rolePerms = await loadPermissions(role);
+  const canDeleteProjects = hasPermission(rolePerms, "projects.delete");
 
   // Task 208 — developer role only sees projects they're a member of or have an assigned task in.
   const developerProjectIds = role === "developer" && user
@@ -200,8 +203,8 @@ export default async function ProjectsPage({
       productClassifications,
       hasProduct: !!p.customer_product_id,
       members: (memberIdsByProject.get(p.id) ?? []).map((id) => ({ id, full_name: fullNameMap.get(id) ?? null })),
-      canManageCollaborators: canManageProjectMembers(role ?? null, !!user && p.created_by === user.id),
-      canSetOwner: canSetProjectOwner(role ?? null, !!user && p.created_by === user.id),
+      canManageCollaborators: canManageProjectMembers(rolePerms, !!user && p.created_by === user.id),
+      canSetOwner: canSetProjectOwner(rolePerms, !!user && p.created_by === user.id),
     };
   });
 

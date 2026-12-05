@@ -46,6 +46,20 @@ export const PERMISSIONS = [
   { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses) and add subtasks", own: "tasks assigned to them",
     scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
 
+  // ── Projects (task 509a). Defaults = the pre-509 hard-coded role lists; narrow-only until the area's RLS is converted. ──
+  { key: "projects.create", area: "Projects", label: "Create projects and start onboarding intakes",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+  { key: "projects.delete", area: "Projects", label: "Delete projects",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "projects.archive", area: "Projects", label: "Archive and restore projects",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "projects.merge", area: "Projects", label: "Merge projects (merging across customers stays admin-only)",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "projects.manage_members", area: "Projects", label: "Add and remove collaborators, edit classification", own: "projects they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own", marketing: "own", hr: "own", client: "own" }) },
+  { key: "projects.set_owner", area: "Projects", label: "Set the project owner", own: "projects they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "own", developer: "own", marketing: "own", hr: "own", client: "own" }) },
+
   // ── Tickets (src/lib/tickets/permissions.ts) ──
   { key: "tickets.edit", area: "Tickets", label: "Edit ticket details and set any status", own: "tickets they created",
     scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },

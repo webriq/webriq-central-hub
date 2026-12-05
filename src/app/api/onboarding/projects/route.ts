@@ -24,6 +24,8 @@ import { isProgrammeComplete } from "@/lib/programme/programme-status";
 import { seedCustomPhases } from "@/lib/programme/seed-custom-phases";
 import { addProjectMember, isRoleGatedByMembership } from "@/lib/programme/phase-membership";
 import { scheduleProjectAutostart } from "@/lib/qstash";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { withClassificationFallback } from "@/lib/projects/classification-write";
 
 const STAFF_ROLES = ["admin", "super_admin", "marketing", "pm", "developer", "hr"];
@@ -31,8 +33,6 @@ const STAFF_ROLES = ["admin", "super_admin", "marketing", "pm", "developer", "hr
 // (immediately, or via a scheduled start) is admin/super_admin/marketing-only everywhere else in
 // the app (canManagePhases in _onboarding-detail.tsx excludes pm/developer the same way).
 const PHASE_WRITE_ROLES = ["admin", "super_admin", "marketing"];
-// Task 153: pm can now also create projects (was admin/super_admin/marketing only).
-const CREATE_ROLES = ["admin", "super_admin", "marketing", "pm"];
 
 // GET — role-conditional list of every project that has started onboarding, tracked for its
 // full 120-day programme (Phases 1-5), not just Phase 1. Projects don't roll off this list
@@ -180,7 +180,7 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({ projects: items, canCreate: CREATE_ROLES.includes(profile.role) });
+    return NextResponse.json({ projects: items, canCreate: hasPermission(await loadPermissions(profile.role), "projects.create") });
   } catch (err) {
     console.error("GET /api/onboarding/projects unexpected error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -236,7 +236,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-    if (!profile?.role || !CREATE_ROLES.includes(profile.role)) {
+    if (!profile?.role || !hasPermission(await loadPermissions(profile.role), "projects.create")) {
       return NextResponse.json({ error: "Not permitted to create onboarding projects" }, { status: 403 });
     }
 
