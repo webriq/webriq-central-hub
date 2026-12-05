@@ -102,7 +102,7 @@ export function RolePermissions({ initial, history, migrated, missingText, rlsCo
             <ChevronDown size={14} aria-hidden className="-rotate-90 transition-transform group-open:rotate-0" />
             {area}
           </summary>
-          <div className="overflow-x-auto border-t border-[#E2E7F2]">
+          <div className="relative overflow-x-auto border-t border-[#E2E7F2]">
             <table className="w-full text-left text-[12px]">
               <thead className="bg-[#F6F8FC] text-[11px] uppercase tracking-wide text-[#5F6A88]">
                 <tr>

@@ -34,7 +34,7 @@ export default async function SettingsPage() {
   const [grid, rlsDone] = viewer.isAdmin ? await Promise.all([loadRolePermissions(), rlsConverted()]) : [null, false];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">
       <header>
         <h1 className="text-xl font-bold text-[#0B1533]">Settings</h1>
         <p className="mt-1 text-[13px] text-[#5F6A88]">
