@@ -12,6 +12,11 @@ import type { SortKey, SortDir } from "@/lib/tasks/task-sort";
 // checkbox · name · status · assignee · due · priority · hours · timer
 export const TASK_GRID = "grid-cols-[32px_1fr_148px_156px_108px_80px_64px_48px]";
 
+// Task 556 — the Subtasks tab sits in a narrow card (594px at a 1280 viewport), so it uses a panel set:
+// Priority and Hours drop, Assignee becomes a 28px avatar. Same cell order as the full grid.
+// checkbox · name · status · assignee · due · timer
+export const TASK_GRID_PANEL = "grid-cols-[32px_minmax(0,1fr)_120px_28px_92px_40px]";
+
 // Task 487 — 10.5px/700 (the guide's 9.5px is too small for a dense daily table).
 const HEADER_LABEL = "flex items-center gap-1 text-[10.5px] font-bold text-[#5F6A88] uppercase tracking-[0.08em]";
 
@@ -28,23 +33,28 @@ function SortHeader({ label, active, dir, onClick }: { label: string; active: bo
 }
 
 export function TaskTableHeader({
-  sortKey, sortDir, onToggleSort, leading, className,
+  sortKey, sortDir, onToggleSort, leading, className, panel = false,
 }: {
   sortKey: SortKey | null; // null = no active sort (tree/position order)
   sortDir: SortDir;
   onToggleSort: (key: SortKey) => void;
   leading?: ReactNode; // first (checkbox) column — e.g. a select-all box; empty when omitted
   className?: string;
+  panel?: boolean; // task 556 — the Subtasks tab's reduced column set (see TASK_GRID_PANEL)
 }) {
   return (
-    <div className={cn(`grid ${TASK_GRID} items-center gap-3 px-4 py-2.5 border-b border-[#EDF0F7] bg-[#FAFBFE]`, className)}>
+    <div className={cn(`grid ${panel ? TASK_GRID_PANEL : TASK_GRID} items-center ${panel ? "gap-2 px-3" : "gap-3 px-4"} py-2.5 border-b border-[#EDF0F7] bg-[#FAFBFE]`, className)}>
       {leading ?? <div />}
       <SortHeader label="Task Name" active={sortKey === "title"} dir={sortDir} onClick={() => onToggleSort("title")} />
       <SortHeader label="Status" active={sortKey === "status"} dir={sortDir} onClick={() => onToggleSort("status")} />
-      <span className={HEADER_LABEL}><Users size={11} /> Assignee</span>
+      {panel ? (
+        <span className={HEADER_LABEL} title="Assignee"><Users size={11} aria-label="Assignee" /></span>
+      ) : (
+        <span className={HEADER_LABEL}><Users size={11} /> Assignee</span>
+      )}
       <SortHeader label="Due Date" active={sortKey === "due_date"} dir={sortDir} onClick={() => onToggleSort("due_date")} />
-      <SortHeader label="Priority" active={sortKey === "priority"} dir={sortDir} onClick={() => onToggleSort("priority")} />
-      <span className={HEADER_LABEL}><Clock size={11} /></span>
+      {!panel && <SortHeader label="Priority" active={sortKey === "priority"} dir={sortDir} onClick={() => onToggleSort("priority")} />}
+      {!panel && <span className={HEADER_LABEL}><Clock size={11} /></span>}
       <div /> {/* timer spacer */}
     </div>
   );

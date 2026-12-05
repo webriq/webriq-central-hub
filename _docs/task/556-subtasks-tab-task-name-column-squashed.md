@@ -3,7 +3,7 @@
 **Created:** 2026-12-05
 **Priority:** MEDIUM
 **Type:** Bug fix (layout)
-**Status:** Assigned to developer-2 (2026-12-05). Cause not found yet: the min-width theory was rejected (QA measured a 1175 px container). Waiting on QA's 5 DOM measurements (local :3100, T0096 → Subtasks tab) before a fix.
+**Status:** QA PASS 2026-12-05 (round 3). Committed to `allen-branch`, waiting for the next PR.
 **Source:** Testing-backlog QA of 470, 2026-12-05: A6 FAIL.
 
 ## Facts
@@ -42,3 +42,25 @@
   - the listing is unchanged;
   - 0 errors.
 - **Miss:** at 1280 (634 px panel), nested rows lose ~18–24 px per level to indentation, so deep subtask names are ~17–20 characters. Returned to developer-2 to reduce the panel-mode indent and/or narrow Status.
+
+## Rounds 2–3 (developer-2, 2026-12-05)
+- **Round 2:** the panel-mode indent is 12 px per level, capped at depth 3 (`DEPTH_INDENT_PANEL`). Depth no longer starves the name, but 1280 still showed ~17–20 characters.
+  - QA broke the name cell down. The track is 218 px, but the hidden Copy-link and Add-subtask buttons (`opacity-0`) still took ~42 px of flow width.
+- **Round 3:** in panel mode those buttons sit in an absolutely positioned wrapper at the right end of the name cell (`relative`).
+  - At rest the wrapper is `opacity-0 pointer-events-none`.
+  - It is shown on row hover, `focus-within` and coarse pointers, with a solid row-hover background.
+  - The listing keeps its in-flow buttons.
+  - `_docs/task/556-panel-grid.check.ts` matches QA's 218 px track.
+
+## QA round 3 (2026-12-05): PASS
+1. **1280 title widths (median):** leaf rows 194 px at depth 0, 182 px at depth 1, 170 px at depth 2 and 158 px at depth 3; parent rows are 12–24 px narrower. 0 truncated titles at any depth, no page overflow.
+   - That is ~18–23 visible characters at 13 px medium, below the "30" first named, but nothing is cut.
+2. **Hover:** the buttons are real and clickable inside the row. At rest the title's right end hit-tests to the title link, and a click on the title opens the subtask.
+3. **Keyboard:** one Tab from the title reaches Copy-link, with a focus ring.
+4. **1440 and 375** (touch): no overflow. On touch the actions don't cover the title.
+5. **Full Tasks listing:** unchanged, 0 errors.
+
+**Minor, not blocking:**
+- The inline Add-subtask row stays open after Escape.
+- Copy-link's copied text couldn't be read back in headless mode.
+
