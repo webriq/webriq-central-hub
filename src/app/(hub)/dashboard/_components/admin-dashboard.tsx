@@ -1,7 +1,7 @@
 "use client";
 
-import type { LateNoteLines } from "@/lib/dashboard/layout-hints";
 import PMDashboard from "./pm-dashboard";
+import type { TilesReserve } from "@/lib/dashboard/layout-hints";
 
 interface Props {
   userId: string;
@@ -10,9 +10,9 @@ interface Props {
   excludeTest: boolean;
   initialProgrammeCount: number;
   greetingHidden: boolean;
-  lateNoteLines: LateNoteLines;
+  tilesMinHeight: TilesReserve;
 }
 
-export default function AdminDashboard({ displayName, role, excludeTest, initialProgrammeCount, greetingHidden, lateNoteLines }: Props) {
-  return <PMDashboard displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} lateNoteLines={lateNoteLines} />;
+export default function AdminDashboard({ displayName, role, excludeTest, initialProgrammeCount, greetingHidden, tilesMinHeight }: Props) {
+  return <PMDashboard displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} tilesMinHeight={tilesMinHeight} />;
 }

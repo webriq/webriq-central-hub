@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { setGreetingUntilCookie } from "@/lib/dashboard/layout-hints";
+import { GREETING_FADE_MS, readGreetingUntil, setGreetingUntilCookie } from "@/lib/dashboard/layout-hints";
 
 const TIME_GREETINGS: Record<string, string[]> = {
   morning:   ["Good morning", "Morning!", "Rise and shine", "Hey, good morning"],
@@ -32,7 +32,7 @@ function formatCurrentDate(): string {
   return `${day}, ${month} ${d.getDate()} · ${d.getFullYear()}`;
 }
 
-const FADE_DELAY_MS = 3 * 60 * 1000;
+const FADE_DELAY_MS = GREETING_FADE_MS;
 const SESSION_KEY = "hub_greeting_ts";
 
 export function useGreeting(displayName: string | null) {
@@ -53,8 +53,14 @@ export function useGreeting(displayName: string | null) {
 
     const now = Date.now();
     const stored = sessionStorage.getItem(SESSION_KEY);
-    const shownAt = stored ? parseInt(stored, 10) : now;
-    if (!stored) sessionStorage.setItem(SESSION_KEY, String(now));
+    let shownAt = stored ? parseInt(stored, 10) : now;
+    if (!stored) {
+      // Task 555: a new tab has no sessionStorage, but the cookie is browser-wide. Take the fade-at
+      // time another tab of this session stored, so every tab agrees with what the server decided.
+      const until = readGreetingUntil(now);
+      if (until !== null) shownAt = until - FADE_DELAY_MS;
+      sessionStorage.setItem(SESSION_KEY, String(shownAt));
+    }
     const remaining = FADE_DELAY_MS - (now - shownAt);
     // Task 554: mirror the fade-at time into a cookie so the server page can skip reserving the
     // greeting's height when a load happens after the fade (it would collapse right after mount).

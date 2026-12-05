@@ -9,7 +9,7 @@ const bone = "max-w-full animate-pulse motion-reduce:animate-none bg-[#EDF0F7] r
 
 export default function DashboardLoading() {
   return (
-    <div className="py-6 px-8 flex flex-col gap-5 bg-[#F4F6FB] min-h-full">
+    <div className="py-6 px-4 sm:px-8 flex flex-col gap-5 bg-[#F4F6FB] min-h-full">
       <div className="flex items-end justify-between gap-4 flex-wrap">
         <div className="flex flex-col gap-2">
           <span className={`${bone} h-6 w-64`} />
@@ -18,7 +18,7 @@ export default function DashboardLoading() {
         <span className={`${bone} h-9 w-32 rounded-full`} />
       </div>
 
-      <div className="grid grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-3.5">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={`${tile} p-5 flex flex-col gap-3`}>
             <span className={`${bone} h-3.5 w-28`} />
@@ -28,7 +28,7 @@ export default function DashboardLoading() {
         ))}
       </div>
 
-      <div className="grid grid-cols-3 gap-4 items-start">
+      <div className="grid grid-cols-1 gap-4 items-start lg:grid-cols-3">
         {[0, 1, 2].map((i) => (
           <div key={i} className={`${tile} p-[18px] flex flex-col gap-3`}>
             <span className={`${bone} h-4 w-36`} />

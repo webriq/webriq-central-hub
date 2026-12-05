@@ -1,5 +1,5 @@
-import type { LateNoteLines } from "@/lib/dashboard/layout-hints";
 import PMDashboard from "./pm-dashboard";
+import type { TilesReserve } from "@/lib/dashboard/layout-hints";
 import AdminDashboard from "./admin-dashboard";
 import MarketingDashboard from "./marketing-dashboard";
 
@@ -10,7 +10,7 @@ interface DashboardViewProps {
   excludeTest: boolean;
   initialProgrammeCount: number;
   greetingHidden: boolean;
-  lateNoteLines: LateNoteLines;
+  tilesMinHeight: TilesReserve;
 }
 
 /**
@@ -25,12 +25,12 @@ interface DashboardViewProps {
  *   pm                 → PM dashboard
  *   hr/client          → PM dashboard (fallback; HR dashboard ships in Sprint 6)
  */
-export default function DashboardView({ role, displayName, userId, excludeTest, initialProgrammeCount, greetingHidden, lateNoteLines }: DashboardViewProps) {
+export default function DashboardView({ role, displayName, userId, excludeTest, initialProgrammeCount, greetingHidden, tilesMinHeight }: DashboardViewProps) {
   if (role === "admin" || role === "super_admin") {
-    return <AdminDashboard userId={userId} displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} lateNoteLines={lateNoteLines} />;
+    return <AdminDashboard userId={userId} displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} tilesMinHeight={tilesMinHeight} />;
   }
   if (role === "marketing") {
     return <MarketingDashboard userId={userId} displayName={displayName} excludeTest={excludeTest} greetingHidden={greetingHidden} />;
   }
-  return <PMDashboard displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} lateNoteLines={lateNoteLines} />;
+  return <PMDashboard displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} tilesMinHeight={tilesMinHeight} />;
 }
