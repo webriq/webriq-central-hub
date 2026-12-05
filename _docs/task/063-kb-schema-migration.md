@@ -1,6 +1,6 @@
 # Task 063 — KB Schema Migration (pgvector + kb_entries + task_logs + kb_corrections)
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** Migration 027 created with `create extension if not exists vector` (idempotent), all 3 tables, and `match_kb_entries` using `create or replace function`. `embedding` column typed as `unknown` in TypeScript (Supabase doesn't generate a concrete type for `vector(1536)`). `match_kb_entries` Args/Returns added to `public.Functions`. Three convenience row type exports added at bottom of database.ts. `npx tsc --noEmit` exits 0.
 > **Priority:** HIGH

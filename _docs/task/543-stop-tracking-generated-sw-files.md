@@ -3,7 +3,7 @@
 **Created:** 2026-12-04
 **Priority:** LOW (dev hygiene; first step of the PWA mobile plan)
 **Type:** Chore
-**Status:** Done 2026-12-04 by the manager on `allen-branch`; production check pending the next deploy.
+**Status:** Done 2026-12-04 by the manager on `allen-branch`; production check pending the next deploy. **Merged to `main` in PR #3 (bbba2f3), 2026-12-04.**
 
 ## Result (2026-12-04)
 - The five files were removed with `git rm --cached` and the ignore rules added to `.gitignore`.

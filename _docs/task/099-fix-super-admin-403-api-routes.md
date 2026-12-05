@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** bugfix
 **Recommended Model:** haiku
-**Status:** TESTING
+**Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Completed:** 2026-07-01
 **Implementation Notes:** All 22 route files patched. Zoho-export/import routes: `!== "admin"` → `!== "admin" && !== "super_admin"`. Force-logout + 3 classification routes: switched from `hub_users.role` to `profiles.role` (canonical lowercase enum) and expanded guards. TypeScript check clean.
 

@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** refactor (+ migrations, security)
 **Recommended Tier:** deep
-**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05; PR 2 (projects RLS) being planned.
+**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05. 509a PR 2 (projects RLS, migration 201) and 509b PR 1 (customer keys, migration 202) implemented 2026-12-05 in worktrees `hub-dev1-509a-pr2` and `hub-dev1-509b`; offline QA PASS for both; the live look-only browser checks wait on the QA login (Allen's magic-link OK must reach the QA session directly). Their write-ups are in `_docs/task/509a-pr2-implementation.md` and `_docs/task/509b-pr1-implementation.md`, merged here on commit. 509b PR 2 (migration 203, per-area `rlsConverted(area)`) starts after 509a PR 2 is committed.
 
 ---
 

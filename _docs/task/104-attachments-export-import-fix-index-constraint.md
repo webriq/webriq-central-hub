@@ -5,7 +5,7 @@
 > **Version Impact:** minor
 > **Recommended Model:** sonnet
 > **Date:** 2026-07-02
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-07-02
 > **Investigation:** `/understand` ran before this spec. Findings embedded below.
 > **Implementation Notes:** All 4 file changes match the spec exactly, including the mid-spec correction against the real Zoho API docs (project-level `?entity_type=task&entity_id={taskId}` endpoint, singular `json.attachment` envelope, `attachment_id`/`name`/`size`(string)/`download_url`/`trashed` field mapping). `npx tsc --noEmit` and `pnpm lint` both clean on all 4 changed files. Not yet run live — needs migration 049 applied, then Export → Import clicked in `/v2/admin/migrate` (auth-gated browser flow, can't be curled directly). Spot-check after running: confirm a sample `attachment-meta.json` record matches the documented shape, confirm `trashed: true` rows are skipped, confirm `size` is a populated integer (not null/string) in the DB.

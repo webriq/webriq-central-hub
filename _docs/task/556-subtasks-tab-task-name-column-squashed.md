@@ -3,7 +3,7 @@
 **Created:** 2026-12-05
 **Priority:** MEDIUM
 **Type:** Bug fix (layout)
-**Status:** Assigned to developer-2 (2026-12-05, standing auto-assign). Plan first.
+**Status:** Assigned to developer-2 (2026-12-05). Cause not found yet: the min-width theory was rejected (QA measured a 1175 px container). Waiting on QA's 5 DOM measurements (local :3100, T0096 → Subtasks tab) before a fix.
 **Source:** Testing-backlog QA of 470, 2026-12-05: A6 FAIL.
 
 ## Facts

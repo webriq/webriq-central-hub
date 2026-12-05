@@ -1,6 +1,6 @@
 # Login Redirect → /v2/dashboard + returnTo Deep-Link Restore
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Priority:** HIGH
 > **Type:** enhancement
 > **Version Impact:** patch

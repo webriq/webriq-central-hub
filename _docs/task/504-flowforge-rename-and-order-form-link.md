@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement (+ migrations)
 **Recommended Tier:** deep (stored-data rename with a CHECK-constraint swap and a written-not-applied fallback, an RLS change, and a secret served to the browser)
-**Status:** Planned
+**Status:** Shipped — QA PASS on production (hub.webriqs.com) 2026-12-05
 
 ---
 
@@ -398,3 +398,13 @@ PASS
 
 ### Required Fixes
 - None.
+
+## QA (2026-12-05, production, read-only)
+
+| Check | Result |
+|---|---|
+| `/projects/discrete-development…` → 308 to `/projects/flowforge…` | PASS |
+| No "Discrete Development" left in stored data or in the `customer_products` CHECK (migration 192 applied) | PASS |
+| `orders_staff_read` policy includes `pm` (migration 193 applied) | PASS |
+| `GET /api/stackshift-orders/form-password` → 200 with a value (staff); 401 signed out | PASS |
+| FlowForge tab present; "Order form" link opens in a new tab (`_blank`, `noopener`); Copy password button present | PASS |

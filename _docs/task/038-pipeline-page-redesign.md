@@ -3,7 +3,7 @@
 > **Type:** minor
 > **Priority:** HIGH
 > **Recommended Model:** sonnet
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-02
 > **Implementation Notes:** All 5 steps complete. Sidebar "AI Chat" → "Pipeline" (GitBranch icon), "Clients" → "Customers". PM pipeline route now redirects to /orchestration. Orchestration page has Pipeline header + All/Assess/Plan stage filter tabs with counts. Customer company names shown on task cards instead of raw IDs (fetched in same Promise.all). PlanRow also gets customerName prop. Dev dashboard priority "none" → displays "NORMAL". TypeScript clean.
 

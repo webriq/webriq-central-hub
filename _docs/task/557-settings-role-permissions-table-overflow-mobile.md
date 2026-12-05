@@ -3,7 +3,7 @@
 **Created:** 2026-12-05
 **Priority:** LOW
 **Type:** Bug fix (layout)
-**Status:** Implemented by developer-2 (2026-12-05); in QA.
+**Status:** Implemented by developer-2 (2026-12-05; fix is `w-full min-w-0` on the settings column, `settings/page.tsx:37`); in QA. Browser check waits on the QA login.
 **Source:** Testing-backlog QA of 476, 2026-12-05.
 
 ## Facts

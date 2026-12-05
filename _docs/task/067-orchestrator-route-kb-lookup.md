@@ -1,6 +1,6 @@
 # Task 067 — Orchestrator Route + KB Embedding Lookup
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** Lane 2 GitHub execution deferred to `lane_2_queued` response — `executeGitHubPlan()` requires a real `planId` FK'd to `implementation_plans`, which requires an `assessment_id` (NOT NULL); creating a stub plan is out of scope here. Lane 1 executes `executeSanityPlan()` directly. KB RPC uses `try/catch` not `.catch()` chaining (Supabase builders don't have `.catch()`). `task_logs` insert extracted to `insertTaskLog()` helper to avoid repetition across three lane paths. `getEmbedding` failure is fully non-fatal — KB lookup is best-effort.
 > **Priority:** HIGH

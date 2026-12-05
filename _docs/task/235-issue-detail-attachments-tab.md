@@ -1,5 +1,7 @@
 # 235: Issue Detail — Attachments Tab (Live Upload, Grid Viewer)
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 **Created:** 2026-08-13
 **Priority:** MEDIUM
 **Type:** feature

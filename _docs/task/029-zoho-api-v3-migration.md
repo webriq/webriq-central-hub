@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** chore
 **Recommended Model:** sonnet
-**Status:** TESTING
+**Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Completed:** 2026-05-28
 
 > **Recommended Model:** sonnet — API version migration touching 4 files across 3 layers (lib, API routes, UI); involves HTTP method changes (POST→PATCH), content-type changes (form-encoded→JSON), date format changes (MM-DD-YYYY→YYYY-MM-DD), and response schema adjustments. Risk: any single field name mismatch breaks live Zoho data flow.

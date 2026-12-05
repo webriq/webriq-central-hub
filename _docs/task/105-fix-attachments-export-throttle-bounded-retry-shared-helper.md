@@ -5,7 +5,7 @@
 > **Version Impact:** patch
 > **Recommended Model:** sonnet
 > **Date:** 2026-07-03
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-07-03
 > **Investigation:** `/understand` ran before this spec. Findings embedded below.
 > **Implementation Notes:** All 4 planned file changes made exactly as specced. `npx tsc --noEmit` clean. `pnpm lint` clean on all 4 changed files (also fixed one unrelated pre-existing `prefer-const` error on `cursor` in `timelogs/route.ts:17`, left over from prior uncommitted task-102 work — trivial, no behavior change, made `pnpm lint` fully pass instead of leaving a stray failure). Not yet tested live against a real throttle — that requires a real Zoho rolling-throttle hit to reproduce, which the tester should attempt on a real export run if feasible, or accept code-review-level verification (retry/backoff logic, token threading, SSE payload shape) as sufficient given the throttle is external and hard to trigger on demand. **Per CLAUDE.md, no git commit was made** — all changes are in the working tree uncommitted, ready for manual review/commit.

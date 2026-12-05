@@ -3,7 +3,7 @@
 **Created:** 2026-12-05
 **Priority:** LOW
 **Type:** Enhancement (layout shift), follow-up to 554
-**Status:** Assigned to developer-2 (2026-12-05, standing auto-assign). Plan first.
+**Status:** Implemented by developer-2 (2026-12-05, worktree `hub-dev2-555-dashboard-cls-narrow`); in QA. Browser check waits on the QA login. QA to measure: a tiles height saved at 360 px reserving space on a later 1440 px visit.
 **Source:** QA of 554 (2026-12-05), gaps 1 and 2.
 
 ## Facts

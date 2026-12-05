@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** feature
 **Recommended Tier:** deep
-**Status:** Testing
+**Status:** Testing **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 **Depends on:** task 239 (backend must ship first — this task's submit logic calls the new `programme_duration_days`/`phase_plan` fields and expects them to be understood by the API).
 

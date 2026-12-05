@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** feature
 **Recommended Tier:** balanced
-**Status:** Testing — implemented 2026-10-28; live acceptance (AC4–AC11) waits on migration 179 + your go-ahead for a live run
+**Status:** Testing — implemented 2026-10-28; live acceptance (AC4–AC11) waits on migration 179 + your go-ahead for a live run **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 ---
 

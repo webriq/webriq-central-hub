@@ -3,7 +3,7 @@
 > **Type:** patch
 > **Priority:** NORMAL
 > **Recommended Model:** haiku
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-02
 > **Implementation Notes:** Two string replacements + JSDoc updated in generate-id.ts. Pre-implementation step (delete 3 test customers in Supabase dashboard) must be done manually before creating new customers — otherwise old WRQ-CLIENT- records coexist with new WRQ-CUST- ones.
 

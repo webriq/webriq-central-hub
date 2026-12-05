@@ -1,5 +1,7 @@
 # 297: Copy Link — Task/Issue List-Row Hover Icon + Project Kebab Menu
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 **Created:** 2026-08-24
 **Priority:** MEDIUM
 **Type:** enhancement

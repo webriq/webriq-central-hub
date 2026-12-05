@@ -4,7 +4,7 @@
 > **Type:** feature (minor — UI + migration with no breaking changes)
 > **Recommended Model:** sonnet
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-25
 > **Implementation Notes:** `owner_name` stored as first-class column (not a profiles join) — Zoho-imported rows have `created_by = null` so the column stores `p.owner.full_name` from the import. `AssigneeChip` unchanged (used in `_list-view.tsx` with old `{id, idx}` signature); new `OwnerChip` component handles name+initials for the listing. `CompletionRing` uses inline SVG `transformOrigin` on the `<text>` element to counter-rotate the `-90deg` parent. TypeScript clean (no errors).
 

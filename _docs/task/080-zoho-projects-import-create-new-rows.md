@@ -1,6 +1,6 @@
 # Task 080 — Zoho Projects Import: Create New Hub Rows from projects.json
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-25
 > **Implementation Notes:** `customers.name` column doesn't exist — column is `company_name`. Fixed in `buildCustomerNameMap`. Matching logic: Zoho project name is matched case-insensitively against `customers.company_name`. Unmatched rows go to `errors` array. TypeScript clean.
 >

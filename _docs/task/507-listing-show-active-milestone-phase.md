@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** bugfix
 **Recommended Tier:** fast
-**Status:** Planned
+**Status:** Shipped — QA PASS on production (hub.webriqs.com) 2026-12-05
 
 ---
 
@@ -192,3 +192,7 @@ PASS
 
 ### Required Fixes
 - None.
+
+## QA (2026-12-05, production, Super Admin Test User)
+
+12/12 PASS in list and grid view: UFP and Valli (StackShift II) show Build Phase; Adriani, Bolt and Dino (StackShift Access) show Build Phase; Sophie shows Publishing Phase. None show "Onboarding". 0 console errors. The view preference was restored to `list`.

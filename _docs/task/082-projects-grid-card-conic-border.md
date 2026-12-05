@@ -4,7 +4,7 @@
 > **Priority:** NORMAL
 > **Recommended Model:** haiku
 > **Automation:** manual
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-26
 > **Implementation Notes:** Import is `framer-motion` (not `motion/react` — that package isn't installed; project uses framer-motion ^12.38.0). GridCardWrapper defined at module level per rerender-no-inline-components. useTransform callback has explicit `number` type annotation to satisfy strict TS.
 

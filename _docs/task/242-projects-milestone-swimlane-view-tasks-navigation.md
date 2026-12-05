@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** feature
 **Recommended Tier:** balanced
-**Status:** Testing
+**Status:** Testing **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 **Depends on:** task 239 (seeds the `milestones`/`tasklists`/`tasks` rows this view reads, via `phase_plan`/`seedCustomPhases`).
 

@@ -4,7 +4,7 @@
 > **Priority:** HIGH
 > **Recommended Model:** haiku
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-09
 > **Implementation Notes:** Fix 3 (maxTokens/temperature passthrough) was not applied — `generateObject` in ai@6.0.168 does not accept those params in its type signature. Fix 1 (empty array guard) and Fix 2 (circuit breaker threshold 1→3) are implemented. Verify `automation_paused` is `false` on the test customer before triggering execution.
 

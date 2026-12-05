@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** data-model change + migration (written-not-applied) + cutover
 **Recommended Tier:** deep (data model, RLS/visibility, backfill, 45-file blast radius)
-**Status:** Planned
+**Status:** Planned **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Depends on:** 429 (programme-engine cutover, in progress), 430 (tasks column rename — this doc writes `milestone_id`/`tasklist_id` and notes the post-430 names `phase_id`/`deliverable_id`)
 **Parent:** task 423 unification; enables the shared Timeline deliverable card (follow-up task — see "Why now")
 

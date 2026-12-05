@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** fix (database migration, written-not-applied)
 **Recommended Tier:** fast
-**Status:** Testing — applied by the operator 2026-10-05; publication + subscription verified live; one end-to-end write test remaining
+**Status:** Testing — applied by the operator 2026-10-05; publication + subscription verified live; one end-to-end write test remaining **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 ---
 

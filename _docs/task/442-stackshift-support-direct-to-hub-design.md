@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** design / investigation (no product code)
 **Recommended Tier:** deep
-**Status:** Planned
+**Status:** Planned **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 ---
 

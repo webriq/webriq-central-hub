@@ -5,7 +5,7 @@
 > **Priority:** high
 > **Recommended Model:** sonnet
 > **Depends on:** Task 041 (route restructure must be complete first)
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-02
 
 ## Objective

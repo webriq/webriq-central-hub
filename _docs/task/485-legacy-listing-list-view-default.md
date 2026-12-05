@@ -1,5 +1,7 @@
 # 485 — Legacy projects listing: row-card List view (default), working kebab, List-first toggle, no-freeze navigation
 
+**Status:** Shipped. QA PASS (`_docs/testing/485-legacy-listing-list-view-default.md`; tag remove not run, because it would edit real project tags). In `main`. Verified 2026-12-04.
+
 **Priority:** MEDIUM · **Type:** enhancement · **Recommended Tier:** `balanced` · **Date:** 2026-11-18
 **Follows:** 480 / 481 (same change for `/projects/<classification>`), 483 / 484 (skeletons + prefetch)
 

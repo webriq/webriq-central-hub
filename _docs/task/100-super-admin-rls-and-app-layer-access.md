@@ -3,7 +3,7 @@
 > **Version Impact:** patch
 > **Recommended Model:** sonnet
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-07-01
 > **Implementation Notes:** All 4 changes applied. (1) `048_super_admin_rls.sql` created — drops and recreates 30 RLS policies across profiles, projects, tasks, task_comments, attachments, time_logs, tickets, ticket_messages, event_bus, audit_logs, milestones, tasklists, and all 9 hr.* tables. (2) `dashboard-view.tsx` — super_admin now routes to AdminDashboard. (3) `projects/page.tsx` — canManageTags includes super_admin. (4) `[projectId]/page.tsx` — profiles in-list includes super_admin. TypeScript check clean. Migration must be applied to Supabase manually (Supabase dashboard or `supabase db push`).
 

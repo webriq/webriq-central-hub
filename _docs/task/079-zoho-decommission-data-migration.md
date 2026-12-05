@@ -5,7 +5,7 @@
 > **Version Impact:** major (new `tasklists` table + schema additions across 5 tables)
 > **Recommended Model:** sonnet
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Created:** 2026-06-25
 > **Completed:** 2026-06-25
 > **Implementation Notes:** All 14 new files created + database.ts updated. `npx tsc --noEmit` passes clean. `time_logs.task_id` made nullable in migration (Zoho project-level time logs have no task reference). `profiles` has no email column — user lookup uses `adminClient.auth.admin.listUsers()` paginated into a per-request Map cache. All import endpoints are idempotent (upsert on `zoho_*_id` unique keys). Admin page at `/v2/admin/migrate` — works in dev; export/import routes use `fs.readFileSync` from `_from_zoho/` which is local-only.

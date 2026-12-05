@@ -1,5 +1,7 @@
 # 374 — Remove PMs from StackShift Order Email Notification Recipients
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 ## Overview
 
 `POST /api/webhooks/stackshift-order` sends one staff notification email per

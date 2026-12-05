@@ -3,7 +3,7 @@
 > **Type:** minor
 > **Priority:** HIGH
 > **Recommended Model:** haiku
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-02
 > **Implementation Notes:** Settings section added with communication_tone moved there. Tab switcher (Profile/Activity) controls visibility. Classifications moved to Activity tab. dedicated_developers count shown per product card. Edit modal extended with automation_toggle, llm_excluded, daily_token_budget. PATCH route and validate.ts updated to accept new fields.
 

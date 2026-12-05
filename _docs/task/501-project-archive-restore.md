@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** feature
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Shipped — QA PASS on production (hub.webriqs.com) 2026-12-05
 
 ---
 
@@ -275,3 +275,21 @@ PASS
 
 ### Required Fixes
 - None.
+
+## QA (2026-12-05, production, Super Admin Test User)
+
+Approved writes on the test project ABC Test Company Website (`46305B0C-PROJ-01`, `status=active` before and after).
+
+| Check | Result |
+|---|---|
+| AC1 kebab → Archive Project → confirm → `status=archived`, hidden from the default list | PASS |
+| AC2 shown under `?status=archived` with an "Archived" pill; absent under Draft, Scheduled, In Progress, Completed, On Hold | PASS |
+| AC3 kebab Restore Project under the Archived filter → `active`, back in the default list | PASS |
+| AC4 detail header shows "Archived"; Restore from the settings menu → `active`, badge gone; Archive from the menu → `archived` | PASS |
+| AC5 developer/marketing PATCH → 403 | PASS by code: the gate in `api/v2/projects/[projectId]/route.ts` returns 403 before the update. Not testable live on test data: a developer who isn't a Test User gets 404 (RLS), and a Test User acts as pm (`asTestRole`). |
+| AC6 merged restore → 409 | PASS by code (409 before the update). Live, read-only: the merged project Greydog Security Website (`82ACEB0F-PROJ-02`) shows "Archived" and its settings menu offers no Restore and no Archive. |
+| AC7 merged projects never listed, including under the Archived filter | PASS: Greydog absent on all 6 tabs with `?status=archived`. |
+| AC8 dashboards exclude archived | PASS by code (`api/onboarding/projects/route.ts:74`, `.not("status","in","(deleted,archived)")`). Not testable live: test projects are excluded from dashboards for everyone (task 476). |
+| Console errors | 0 |
+
+AC9 and AC10 were not re-run (the Rename, Delete and On Hold paths are unchanged in the diff).

@@ -3,7 +3,7 @@
 **Created:** 2026-12-04
 **Priority:** MEDIUM
 **Type:** Bug fix
-**Status:** Approved. Implemented by developer-2, QA PASS 2026-12-04, committed to `allen-branch`, waiting for the next PR.
+**Status:** Approved. Implemented by developer-2, QA PASS 2026-12-04, committed to `allen-branch`, waiting for the next PR. **Merged to `main` in PR #3 (bbba2f3), 2026-12-04.**
 **Worktree:** `/Volumes/SSD_256/projects/worktrees/hub-dev2-stackshift-dates-task-phase`, from `allen-branch`. `.env.local` symlinked, never copied.
 
 ---

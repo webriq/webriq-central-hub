@@ -1,5 +1,7 @@
 # 180: OTP/2FA Verification Redesign — Digit-Box UI, Attempt Lockout, Forgot Password Flow
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 **Created:** 2026-07-23
 **Priority:** HIGH
 **Type:** feature

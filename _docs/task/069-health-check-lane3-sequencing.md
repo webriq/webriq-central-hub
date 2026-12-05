@@ -1,6 +1,6 @@
 # Task 069 — Health Check + Rollback + Lane 3 Sequencing
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** Migration uses `031_` (not `030_` — that was taken by `030_pg_trgm_kb.sql`). `preview_base_url` column not yet in the `projects` DB schema — health check falls back to `NEXT_PUBLIC_APP_URL` for now. `waitForCI()` in `github/index.ts` analyzes CI failure logs with Sonnet and logs the fix plan, but does not auto-push a code fix (the re-push step requires git operations that would need a GitHub commit API call — the analysis output is available for a human or future automation to apply). Lane 3 resume endpoint assumes the most recent classification for the customer contains the sub-tasks; a more robust approach would store `classification_id` on `task_logs` in a future task.
 > **Priority:** HIGH

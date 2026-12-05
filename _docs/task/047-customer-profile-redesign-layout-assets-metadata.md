@@ -3,7 +3,7 @@
 > **Recommended Model:** sonnet
 > **Type:** minor
 > **Priority:** HIGH
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-02
 > **Investigation:** /understand ran before this spec. Findings embedded below.
 > **Implementation Notes:** Two-panel layout implemented. Left sidebar nav (w-48) with 6 sections. Outer page container updated to `flex overflow-hidden flex-1`. Assets section lazy-loads on first visit using a `useRef` flag. `customer_assets` table migration at `supabase/migrations/021_customer_assets.sql`. New API at `/api/customers/[customerId]/assets` (GET/POST/DELETE). Credential masking with show/hide toggle. Product onboarding highlights extracted from `onboarding_data` JSON for StackShift and PublishForge. TypeScript clean (no errors).

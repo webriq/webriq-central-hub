@@ -1,6 +1,6 @@
 # Task 076 — Dashboard RBAC + Remove Duplicate "Dashboards" Nav Link
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Priority:** HIGH
 > **Type:** enhancement
 > **Version Impact:** patch

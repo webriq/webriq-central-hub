@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** bugfix
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Shipped. Browser QA PASS and approved 2026-11-24 (AC4 logic-only, AC8 not run, both accepted). Code in `main` since 2026-11-24 (234275a). Follow-up: Valli data not yet re-picked (see below).
 
 ---
 
@@ -296,3 +296,16 @@ PASS
 
 ### Required Fixes
 - None.
+
+## Follow-up: Valli Website data (checked read-only 2026-12-04)
+The fix isn't backfilled, so Valli's existing tasks stay where they were.
+- `EC921137-PROJ-01`: phase **Splash page** still has **0 task lists**, and Build Phase has 1.
+- Three tasks have `milestone_id` = Splash page but sit in **General**, which has no phase:
+  - `EC92113701-T0001` Splash Page Feedback
+  - `EC92113701-T0006` Post-live feedback
+  - `EC92113701-T0007` Splash Page Additional Feedback
+
+  Since 502, their Milestone field shows "None", matching the Tasks tab.
+- **To fix (PM, in the app):** open each task and set Milestone to "Splash page". The first creates a "Splash page" list under that phase; the others reuse it.
+- Allen decided on 2026-12-04 to leave this to the PM. No write was made from a Claude session.
+

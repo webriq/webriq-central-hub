@@ -4,7 +4,7 @@
 > **Priority:** HIGH
 > **Recommended Model:** haiku
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-26
 > **Implementation Notes:** Two files changed. `page.tsx` now accepts `search` and `status` URL params and applies server-side Supabase filters; two-step company-name lookup resolves to `customer_id`s before the main query so `name.ilike` and `customer_id.in.(...)` can be combined via `.or()`. The `customer` filter that was previously declared but ignored is now applied. `paginationMeta.total` comes from `count: "exact"` on the filtered query. Client component removes `filtered` useMemo, replaces `search`/`status` state with URL reads, adds 300 ms debounced `router.push` for search and immediate `router.push` for status buttons.
 

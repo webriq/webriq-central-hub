@@ -5,7 +5,7 @@
 > **Version Impact:** minor
 > **Recommended Model:** sonnet
 > **Date:** 2026-06-29
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-29
 > **Implementation Notes:** API route converted to SSE ReadableStream — no NextResponse, plain `new Response()` throughout. Client reads stream via `fetch` + `getReader()`, accumulates tasks array in closure, downloads blob on `type:"done"` event. Tasks row extracted from EXPORT_LEVELS.map with `key === "tasks"` branch; other rows unchanged. Progress bar uses `style={{ width: \`${pct}%\` }}` (runtime-computed, Tailwind exception). All TypeScript clean.
 

@@ -1,6 +1,6 @@
 # Task 060 — v2 Route Scaffold (Sprint 0A Foundation)
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-11
 > **Implementation Notes:** All 26 files created. `npx tsc --noEmit` passes with zero errors in source files (3 pre-existing `.next/` cache errors for a deleted `zoho-projects` route — unrelated to this task). v2 routes are accessible at `/v2/auth/login`, `/v2/auth/signup`, `/v2/callback`, and all hub routes at `/v2/*`. Zoho OAuth points to `/v2/callback`. All v0.1 routes untouched.
 

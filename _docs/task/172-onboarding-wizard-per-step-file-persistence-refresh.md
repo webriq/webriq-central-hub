@@ -1,5 +1,7 @@
 # 172 — Onboarding Wizard: Per-Step Uploaded Files Vanish on Refresh (State Not Rehydrated From Server)
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 ## Overview
 
 On the Onboarding Wizard (`/v2/portfolio-tracker/[projectId]`, `_onboarding-wizard.tsx`), every per-step file upload widget — Business Facts (Kickoff), Outcome Target, Migration Checklist, Content Map, HTML Mockup, Client Sign-off — shows an empty "no files" state immediately after a page refresh, even when the user already uploaded one or more files to that exact step earlier in the session (or in a previous session).

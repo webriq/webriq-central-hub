@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement (+ migration, written-not-applied)
 **Recommended Tier:** fast (one MIME string appended to existing allowlists + one idempotent bucket migration; follows the 158/175/176 pattern exactly)
-**Status:** Planned
+**Status:** Shipped — QA PASS on production (hub.webriqs.com) 2026-12-05
 
 ---
 
@@ -190,3 +190,16 @@ PASS
 
 ### Required Fixes
 - None
+
+## QA (2026-12-05, production, Super Admin Test User)
+
+| Check | Result |
+|---|---|
+| AC3 task comment with a `.json`, through the composer's Attach Files picker (ABC Test Company task `46305B0C01-T0002`) | PASS: the tile shows; the file-url download is byte-identical (34 bytes). |
+| AC5 `resolveUploadMime` falls back on the extension → `application/json` | PASS |
+| AC9 buckets: customer-assets, onboarding-assets and user-drive allow `application/json` (migration 194 applied); comment files go to `project-assets` | PASS |
+| Console errors | 0 |
+
+AC4, AC6–AC8 and AC10 (ticket comments, onboarding Files, Personal Drive, the onboarding form, legacy) were not run live. They share the same allowlist and helper.
+
+**Finding (pre-existing, not 505):** `DELETE /api/v2/tasks/[taskId]/comments/[commentId]` deletes the comment but leaves its `attachments` row (`entity_type='comment'`) and the `project-assets/comments/<id>/…` object behind. The QA leftovers were removed by hand. Production already has 5 orphaned comment attachments (oldest 2026-11-04). Candidate follow-up task: delete the attachments on comment delete (task and ticket routes) and clean up the existing orphans.

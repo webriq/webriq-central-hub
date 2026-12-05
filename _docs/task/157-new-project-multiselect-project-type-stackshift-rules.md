@@ -5,7 +5,7 @@
 **Type:** feature
 **Recommended Tier:** deep
 
-**Status:** Testing — all 4 Design Decisions confirmed by the user on 2026-07-16, each as the
+**Status:** Testing — all 4 Design Decisions confirmed by the user on 2026-07-16, each as the **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 doc's originally-proposed default: (1) array column `classifications` alongside the existing
 `classification` scalar; (2) preserve today's Discrete-Development-only fallback to "StackShift"
 in `deriveProductNamesMulti`; (3) "Custom App wins" precedence in `deriveProjectTypeMulti`; (4)

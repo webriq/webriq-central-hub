@@ -8,7 +8,7 @@ created: 2026-06-02
 completed: 2026-06-02
 ---
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Recommended Model:** haiku
 > **Source:** `_docs/status-and-code-review.md` — 9 findings; this task covers the 4 code-only fixes (no schema migrations needed)
 

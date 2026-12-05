@@ -1,5 +1,7 @@
 # 234: Issue Detail Page — Design System v2.0 Redesign, RBAC (Creator/Assignee), Timer Support
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 **Created:** 2026-08-13
 **Priority:** HIGH
 **Type:** enhancement

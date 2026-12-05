@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** chore / safety
 **Recommended Tier:** fast
-**Status:** Testing — code done; operator cron unschedule confirmed
+**Status:** Testing — code done; operator cron unschedule confirmed **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Depends on:** none (prerequisite for 427)
 **Parent:** task 423 (approved design: `_docs/task/423-unify-phases-deliverables-investigation.md`)
 
