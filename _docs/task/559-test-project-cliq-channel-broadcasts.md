@@ -3,7 +3,7 @@
 **Created:** 2026-12-05
 **Priority:** LOW (`sendCliqNotification` is hard-disabled today, so this is a guard for a future switch-on)
 **Type:** Data-isolation fix
-**Status:** Assigned to developer-2 (2026-12-05, standing auto-assign). The plan is approved: guard inside `sendCliqNotification` with optional project/customer ids, reusing 558's lookup after 558 is committed. It includes `seed.ts:392`; dev/assign and classification assign resolve the project by `external_project_id`.
+**Status:** QA PASS 2026-12-05 (code review). Committed to `allen-branch`, waiting for the next PR.
 **Source:** QA review of 558 (2026-12-05).
 
 ## Facts
@@ -23,4 +23,19 @@
 - tsc and the webpack build pass. No production writes or real Cliq posts during testing.
 
 ## Operator item (Allen)
-- Optional: delete the past leaked notification rows for the 2 test projects (deliverable_complete 14, programme_reminder_* many, project_collaborator_added 2, project_owner_changed 2). This is a production write and needs Allen's OK.
+- Past leaked notification rows for the 2 test projects: **kept**. Allen decided on 2026-12-05 not to delete them.
+
+## Implementation (developer-2, 2026-12-05)
+- **`sendCliqNotification(message, channel, about)`:** after the `CLIQ_NOTIFICATIONS_ENABLED` gate, it returns without posting when `cliqChannelPostAllowed(about)` is false. Callers that pass no ids behave as before.
+- **Pure `channelPostAllowed()`** in `src/lib/test-recipients.ts`:
+  - blocks an is_test project or customer;
+  - resolves an external (Zoho) project id first, and posts if it doesn't resolve;
+  - fails closed on lookup errors;
+  - posts when 181 is unapplied or no id is given.
+- **Shared `projectIsTestStrict`** (`src/lib/test-data.ts`) is used by both 558 and 559. 558's behaviour is unchanged.
+- **Call sites:** programme/reminders, programme/phase ×2, complete-phase ×2 and `seed.ts` (`projectId`); dev/assign and classification assign (`externalProjectId`); onboarding, `ai/classify.ts:204` and `execution:344` (`customerId`).
+- **Check:** `npx tsx _docs/task/559-channel-guard.check.ts` (15/15).
+
+## QA (2026-12-05): code review PASS
+- The logic fails closed, and every named call site passes its id. The 558 check still passes.
+- QA found `classify:204` and `execution:344`, which name customers in a real channel. They were folded in before the commit.

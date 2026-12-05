@@ -37,7 +37,7 @@ async function notifyOnce(
 ): Promise<boolean> {
   const { error } = await adminClient.from("programme_notifications").insert({ project_id: projectId, customer_id: customerId, notification_key: key });
   if (error) return false; // unique violation (already sent) or a real DB error — either way, don't send
-  await sendCliqNotification(message, channel);
+  await sendCliqNotification(message, channel, { projectId });
   await notifyProjectMembers(projectId, {
     type: `programme_reminder_${key}`,
     title: "Programme update",

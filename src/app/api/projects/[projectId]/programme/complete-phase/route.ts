@@ -153,7 +153,7 @@ export async function POST(
       }
       const nextPhase = { name: nextPhaseRow!.name, owner: nextPhaseRow!.owner_label };
       const handoffMessage = `${companyName}: Phase ${phaseNumber} (${currentPhase.name}) complete — handed over to Phase ${nextPhaseNumber}: ${nextPhase.name}${nextPhase.owner ? ` (owner: ${nextPhase.owner})` : ""}.`;
-      await sendCliqNotification(handoffMessage, "pm");
+      await sendCliqNotification(handoffMessage, "pm", { projectId });
       await notifyProjectMembers(projectId, {
         type: "programme_phase_complete",
         title: "Programme phase complete",
@@ -163,7 +163,7 @@ export async function POST(
       });
     } else {
       const completeMessage = `${companyName}: 120-Day Programme complete — all ${allPhaseRows.length} phases delivered.`;
-      await sendCliqNotification(completeMessage, "pm");
+      await sendCliqNotification(completeMessage, "pm", { projectId });
       await notifyProjectMembers(projectId, {
         type: "programme_complete",
         title: "120-Day Programme complete",

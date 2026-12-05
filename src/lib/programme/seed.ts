@@ -395,7 +395,8 @@ export async function seedAndStartProgramme(
       : effectivePhaseNumber === 1
         ? `120-Day Programme started for ${companyName} — Day 1, Phase 1: Onboard (owner: Bert).`
         : `120-Day Programme started for ${companyName} at Phase ${effectivePhaseNumber}: ${targetPhase.name}.`,
-    "pm"
+    "pm",
+    { projectId: project.id }
   );
   return {};
 }

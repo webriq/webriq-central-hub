@@ -46,3 +46,33 @@ export function flagsAppliedFromProbe(error: { code?: string } | null): boolean 
 export function entityLookupUsable(entity: unknown, error: unknown): boolean {
   return !error && !!entity;
 }
+
+// Task 559 — Cliq channel broadcasts name a project/company in a shared channel, so a test (is_test)
+// project must never be posted. Same fail-closed rule as filterRecipients: when 181 is applied but a
+// lookup throws, don't post. A target that resolves to no Hub project is a real Zoho project: post.
+export type ChannelTarget = { projectId?: string | null; externalProjectId?: string | null; customerId?: string | null };
+
+export type ChannelDeps = {
+  flagsApplied: () => Promise<boolean>;
+  projectIsTest: (projectId: string) => Promise<boolean>;
+  /** Hub project UUID for a Zoho `external_project_id`, or null when there is none. */
+  projectIdForExternal: (externalProjectId: string) => Promise<string | null>;
+  customerIsTest: (customerId: string) => Promise<boolean>;
+};
+
+export async function channelPostAllowed(target: ChannelTarget, deps: ChannelDeps): Promise<boolean> {
+  const { projectId, externalProjectId, customerId } = target;
+  if (!projectId && !externalProjectId && !customerId) return true;
+  try {
+    if (!(await deps.flagsApplied())) return true;
+    if (projectId) return !(await deps.projectIsTest(projectId));
+    if (externalProjectId) {
+      const id = await deps.projectIdForExternal(externalProjectId);
+      return id ? !(await deps.projectIsTest(id)) : true;
+    }
+    return !(await deps.customerIsTest(customerId as string));
+  } catch (err) {
+    console.error("[test-recipients] channel lookup failed; not posting to the Cliq channel:", err);
+    return false;
+  }
+}

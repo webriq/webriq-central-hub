@@ -48,7 +48,8 @@ export async function POST(req: NextRequest) {
   const taskLink = `https://projects.zoho.com/portal/${portalName}#zp/task-detail/${body.taskId}/`;
   await sendCliqNotification(
     `@${displayName}\nSelf-assigned: ${body.taskName}\n${taskLink}`,
-    "pm"
+    "pm",
+    { externalProjectId: body.projectId }
   );
 
   return NextResponse.json({ ok: true });

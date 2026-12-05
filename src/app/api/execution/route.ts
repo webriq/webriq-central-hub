@@ -342,7 +342,9 @@ async function executeSanity({
         );
       } else {
         sendCliqNotification(
-          `⚠️ Health check FAILED for ${customerId} (HTTP ${healthCheck.status}) after execution. Manual review required. Execution: ${execution.id}`
+          `⚠️ Health check FAILED for ${customerId} (HTTP ${healthCheck.status}) after execution. Manual review required. Execution: ${execution.id}`,
+          "pm",
+          { customerId }
         ).catch(() => {});
       }
     } else {

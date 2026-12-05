@@ -160,7 +160,8 @@ export async function PATCH(
 
       await sendCliqNotification(
         `${companyName}: manually tagged to start at Phase ${effectivePhaseNumber} (${targetPhase.name}).${note ? ` Note: ${note}` : ""}`,
-        "pm"
+        "pm",
+        { projectId }
       );
 
       const seeded = await loadProgramme(supabase, projectId);
@@ -221,7 +222,8 @@ export async function PATCH(
 
     await sendCliqNotification(
       `${companyName}: manually jumped to Phase ${phaseNumber} (${targetPhase.name}).${note ? ` Note: ${note}` : ""}`,
-      "pm"
+      "pm",
+      { projectId }
     );
 
     const programme = await loadProgramme(supabase, projectId);

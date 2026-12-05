@@ -41,7 +41,7 @@
 - **Fail-open edges, being fixed:**
   - A: `testFlagsApplied()` treats any error as "unapplied".
   - B: a failed task/ticket lookup in notify-mentions passes the list through unchanged.
-- **Follow-up:** Cliq channel broadcasts → 559. Optional cleanup of past leaked rows is Allen's call.
+- **Follow-up:** Cliq channel broadcasts → 559. Past leaked rows are kept (Allen, 2026-12-05: don't delete).
 
 ## Fail-open fixes (developer-1) and QA re-check (2026-12-05): PASS
 - **A:** `testFlagsAppliedStrict()` uses `flagsAppliedFromProbe()`. Only 42703, 42P01, PGRST204 and PGRST205 mean "unapplied". Any other error throws, so the filter fails closed (`[]`). `testFlagsApplied()` is unchanged for its other callers.

@@ -103,7 +103,9 @@ export async function POST(
   const portalName = process.env.NEXT_PUBLIC_ZOHO_PORTAL_NAME ?? "";
   const taskLink = `https://projects.zoho.com/portal/${portalName}#zp/task-detail/${zoho_task_id}/`;
   await sendCliqNotification(
-    `${developerNames.map(n => `@${n}`).join(", ")}\nTask assigned: ${title}\n${taskLink}`
+    `${developerNames.map(n => `@${n}`).join(", ")}\nTask assigned: ${title}\n${taskLink}`,
+    "pm",
+    { externalProjectId: projectId }
   );
 
   return NextResponse.json({ ok: true, developerNames });

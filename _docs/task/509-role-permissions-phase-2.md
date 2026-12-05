@@ -103,3 +103,13 @@ Not verified: live production RLS. Helper-based checks and about 26 page redirec
 - **E3:** task-list table RLS goes in 509a. `LIST_CREATE_ROLES` on task move goes in 509d.
 - **E4 (manager):** an "RLS converted" probe gates widening. It is cached only on success; when the probe fails, the grid stays narrow-only.
 - 201 must include 200's seed idempotently (or refuse to run without it), because SQL `my_permission()` returns `none` for a missing row.
+
+## 509b customers: decisions (Allen and manager, 2026-12-05)
+- **Plan:** developer-1's plan is approved: 8 keys, two PRs (PR 1 keys and guards with seed 202; PR 2 RLS 203 with its own seed and a per-area probe).
+- **Q1 (Allen):** customer hard-delete becomes admin-only (a tightening; no code path uses it).
+- **Q2 (Allen):** the asset INSERT hole (`with check (true)`) is fixed now as standalone task **560**. 509b PR 2 then switches that policy to `customers.manage_assets`.
+- **Q3 (Allen):** marketing doesn't create companies through the intake. Report it, and make the intake show a clear error instead of failing silently.
+- **Q4 (manager):** skip `customers.view_prehandover`.
+- **Q5 (manager):** add a server redirect on `/customers/onboard` for roles without `customers.create`.
+- **Q6 (manager):** `customers.manage_projects` stays separate from `projects.*`.
+- **Q7 (manager):** add `asTestRole` to the products/projects routes, following the CLAUDE.md convention for role-gated customer routes.

@@ -1,5 +1,5 @@
 import { adminClient } from "@/lib/supabase/admin";
-import { filterRecipients, flagsAppliedFromProbe } from "@/lib/test-recipients";
+import { channelPostAllowed, filterRecipients, flagsAppliedFromProbe, type ChannelTarget } from "@/lib/test-recipients";
 
 // Task 476 — Test Users / Test Companies / Test Projects. Server-only (uses adminClient).
 // RLS (migration 181) already hides test rows from non-test users. Dashboards and metrics exclude
@@ -122,18 +122,39 @@ async function testFlagsAppliedStrict(): Promise<boolean> {
   return applied;
 }
 
+async function projectIsTestStrict(id: string): Promise<boolean> {
+  const { data, error } = await adminClient.from("projects").select("is_test").eq("id", id).maybeSingle();
+  if (error) throw error;
+  return (data as { is_test?: boolean } | null)?.is_test === true;
+}
+
 export function filterRecipientsForProject(userIds: string[], projectId: string | null | undefined): Promise<string[]> {
   return filterRecipients(userIds, projectId, {
     flagsApplied: testFlagsAppliedStrict,
-    isTestProject: async (id) => {
-      const { data, error } = await adminClient.from("projects").select("is_test").eq("id", id).maybeSingle();
-      if (error) throw error;
-      return (data as { is_test?: boolean } | null)?.is_test === true;
-    },
+    isTestProject: projectIsTestStrict,
     testUserIds: async (ids) => {
       const { data, error } = await adminClient.from("profiles").select("id").in("id", ids).eq("is_test_user", true);
       if (error) throw error;
       return (data ?? []).map((r) => r.id);
+    },
+  });
+}
+
+// Task 559 — may a Cliq channel post about this project/customer go out? False for is_test rows and
+// when a lookup fails (fail closed). See channelPostAllowed in test-recipients.ts.
+export function cliqChannelPostAllowed(target: ChannelTarget): Promise<boolean> {
+  return channelPostAllowed(target, {
+    flagsApplied: testFlagsAppliedStrict,
+    projectIsTest: projectIsTestStrict,
+    projectIdForExternal: async (externalId) => {
+      const { data, error } = await adminClient.from("projects").select("id").eq("external_project_id", externalId).limit(1).maybeSingle();
+      if (error) throw error;
+      return (data as { id?: string } | null)?.id ?? null;
+    },
+    customerIsTest: async (customerId) => {
+      const { data, error } = await adminClient.from("customers").select("is_test").eq("customer_id", customerId).maybeSingle();
+      if (error) throw error;
+      return (data as { is_test?: boolean } | null)?.is_test === true;
     },
   });
 }
