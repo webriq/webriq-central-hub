@@ -171,6 +171,10 @@ echo "== is_test_customer grants: authenticated and service_role only"
 eq "authenticated can call it"   "$(P -c "begin; set local role authenticated; select is_test_customer('CT'); rollback;" | grep -c '^t$')" 1
 eq "service_role can call it"    "$(P -c "begin; set local role service_role; select is_test_customer('CT'); rollback;" | grep -c '^t$')" 1
 eq "anon is denied"              "$(P -c "begin; set local role anon; select is_test_customer('CT'); rollback;" 2>&1 | grep -c 'permission denied')" 1
+echo "== task 564: migration 206 (helper EXECUTE grants) must not change this matrix"
+P -f "$M/206_helper_function_execute_grants.sql" >/dev/null 2>&1 && ok "206 applies on top" || bad "206 failed"
+matrix > "$S/m509b_206.txt"
+diff "$S/m_after.txt" "$S/m509b_206.txt" >/dev/null && ok "matrix after 206 equals the matrix before it (m509b)" || { bad "206 changed the matrix"; diff "$S/m_after.txt" "$S/m509b_206.txt" | head; }
 echo "== service_role / postgres bypass the guard even with every key none"
 P -c "update role_permissions set scope='none' where action like 'customers.%' and scope <> 'none'" >/dev/null
 eq "service_role edit"        "$(try service_role "$(upd customers "company_name='s'" "customer_id='C1'")")" allow

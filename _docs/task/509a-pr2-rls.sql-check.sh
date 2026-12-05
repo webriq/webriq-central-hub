@@ -126,6 +126,10 @@ EXPECT=$(printf '%s\n' "< marketing archive allow" "> marketing archive deny" "<
 diff <(grep -E ' programme-' "$S/m_before.txt") <(grep -E ' programme-' "$S/m_after.txt") >/dev/null && ok "programme rows identical for every role (28 cells)" || bad "programme rows changed"
 echo "after-201 default matrix (allow count per role):"; for r in "${ROLES[@]}"; do echo "  $r $(grep -c "^$r .* allow" "$S/m_after.txt")/${#OPS[@]}"; done
 
+echo "== task 564: migration 206 (helper EXECUTE grants) must not change this matrix"
+P -f "$M/206_helper_function_execute_grants.sql" >/dev/null 2>&1 && ok "206 applies on top" || bad "206 failed"
+matrix > "$S/m509a_206.txt"
+diff "$S/m_after.txt" "$S/m509a_206.txt" >/dev/null && ok "matrix after 206 equals the matrix before it (m509a)" || { bad "206 changed the matrix"; diff "$S/m_after.txt" "$S/m509a_206.txt" | head; }
 echo "== service_role / postgres bypass the guard trigger even with every role set to none"
 P -c "update role_permissions set scope='none' where action like 'projects.%' and scope <> 'none'" >/dev/null
 eq "service_role tags update"   "$(try service_role "$(upd "tags=array['s']" P1)")" allow

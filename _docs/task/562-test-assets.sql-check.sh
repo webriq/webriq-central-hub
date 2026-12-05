@@ -167,6 +167,10 @@ for t in testuser testpm; do
 done
 eq "Test User (developer) could not write test files before" "$(grep -E '^testuser test-(asset-insert|asset-update|folder-insert|folder-delete) ' "$S/m562_before.txt" | grep -c deny)" 4
 eq "Test User (developer) reads the restricted dev-only test asset" "$(try testuser "$(op test-asset-read-restricted)")" allow
+echo "== task 564: migration 206 (helper EXECUTE grants) must not change this matrix"
+P -f "$M/206_helper_function_execute_grants.sql" >/dev/null 2>&1 && ok "206 applies on top" || bad "206 failed"
+matrix > "$S/m562_206.txt"
+diff "$S/m562_after.txt" "$S/m562_206.txt" >/dev/null && ok "matrix after 206 equals the matrix before it (m562)" || { bad "206 changed the matrix"; diff "$S/m562_after.txt" "$S/m562_206.txt" | head; }
 echo "== blind insert into a test customer (restrictive INSERT guard)"
 eq "marketing: insert into a test customer's assets denied" "$(try marketing "$(op test-asset-insert)")" deny
 eq "pm: insert into a test customer's folders denied"       "$(try pm "$(op test-folder-insert)")" deny
