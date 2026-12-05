@@ -25,3 +25,20 @@
 - At 1280 and 1440, subtask titles show at least ~30 characters before truncating, and no column is clipped. At 768 and 375, the panel is usable: scroll inside the card, no page overflow.
 - The Tasks listing is pixel-identical before and after.
 - `task-sort` check, tsc and the webpack build pass. Look-only checks.
+
+## Implementation (developer-2, 2026-12-05)
+- **Cause** (QA's DOM measurements): the Subtasks tab reused the listing's fixed tracks (`32 128 148 156 108 80 64 48`), so Task Name was a hard ~128 px. The 880 px table also overflowed the 594–754 px panel.
+- **Fix:** a panel column set `TASK_GRID_PANEL = grid-cols-[32px_minmax(0,1fr)_120px_28px_92px_40px]`: checkbox, name, status, assignee avatar, due, timer.
+  - Priority and Hours are dropped in panel mode.
+  - The assignee is a read-only initials avatar, with the full name in `title` and `aria-label`, or "Unassigned". Allen OK'd losing inline assignee editing on this tab on 2026-12-05.
+  - It is selected by a `panel` prop; the Tasks listing is unchanged.
+  - The table wrapper is `min-w-134`.
+
+## QA round 1 (2026-12-05): FAIL on one point
+- **Passes:**
+  - at 1440, titles show in full;
+  - the columns and avatar are correct;
+  - 375 has no page overflow;
+  - the listing is unchanged;
+  - 0 errors.
+- **Miss:** at 1280 (634 px panel), nested rows lose ~18–24 px per level to indentation, so deep subtask names are ~17–20 characters. Returned to developer-2 to reduce the panel-mode indent and/or narrow Status.

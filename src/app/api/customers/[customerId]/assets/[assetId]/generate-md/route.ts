@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roleCan } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { generateMockupSpec } from "@/lib/ai/generate-mockup-spec";
@@ -18,7 +19,7 @@ export async function POST(
 
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
     const myRole = profile?.role;
-    if (myRole !== "admin" && myRole !== "super_admin" && myRole !== "pm" && myRole !== "marketing") {
+    if (!(await roleCan(myRole, "customers.manage_assets"))) {
       return NextResponse.json({ error: "Not permitted to generate mockup specs" }, { status: 403 });
     }
 

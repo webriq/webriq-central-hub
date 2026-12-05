@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roleCan } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import {
   ALLOWED_MIME_TYPES,
@@ -24,7 +25,7 @@ export async function POST(
 
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
     const myRole = profile?.role;
-    if (myRole !== "admin" && myRole !== "super_admin" && myRole !== "pm" && myRole !== "marketing") {
+    if (!(await roleCan(myRole, "customers.manage_assets"))) {
       return NextResponse.json({ error: "Not permitted to upload customer assets" }, { status: 403 });
     }
 

@@ -1,4 +1,5 @@
 import { loadTestScope, notInList } from "@/lib/test-data";
+import { roleCan } from "@/lib/customers/permissions";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
@@ -406,6 +407,14 @@ export async function POST(request: NextRequest) {
     } else {
       if (!body.customer.company_name?.trim()) {
         return NextResponse.json({ error: "company_name is required for a new customer" }, { status: 400 });
+      }
+      // Task 509b — a new company needs customers.create (RLS only lets admin / super_admin / pm insert customers,
+      // so for any other role the insert below would fail with a generic 500).
+      if (!(await roleCan(profile.role, "customers.create"))) {
+        return NextResponse.json(
+          { error: "Only PMs and admins can add a new company. Choose an existing company, or ask a PM to add it first." },
+          { status: 403 }
+        );
       }
       customerId = await generateCustomerId();
       companyName = body.customer.company_name.trim();

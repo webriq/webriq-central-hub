@@ -81,6 +81,22 @@ export const PERMISSIONS = [
   { key: "projects.manage_tasklists", area: "Projects", label: "Create and edit task lists",
     scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all", { hr: "none" }), rlsGated: true },
 
+  // ── Customers (task 509b). Defaults = the pre-509 hard-coded role lists; narrow-only until the RLS migration (509b PR 2). ──
+  { key: "customers.create", area: "Customers", label: "Create customers",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "customers.edit", area: "Customers", label: "Edit customer details and status",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "customers.manage_contacts", area: "Customers", label: "Edit the primary contact",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "customers.manage_products", area: "Customers", label: "Add, remove and edit customer products",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "customers.manage_projects", area: "Customers", label: "Create and edit a customer's projects (customer page)",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "customers.reopen_onboarding", area: "Customers", label: "Reopen a customer's onboarding",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "customers.manage_assets", area: "Customers", label: "Add and upload customer assets (who can see an asset stays per-asset)",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+
   // ── Tickets (src/lib/tickets/permissions.ts) ──
   { key: "tickets.edit", area: "Tickets", label: "Edit ticket details and set any status", own: "tickets they created",
     scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },

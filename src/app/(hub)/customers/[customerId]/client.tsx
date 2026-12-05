@@ -1,6 +1,8 @@
 "use client";
 
 import { uploaderByLabel } from "@/lib/uploads/uploader-label";
+import { usePermissions } from "@/components/permissions-provider";
+import { hasPermission } from "@/lib/permissions/can";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -26,6 +28,7 @@ type NavSection = "company" | "contact" | "products" | "programme" | "assets" | 
 interface CustomerProfileClientProps {
   customer: CustomerRow & { customer_products: CustomerProductRow[] };
   zohoPortalName: string;
+  role: string | null;
 }
 
 const STATUS_CLS_LIGHT: Record<string, string> = {
@@ -152,8 +155,15 @@ interface EditForm {
   daily_token_budget: string;
 }
 
-export default function CustomerProfileClient({ customer, zohoPortalName }: CustomerProfileClientProps) {
+export default function CustomerProfileClient({ customer, zohoPortalName, role }: CustomerProfileClientProps) {
   const router = useRouter();
+  // Task 509b — hide the actions the API would refuse (each key's default = the old pm / admin lists).
+  const perms = usePermissions(role);
+  const canEdit = hasPermission(perms, "customers.edit") || hasPermission(perms, "customers.manage_contacts");
+  const canManageProducts = hasPermission(perms, "customers.manage_products");
+  const canManageProjects = hasPermission(perms, "customers.manage_projects");
+  const canReopen = hasPermission(perms, "customers.reopen_onboarding");
+  const canManageAssets = hasPermission(perms, "customers.manage_assets");
   // Fixed-light — previously read a `theme` preference from usePMSettings/localStorage whose
   // only writer (the pre-migration hub's Settings tab) was retired by task 255, leaving any
   // browser with a stale "dark" value permanently stuck dark here with no way to switch back.
@@ -1738,13 +1748,15 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                 </div>
               </div>
               <div className="flex gap-2.5 flex-wrap">
-                <button
-                  onClick={handleOpenEdit}
-                  className="font-[inherit] py-2 px-4 bg-transparent text-brand text-xs font-semibold border-[1.5px] border-brand rounded-full cursor-pointer hover:bg-brand/5 transition-colors"
-                >
-                  Edit
-                </button>
-                {status === "completed_onboarding" && (
+                {canEdit && (
+                  <button
+                    onClick={handleOpenEdit}
+                    className="font-[inherit] py-2 px-4 bg-transparent text-brand text-xs font-semibold border-[1.5px] border-brand rounded-full cursor-pointer hover:bg-brand/5 transition-colors"
+                  >
+                    Edit
+                  </button>
+                )}
+                {status === "completed_onboarding" && canManageProjects && (
                   <button
                     onClick={() => setActiveSection("projects")}
                     className="font-[inherit] py-2 px-4 bg-green-500 text-white text-xs font-semibold border-none rounded-full cursor-pointer hover:opacity-90 transition-opacity"
@@ -1752,7 +1764,7 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                     Add Project
                   </button>
                 )}
-                {status === "completed_onboarding" ? (
+                {status === "completed_onboarding" ? (canReopen ? (
                   <div className="flex flex-col items-end gap-1">
                     <button
                       onClick={handleReopen}
@@ -1765,7 +1777,7 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                       <span className="text-[11px] text-red-500">{reopenError}</span>
                     )}
                   </div>
-                ) : (status === "onboarding" || status === "inactive") ? (
+                ) : null) : (status === "onboarding" || status === "inactive") ? (
                   <button
                     onClick={handleCopyLink}
                     className={cn(
@@ -1947,7 +1959,7 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
               <>
               <div className="flex items-center justify-between mb-3">
                 <div className={cn(sectionTitleCls, "mb-0")}>Products ({totalProductCount})</div>
-                {availableProducts.length > 0 && productTab === "active" && (
+                {canManageProducts && availableProducts.length > 0 && productTab === "active" && (
                   <button
                     onClick={() => setAddProductOpen(true)}
                     className="text-[11px] font-semibold text-brand border border-brand/30 rounded-full px-3 py-1 hover:bg-brand/5 transition-colors cursor-pointer bg-transparent"
@@ -1984,12 +1996,14 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
               activeProducts.length === 0 ? (
                 <p className="text-[13px] text-slate-400 text-center py-4">
                   No active products yet.{" "}
-                  <button
-                    onClick={() => setAddProductOpen(true)}
-                    className="text-brand bg-transparent border-none cursor-pointer p-0 text-[13px]"
-                  >
-                    Add a product
-                  </button>
+                  {canManageProducts && (
+                    <button
+                      onClick={() => setAddProductOpen(true)}
+                      className="text-brand bg-transparent border-none cursor-pointer p-0 text-[13px]"
+                    >
+                      Add a product
+                    </button>
+                  )}
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -2029,7 +2043,9 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                             <span className={cn("text-sm font-bold", textPrimary)}>{product.product_name}</span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <button
+                            {canManageProducts && (
+<>
+<button
                               onClick={() => handleOpenEditProduct(product)}
                               className="text-[11px] font-medium text-slate-400 hover:text-brand transition-colors px-2 py-1 rounded bg-transparent border-none cursor-pointer"
                               title="Edit product metadata"
@@ -2043,6 +2059,8 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                             >
                               Archive
                             </button>
+</>
+)}
                           </div>
                         </div>
 
@@ -2215,24 +2233,24 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
             <div className={sectionCls}>
               <div className="flex items-center justify-between mb-3.5">
                 <div className={cn(sectionTitleCls, "mb-0")}>Assets ({assets.length})</div>
-                <button
+                {canManageAssets && (<button
                   onClick={() => { setAddAssetError(null); setShowAddAsset(true); }}
                   className="text-[11px] font-semibold text-brand border border-brand/30 rounded-full px-3 py-1 hover:bg-brand/5 transition-colors cursor-pointer bg-transparent"
                 >
                   + Add Asset
-                </button>
+                </button>)}
               </div>
               {assetsLoading ? (
                 <div className="text-[13px] text-slate-400 text-center py-6">Loading…</div>
               ) : assets.length === 0 ? (
                 <div className={cn("text-[13px] text-slate-400 text-center py-6 rounded-lg border border-dashed", isDark ? "bg-white/[0.02] border-white/[0.08]" : "bg-slate-50 border-slate-200")}>
                   No assets yet.{" "}
-                  <button
+                  {canManageAssets && (<button
                     onClick={() => { setAddAssetError(null); setShowAddAsset(true); }}
                     className="text-brand bg-transparent border-none cursor-pointer p-0 text-[13px]"
                   >
                     Add one
-                  </button>
+                  </button>)}
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
@@ -2427,12 +2445,12 @@ export default function CustomerProfileClient({ customer, zohoPortalName }: Cust
                           <p className={cn("text-sm font-semibold", textPrimary)}>{proj.name}</p>
                           <p className="text-[11px] text-slate-400 mt-0.5">{proj.project_type}</p>
                         </div>
-                        <button
+                        {canManageProjects && (<button
                           onClick={() => handleOpenEditProject(proj)}
                           className="text-[11px] font-semibold text-slate-400 hover:text-brand border border-slate-200 rounded-full px-2.5 py-0.5 hover:border-brand/30 transition-colors cursor-pointer bg-transparent shrink-0"
                         >
                           Edit
-                        </button>
+                        </button>)}
                       </div>
                       <div className="flex flex-col gap-1.5 text-xs">
                         {proj.external_project_id && (

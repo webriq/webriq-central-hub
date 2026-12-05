@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
+import { usePermissions } from "@/components/permissions-provider";
+import { hasPermission } from "@/lib/permissions/can";
 import { type Classification, deriveProjectSuffixMulti } from "@/config/customer-phases";
 import TypeConfigCard from "./_type-config-card";
 import PhasesStep from "./_phases-step";
@@ -412,11 +414,13 @@ export default function NewProjectWizard({ role }: { role: string | null }) {
   // phase is an admin/super_admin/marketing action there too, deliberately excluding pm.
   const canManagePhases = role !== "pm" && role !== "developer";
   const router = useRouter();
+  // Task 509b — creating a company needs customers.create (pm / admin by default); marketing may only pick an existing one.
+  const canCreateCompany = hasPermission(usePermissions(role), "customers.create");
 
   const [step, setStep] = useState<Step>(1);
   const [direction, setDirection] = useState<1 | -1>(1);
 
-  const [companyMode, setCompanyMode] = useState<"new" | "existing">("new");
+  const [companyMode, setCompanyMode] = useState<"new" | "existing">(canCreateCompany ? "new" : "existing");
   const [newCompanyName, setNewCompanyName] = useState("");
   const [existingSearch, setExistingSearch] = useState("");
   const [existingMatches, setExistingMatches] = useState<CustomerMatch[]>([]);
@@ -903,7 +907,7 @@ export default function NewProjectWizard({ role }: { role: string | null }) {
                     </div>
 
                     <div className="mb-5 flex w-fit items-center gap-1 rounded-lg bg-[#EDF0F7] p-1">
-                      {(["new", "existing"] as const).map((m) => (
+                      {(canCreateCompany ? (["new", "existing"] as const) : (["existing"] as const)).map((m) => (
                         <button
                           key={m}
                           type="button"
@@ -920,6 +924,9 @@ export default function NewProjectWizard({ role }: { role: string | null }) {
                         </button>
                       ))}
                     </div>
+                    {!canCreateCompany && (
+                      <p className="-mt-2 mb-5 text-xs text-[#5F6A88]">Only PMs and admins can add a new company. Choose an existing company, or ask a PM to add it first.</p>
+                    )}
 
                     <div className="flex flex-col gap-4.5">
                       {companyMode === "new" ? (

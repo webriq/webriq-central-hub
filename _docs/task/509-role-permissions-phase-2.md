@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** refactor (+ migrations, security)
 **Recommended Tier:** deep
-**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05. 509a PR 2 (projects RLS, migration 201) QA PASS (offline + live look-only) and committed 2026-12-05. 509b PR 1 (customer keys, migration 202) implemented in worktree `hub-dev1-509b`: offline QA PASS, live check pending; write-up `_docs/task/509b-pr1-implementation.md`, merged here on commit. 509b PR 2 (migration 203, per-area `rlsConverted(area)`) starts after 509a PR 2 is committed. **509a PR 1 is in PR #5 (open, 2026-12-05).**
+**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05. 509a PR 2 (projects RLS, migration 201) QA PASS (offline + live look-only) and committed 2026-12-05. 509b PR 1 (customer keys, migration 202) QA PASS and committed 2026-12-05. 509b PR 2 (migration 203, per-area `rlsConverted(area)`, customer write RLS, asset UPDATE/DELETE hole, `customer_products` Test User RLS) plan approved 2026-12-05; developer-1 implementing. **509a PR 1 is in PR #5 (open, 2026-12-05).**
 
 ---
 
@@ -150,3 +150,47 @@ Settings grid widening against a real DB, browser QA of tag/edit buttons by role
 - **Q7 (manager):** add `asTestRole` to the products/projects routes, following the CLAUDE.md convention for role-gated customer routes.
 
 - **Import route (Allen, 2026-12-05):** leave `api/onboarding/projects/import` as is. Marketing keeps creating new companies through import (adminClient); the Q3 rule applies to the intake form only.
+## 509b PR 1 implementation (customers: keys, API guards, UI)
+
+**Status:** QA PASS 2026-12-05 (offline + live look-only); committed to `allen-branch` (rebased onto 509a PR 2). Migration 202 is written, not applied; apply it after 196.
+
+Migration 202 is written, not applied.
+
+### What changed
+- Catalog: 7 `customers.*` keys (create, edit, manage_contacts, manage_products, manage_projects, reopen_onboarding, manage_assets); defaults = the old lists (pm; assets pm + marketing). `view_prehandover` skipped (Allen, Q4).
+- `src/lib/customers/permissions.ts`: `roleCan(role, key)`.
+- API: customers POST/PATCH (edit and contact keys checked separately for each part of the body), products POST/DELETE + `[productName]` PATCH (new API gate; it had none), reopen-onboarding, `[id]/projects` POST + `[projectId]` PATCH, five asset routes. products, `[productName]` and `[id]/projects` now use `asTestRole` (Q7).
+- Pages and UI: `/customers/onboard` redirects without `customers.create` (Q5); customer page hides Edit, Add Project, Reopen, product Add/Edit/Archive, project Edit and Add Asset by key (Test Users act as pm on a test customer); the intake wizard offers only "Existing company" without `customers.create`, and `api/onboarding/projects` answers 403 with a clear message instead of a generic 500 (Q3).
+- Migration 202: 35-row seed. Docs: `_docs/context/permissions.md`.
+
+### Reported, not changed
+- `api/onboarding/projects/import` creates companies with adminClient for any role that may import projects, marketing included.
+- Asset and folder PATCH/DELETE, folder POST: visibility only (`allowed_roles`), no write-role check; RLS `customer_assets_insert` is `with check (true)` (task 560).
+- `customer_products` has no Test User RLS policy, so `[productName]` PATCH (user client) is refused for Test Users by RLS.
+- The 508 check now reads every `role_permissions` seed migration from 196 on (196, 200, 201, 202), deduped (done in the rebase onto 509a PR 2).
+
+### Checks
+tsc clean; `next build --webpack`; `509b-customers-permissions.check.ts` (63 cells, 35 seed rows, wiring over 21 routes); 508 and 509a checks; `509b-seed.sql-check.sh` (196 + 200 + 202 on a throwaway Postgres).
+
+### Not live-tested
+Customer page buttons by role, the redirect, the intake error, any customer write.
+
+### QA (2026-12-05): PASS
+- **Offline:**
+  - old rules vs new defaults: identical access for every role, including users with no role;
+  - all 20 signed-in routes still authenticate;
+  - the new `[productName]` PATCH API gate;
+  - the intake 403 message;
+  - the seed SQL check.
+- **Live, look-only** (:3201, Super Admin, production DB, read-only):
+  - /customers and "New Customer";
+  - `/customers/onboard` opens for a role with `customers.create`;
+  - the intake gate is hidden for Super Admin;
+  - Settings → Customers shows all 7 keys with the expected defaults (pm; assets pm + marketing);
+  - the 509a Projects area is intact after the rebase;
+  - 0 console errors.
+
+## Follow-ups noted (2026-12-05)
+- Test-data hiding for `customer_assets` / `customer_asset_folders` of `is_test` customers (no customer join in their RLS today). Left out of 509b PR 2; to become its own task.
+- The `contacts` read policy excludes hr and marketing. Left as is (out of scope).
+

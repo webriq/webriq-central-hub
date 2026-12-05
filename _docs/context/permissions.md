@@ -1,6 +1,6 @@
 # Configurable role permissions (task 508)
 
-Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 (task 508) covers task/ticket edit tiers, MCP connector scopes and sidebar links. Phase 2 (task 509) converts the rest area by area: **509a projects** (API + page keys, PR 1; RLS + widening, PR 2) is done; 509b customers, 509c desk, 509d tasks delete/move and 509e the rest follow. Checks not yet converted are still hard-coded.
+Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 (task 508) covers task/ticket edit tiers, MCP connector scopes and sidebar links. Phase 2 (task 509) converts the rest area by area: **509a projects** (API + page keys, PR 1; RLS + widening, PR 2) is done; **509b customers** (keys, guards and UI, PR 1) is done, its RLS (PR 2) follows; 509c desk, 509d tasks delete/move and 509e the rest follow. Checks not yet converted are still hard-coded.
 
 ## Pieces
 
@@ -34,6 +34,25 @@ Admins change what a role may do in **Settings › Role permissions** without a 
 - **RLS (migration 201, written not applied):** `projects` INSERT/UPDATE/DELETE policies use `my_permission()`; SELECT is unchanged. `projects_guard_update` (BEFORE UPDATE) checks what one UPDATE policy can't: crossing `archived` needs `projects.archive`, soft-delete/restore of `deleted` needs `projects.delete`, `tags` needs `projects.manage_tags`, any other column or plain status change needs `projects.edit`. The trigger is bypassed for every non-`authenticated`/`anon` session (service_role = adminClient, cron, SECURITY DEFINER) and for Test Users on `is_test` rows. `project_phases_write` / `project_deliverables_write`: only the `source <> 'programme'` branch uses the keys; the programme branch is still `admin/super_admin/marketing` (task 429 starts from 201's text, not 160's). Default behaviour is unchanged except marketing can no longer archive, soft-delete or hard-delete through RLS (the API already refused all three).
 - **Still hard-coded:** programme `WRITE_ROLES` (task 429), merge tables' RLS (180), tab writes/project view, the `LIST_CREATE_ROLES` list in `lib/tasks/phase-tasklist.ts` (509d).
 - Check: `npx tsx _docs/task/509a-projects-permissions.check.ts` (old-rule vs `can()` equivalence for every role incl. null × creator × key) `bash _docs/task/509a-seed.sql-check.sh <scratch-dir>` (migrations 196 + 200 on a throwaway Postgres) and `bash _docs/task/509a-pr2-rls.sql-check.sh <scratch-dir>` (migration 201 per-role RLS matrix: old vs new policies, programme rows, narrowed/widened cells, Test Users, service_role, 201 without 200, rollback).
+
+## Customers keys (task 509b, PR 1)
+
+| Key | Scopes | Defaults (= the old lists) | Enforced in |
+|---|---|---|---|
+| `customers.create` | all/none | pm | `POST api/customers`, `/customers/onboard` page (redirect), the intake's "New company" (`api/onboarding/projects` + wizard) |
+| `customers.edit` | all/none | pm | `PATCH api/customers/[id]` (name, status, tone, automation, budget), customer page Edit button |
+| `customers.manage_contacts` | all/none | pm | the primary-contact part of customer PATCH (`contact_name` / `contact_email`) |
+| `customers.manage_products` | all/none | pm | products POST/DELETE, `products/[productName]` PATCH (it had no API check before; RLS was the only gate), customer page product buttons |
+| `customers.manage_projects` | all/none | pm | `[id]/projects` POST, `[id]/projects/[projectId]` PATCH. Separate from `projects.create` / `projects.edit` (those include marketing) |
+| `customers.reopen_onboarding` | all/none | pm | `reopen-onboarding` POST, "Reopen for Update" button |
+| `customers.manage_assets` | all/none | pm, marketing | assets POST, upload, upload/sign, content PATCH, generate-md, Add Asset buttons |
+
+- Who may *see* or alter a restricted asset stays per-asset (`allowed_roles` / `allowed_user_ids`): a documented exception, not a key.
+- `products`, `products/[productName]` and `[id]/projects` now run `asTestRole()` (task 476) before the key, so a Test User acts as pm on a test customer. `customer_products` has no Test User RLS policy, so the `[productName]` PATCH (user client) is still refused by RLS for them.
+- A new company in the project intake needs `customers.create`: the wizard offers only "Existing company" without it, and the API answers 403 with that explanation instead of a generic 500. (`api/onboarding/projects/import` still creates companies with adminClient for any role that may import projects; reported, unchanged.)
+- Still hard-coded: client-isolation, the public onboarding form, credential assets, the pre-handover customer visibility rule (`canSeeHiddenCustomers`), programme `customer_phases` / `customer_deliverables` (task 429).
+- Narrow-only until 509b PR 2 converts the `customers`, `contacts` and `customer_products` write policies (migration 203). Seed: migration 202 (written, not applied).
+- Checks: `npx tsx _docs/task/509b-customers-permissions.check.ts` (old lists vs `can()`, 63 cells, seed, wiring) and `bash _docs/task/509b-seed.sql-check.sh <scratch-dir>` (196 + 200 + 202).
 
 ## Rules
 

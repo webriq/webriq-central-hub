@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roleCan } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { ASSET_UPLOADER_SELECT, withUploaderName } from "@/lib/uploads/asset-uploader";
@@ -90,7 +91,7 @@ export async function POST(
     // assets skip that step and had zero server-side gating here — any authenticated user,
     // including client, could attach a fake credential/link to any customer_id.
     const myRole = await getRequesterRole(supabase, user.id);
-    if (!["admin", "super_admin", "pm", "marketing"].includes(myRole ?? "")) {
+    if (!(await roleCan(myRole, "customers.manage_assets"))) {
       return NextResponse.json({ error: "Not permitted to create customer assets" }, { status: 403 });
     }
 
