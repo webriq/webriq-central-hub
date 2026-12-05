@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** enhancement
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 **Builds on:** 467 (nested subtasks, currently in Testing). Land after 467.
 
 ---
@@ -235,3 +235,7 @@ PASS
 ## Post-Gate UI Fix (2026-11-12, requested by user)
 - The subtask detail header ran the back link ("← {project}") and 467's "Subtask of {parent}" link together on one line with no gap. In both `_task-detail.tsx` files (v2 + legacy) they are now one flex breadcrumb row with a `/` separator: `← Project / Subtask of **Parent title**`. The parent title is truncated, with the full text in `title`. Both links keep their targets.
 - `npx tsc --noEmit` and `npx eslint` on both files: PASS. Visual check pending in the browser.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. The subtask-permission check passes. Time logs show the parent task link (7 on Dec 4), and the tasks API excludes subtasks. Not run: A3–A6, A9 (a developer session plus writes).

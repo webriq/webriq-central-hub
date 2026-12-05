@@ -4,7 +4,7 @@
 **Priority:** LOW
 **Type:** feature (migration, written-not-applied)
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 **Follows:** 481 (List default, client-only view switch)
 
 ---
@@ -233,3 +233,7 @@ PASS
 
 ### Required Fixes
 - None.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. Migration 182 is applied (own-row RLS). The saved view is restored, `?view=` wins, legacy sends no PUT, and a failed PUT degrades silently. Not run: A4–A8 (writes and non-GET probes).

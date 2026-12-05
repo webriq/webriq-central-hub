@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement (follow-up to 464)
 **Recommended Tier:** fast
-**Status:** Planned
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 
 ---
 
@@ -298,3 +298,7 @@ PASS
 
 ### Required Fixes
 - None.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. 371/372 native Zoho docs are in Files with Office extensions and MIME types, and 0 duplicates. The one missing is a 0-byte Zoho export (the known empty-download class). The preview opens through the Office viewer. Not run: the AC3 dry run (needs a Zoho token) and the AC9 upload (a write). Nit: the preview modal has no Download control.

@@ -96,3 +96,10 @@ Not verified: live production RLS. Helper-based checks and about 26 page redirec
 
   Other roles live: not verifiable with one session; covered by the code read and the matrix.
 - **Note:** an admin edit to a projects.* cell made before 200 is applied survives 200 (`on conflict do nothing`).
+
+## 509a PR 2 decisions (Allen, 2026-12-05)
+- **E1:** `projects.manage_tags` defaults to pm + marketing, matching today's RLS.
+- **E2:** `projects.set_owner` ceiling for pm is `all`. The default stays `own`.
+- **E3:** task-list table RLS goes in 509a. `LIST_CREATE_ROLES` on task move goes in 509d.
+- **E4 (manager):** an "RLS converted" probe gates widening. It is cached only on success; when the probe fails, the grid stays narrow-only.
+- 201 must include 200's seed idempotently (or refuse to run without it), because SQL `my_permission()` returns `none` for a missing row.

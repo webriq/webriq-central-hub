@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** feature
 **Recommended Tier:** deep (RLS changes on core tables, app-level access gates across many routes)
-**Status:** Testing (rev 4)
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 
 ---
 
@@ -492,3 +492,7 @@ PASS
 
 ### Required Fixes
 - None.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. The search check passes. 4 restrictive + 10 permissive test policies and both triggers exist, and `vw_hub_metrics` filters on is_test. The Settings boxes show the 1 test user and 2 test projects. Search sends one GET per pause, encoded. Not run: A2–A11, A15–A19 (writes or other roles). Finding (508, not 476): the Role permissions table overflows sideways at 375 px, filed as 557.

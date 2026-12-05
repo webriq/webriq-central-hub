@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** feature
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 
 ---
 
@@ -358,3 +358,7 @@ PASS
 
 ### Required Fixes
 - None.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. 11 checks pass. Production has 20 task and 94 ticket mention notifications, with 0 self-notifications and 0 bad links. Mentions render with the `mention` class. The write test (466 only) is approved by Allen and runs separately.

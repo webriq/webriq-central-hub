@@ -3,7 +3,7 @@
 **Created:** 2026-12-05
 **Priority:** LOW
 **Type:** Enhancement (layout shift), follow-up to 554
-**Status:** Planned
+**Status:** Assigned to developer-2 (2026-12-05, standing auto-assign). Plan first.
 **Source:** QA of 554 (2026-12-05), gaps 1 and 2.
 
 ## Facts

@@ -1,7 +1,7 @@
 # 486 — "General" task list: move every task with no task list into it, and default new tasks to it
 
 **Priority:** MEDIUM · **Type:** enhancement + data backfill (migration, written-not-applied) · **Recommended Tier:** `deep` · **Date:** 2026-11-18
-**Status:** Testing — implemented 2026-11-18; migration 183 written, not applied
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 
 ## Overview
 
@@ -348,3 +348,7 @@ PASS (after two fixes made during the gate, below)
 - Verification: `.sql-check.mjs` ALL CHECKS PASS, `.priv-check.mjs` PRIV PASS, rollback PASS; tsc 1 error (pre-existing, unchanged); eslint pass;
   browser `7149F820-PROJ-01` (pre-apply) 2 "General" groups (2/12) → **1 group (14)**.
 - Acceptance check 6 now means "Generals of any phase": `select project_id, count(*) from project_deliverables where lower(trim(name))='general' and source <> 'programme' group by 1 having count(*) > 1;` → 0 rows post-apply (pre-existing duplicates are merged, no exception).
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. Migration 183 is applied: 0 tasks without a list and 0 duplicate Generals, and the triggers and functions exist. 7 projects created after 183 have no General yet, which is by design (it's created on the first task). The UI has no 'No Tasklist' group, and New Task defaults to General. Not run: write ACs and the PGlite checks (they'd need a package install).

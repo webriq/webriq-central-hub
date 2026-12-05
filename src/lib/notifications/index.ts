@@ -1,5 +1,6 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { sendPushNotification } from "@/lib/push";
+import { filterRecipientsForProject } from "@/lib/test-data";
 
 export type NotificationPayload = {
   type: string;
@@ -68,5 +69,7 @@ export async function notifyProjectMembers(
 
   if (!members || members.length === 0) return;
 
-  await Promise.all(members.map((m) => createNotification(m.user_id, payload)));
+  // Task 558 — a test project's events reach only Test Users.
+  const recipients = await filterRecipientsForProject(members.map((m) => m.user_id), projectId);
+  await Promise.all(recipients.map((id) => createNotification(id, payload)));
 }

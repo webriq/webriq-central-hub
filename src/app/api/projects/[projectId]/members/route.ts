@@ -15,6 +15,7 @@ import {
   phaseHasMembers,
 } from "@/lib/programme/phase-membership";
 import { createNotification } from "@/lib/notifications";
+import { filterRecipientsForProject } from "@/lib/test-data";
 import { projectResolverHref } from "@/app/(hub)/projects/_classification-tabs";
 
 // Task 153 — project-level membership (requirement 6). Gates visibility on the Onboarding
@@ -107,7 +108,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const url = project?.project_id ? projectResolverHref(project.project_id) : undefined;
       const addedNames = addedIds.map((id) => addedProfiles?.find((p) => p.id === id)?.full_name ?? "Unnamed");
 
-      await Promise.all(addedIds.map((id) => createNotification(id, {
+      // Task 558 — one lookup for the whole event: a test project notifies only Test Users.
+      const otherMemberIds = (allMembers ?? [])
+        .map((m) => m.user_id)
+        .filter((id) => id !== user.id && !addedIds.includes(id));
+      const allowed = new Set(await filterRecipientsForProject([...addedIds, ...otherMemberIds], projectId));
+
+      await Promise.all(addedIds.filter((id) => allowed.has(id)).map((id) => createNotification(id, {
         type: "project_collaborator_added",
         title: "Added as collaborator",
         body: `${actorName} has added you as a collaborator on ${projectName}.`,
@@ -115,12 +122,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         actorId: user.id,
       })));
 
-      const otherMemberIds = (allMembers ?? [])
-        .map((m) => m.user_id)
-        .filter((id) => id !== user.id && !addedIds.includes(id));
-      if (otherMemberIds.length > 0) {
+      const notifyOthers = otherMemberIds.filter((id) => allowed.has(id));
+      if (notifyOthers.length > 0) {
         const noun = addedNames.length === 1 ? "collaborator" : "collaborators";
-        await Promise.all(otherMemberIds.map((id) => createNotification(id, {
+        await Promise.all(notifyOthers.map((id) => createNotification(id, {
           type: "project_collaborator_added",
           title: "Collaborator added",
           body: `${actorName} has added ${formatNameList(addedNames)} as ${noun} on ${projectName}.`,
@@ -203,7 +208,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const projectName = project?.name ?? "this project";
       const url = project?.project_id ? projectResolverHref(project.project_id) : undefined;
 
-      if (targetUserId !== user.id) {
+      const otherMemberIds = (allMembers ?? [])
+        .map((m) => m.user_id)
+        .filter((id) => id !== user.id && id !== targetUserId);
+      // Task 558 — one lookup for the whole event: a test project notifies only Test Users.
+      const allowed = new Set(await filterRecipientsForProject([targetUserId, ...otherMemberIds], projectId));
+
+      if (targetUserId !== user.id && allowed.has(targetUserId)) {
         await createNotification(targetUserId, {
           type: "project_owner_changed",
           title: "Project owner changed",
@@ -213,10 +224,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         });
       }
 
-      const otherMemberIds = (allMembers ?? [])
-        .map((m) => m.user_id)
-        .filter((id) => id !== user.id && id !== targetUserId);
-      await Promise.all(otherMemberIds.map((id) => createNotification(id, {
+      await Promise.all(otherMemberIds.filter((id) => allowed.has(id)).map((id) => createNotification(id, {
         type: "project_owner_changed",
         title: "Project owner changed",
         body: `${actorName} has changed the ownership of ${projectName} to ${newOwnerName}.`,

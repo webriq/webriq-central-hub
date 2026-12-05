@@ -1,6 +1,6 @@
 # 471: Blank lines in posted comments collapse (editor ≠ rendered spacing)
 
-**Status:** Planned
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 **Priority:** MEDIUM
 **Type:** bugfix
 **Recommended Tier:** fast
@@ -181,3 +181,7 @@ A blank line made with Shift+Enter, or pasted as a `<br>`, is stored as a hard b
 
 ### Operator Steps
 - None: merge is enough. `_pm-shared.tsx` is imported by many pages, but the existing export is unchanged, so only the 6 comment views see a difference.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. `[&_p:empty]:min-h-lh` is in all 6 comment renderers, and the check passes. Posted comments show their empty paragraphs at 21 px. Zoho div comments are unchanged. Not run: posting and editing (composer).

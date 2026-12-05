@@ -1,4 +1,5 @@
 import { adminClient } from "@/lib/supabase/admin";
+import { filterRecipients, flagsAppliedFromProbe } from "@/lib/test-recipients";
 
 // Task 476 — Test Users / Test Companies / Test Projects. Server-only (uses adminClient).
 // RLS (migration 181) already hides test rows from non-test users. Dashboards and metrics exclude
@@ -105,4 +106,34 @@ export function notInList(ids: string[]): string {
 // PostgREST `in` list for `.not(col, "in", inList(ids))`. Values are quoted so text ids are safe.
 function inList(ids: string[]): string {
   return `(${ids.map((id) => `"${id.replace(/"/g, "")}"`).join(",")})`;
+}
+
+// Task 558 — drop notification recipients who may not see the project: for an is_test project only
+// Test Users stay. `projectId` is the project's UUID. See test-recipients.ts for the fail-closed rule; the 181 probe is strict too (testFlagsAppliedStrict).
+// Strict probe for notification filtering: `testFlagsApplied()` turns any error into "not applied", which
+// would make the filter a no-op on a transient failure. Here only a missing column/table means unapplied;
+// any other error throws (see flagsAppliedFromProbe).
+let flagsConfirmed = false;
+async function testFlagsAppliedStrict(): Promise<boolean> {
+  if (flagsConfirmed) return true;
+  const { error } = await adminClient.from("projects").select("is_test").limit(0);
+  const applied = flagsAppliedFromProbe(error);
+  if (applied) flagsConfirmed = true;
+  return applied;
+}
+
+export function filterRecipientsForProject(userIds: string[], projectId: string | null | undefined): Promise<string[]> {
+  return filterRecipients(userIds, projectId, {
+    flagsApplied: testFlagsAppliedStrict,
+    isTestProject: async (id) => {
+      const { data, error } = await adminClient.from("projects").select("is_test").eq("id", id).maybeSingle();
+      if (error) throw error;
+      return (data as { is_test?: boolean } | null)?.is_test === true;
+    },
+    testUserIds: async (ids) => {
+      const { data, error } = await adminClient.from("profiles").select("id").in("id", ids).eq("is_test_user", true);
+      if (error) throw error;
+      return (data ?? []).map((r) => r.id);
+    },
+  });
 }

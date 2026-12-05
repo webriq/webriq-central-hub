@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** enhancement
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Testing: QA FAIL on A6 (2026-12-05, Task Name column squashed). Fix in 556; everything else passed look-only.
 **Builds on:** 467 (Subtasks tab) and 469 (assignee subtask permission), both in Testing. Land after 469.
 
 ---
@@ -241,3 +241,13 @@ PASS
 - The empty state is now icon + one line; its action is the top-right button. Same gate (`canAdd`, depth cap).
 - `npx tsc --noEmit` and `npx eslint` on the file: PASS. Visual check pending.
 - Follow-up (same day, user): the button is now blue to match the Task Details "Add Time Log" button (`bg-[#007BFF] hover:bg-[#0063D6]`, same pill and padding, `_task-time-logs.tsx:114`) instead of brand-orange.
+
+
+## QA, Testing backlog (2026-12-05): FAIL on A6
+- **Passed:**
+  - A1: the task-sort check passes.
+  - A3: all files are under the caps.
+  - A4: on EBCF833002-T0096 (168 subtasks, 3 levels) the tab shows a listing-style table, with no Task List rows and children indented 24 px.
+  - A5: the sort headers toggle (the data can't show a reorder).
+- **A6 FAIL:** the Task Name column is squashed. Titles show as "T…" at 1440, name links are 23–34 px wide at 1280, and the hours column is clipped. There's no horizontal scroll inside the card. Fix: **556**.
+- **Not run:** A7 timer, A9 bulk delete, A10 as an assignee developer, A11 empty state.
