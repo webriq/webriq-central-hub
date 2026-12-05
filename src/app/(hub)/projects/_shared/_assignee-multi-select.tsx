@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { restoreFocusToTrigger } from "./_modal-escape";
 import { usePopoverPosition, POPOVER_ROOT_ATTR } from "./_use-popover-position";
 
 // Task 351 — the one assignee control for the Tasks + Issues listings, the Issue Detail page,
@@ -131,6 +132,7 @@ export function AssigneeMultiSelect({
   const names = selectedResolved.map((s) => s.full_name ?? "Unknown");
 
   function close() {
+    restoreFocusToTrigger(panelRef.current, triggerRef.current);
     setOpen(false);
     setQuery("");
   }

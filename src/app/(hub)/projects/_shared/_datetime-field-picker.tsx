@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { DayPicker, type DayButtonProps } from "react-day-picker";
 import { CalendarClock } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { restoreFocusToTrigger } from "./_modal-escape";
 import { usePopoverPosition, POPOVER_ROOT_ATTR } from "./_use-popover-position";
 
 // Combined Start/Due date+time field for the New Task modal (task 274, requirement 7) — a single
@@ -149,10 +150,10 @@ export function DateTimeFieldPicker({
     function handleOutside(e: MouseEvent) {
       const t = e.target as Node;
       if (triggerRef.current?.contains(t) || panelRef.current?.contains(t)) return;
-      setOpen(false);
+      close();
     }
     function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") close();
     }
     document.addEventListener("mousedown", handleOutside);
     document.addEventListener("keydown", handleKey);
@@ -161,6 +162,11 @@ export function DateTimeFieldPicker({
       document.removeEventListener("keydown", handleKey);
     };
   }, [open]);
+
+  function close() {
+    restoreFocusToTrigger(panelRef.current, triggerRef.current);
+    setOpen(false);
+  }
 
   function toggleOpen() {
     if (disabled) return;
@@ -196,6 +202,8 @@ export function DateTimeFieldPicker({
         ref={triggerRef}
         type="button"
         onClick={toggleOpen}
+        aria-haspopup="dialog"
+        aria-expanded={open}
         disabled={disabled}
         className={cn(
           "w-full flex items-center gap-2 px-3 py-2 rounded-[10px] border text-[13px] outline-none transition-colors cursor-pointer text-left",

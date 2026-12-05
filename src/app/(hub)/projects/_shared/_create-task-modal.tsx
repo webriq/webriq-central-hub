@@ -10,6 +10,7 @@ import { TaskDescriptionEditor } from "./_task-description-editor";
 import { TaskAttachmentPicker } from "./_task-attachment-picker";
 import { useUploadQueue, UploadQueuePanel, uploadViaSignedUrl } from "./_attachment-dropzone";
 import { extensionInfoFor } from "@/config/attachment-types";
+import { shouldCloseOnEscape, dialogHasOpenPopup } from "./_modal-escape";
 import { SearchableSelect } from "./_searchable-select";
 import { AssigneeMultiSelect } from "./_assignee-multi-select";
 import { DateTimeFieldPicker } from "./_datetime-field-picker";
@@ -119,6 +120,11 @@ export function CreateTaskModal({
     }).then(() => undefined);
   });
   const uploading = createdTask !== null;
+
+  // Task 563 — return focus to whatever opened the modal (if it is still on the page).
+  // Captured during the first render, before the title input's autoFocus runs in the commit.
+  const [opener] = useState(() => (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  useEffect(() => () => { if (opener?.isConnected) opener.focus(); }, [opener]);
   const allSettled = uploadQueue.items.length > 0 && uploadQueue.items.every((it) => it.status !== "uploading");
   const hasFailures = uploadQueue.items.some((it) => it.status === "error");
 
@@ -249,11 +255,17 @@ export function CreateTaskModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1533]/40 p-4" onClick={uploading ? undefined : onClose}>
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-task-modal-title"
+        onKeyDown={(e) => {
+          if (shouldCloseOnEscape({ key: e.key, defaultPrevented: e.defaultPrevented, busy: uploading || saving, popupOpen: dialogHasOpenPopup(e.currentTarget) })) onClose();
+        }}
         className="w-full max-w-2xl rounded-[14px] bg-white shadow-xl border border-[#E2E7F2] overflow-hidden max-h-[90vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#EDF0F7] shrink-0">
-          <h2 className="text-[15px] font-semibold text-[#0B1533]">{parent ? "New Subtask" : "New Task"}</h2>
+          <h2 id="create-task-modal-title" className="text-[15px] font-semibold text-[#0B1533]">{parent ? "New Subtask" : "New Task"}</h2>
           {!uploading && (
             <button onClick={onClose} className="p-1 rounded-md text-[#5F6A88] hover:text-[#0B1533] hover:bg-[#F4F6FB] cursor-pointer transition-colors">
               <X size={16} />

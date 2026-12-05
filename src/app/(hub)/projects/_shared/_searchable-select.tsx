@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { restoreFocusToTrigger } from "./_modal-escape";
 import { usePopoverPosition, POPOVER_ROOT_ATTR } from "./_use-popover-position";
 
 // Searchable dropdown for the New Task modal's Milestone/Tasklist/Assignee fields (task 274).
@@ -55,6 +56,7 @@ export function SearchableSelect({
   const pos = usePopoverPosition(open, triggerRef, panelRef, 200);
 
   function close() {
+    restoreFocusToTrigger(panelRef.current, triggerRef.current);
     setOpen(false);
     setQuery("");
   }
