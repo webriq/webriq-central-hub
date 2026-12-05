@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { roleCan } from "@/lib/customers/permissions";
+import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/types/database";
@@ -205,7 +205,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    if (!(await roleCan(await getRequesterRole(supabase, user.id), "customers.manage_assets"))) {
+    if (!(await canManageAssets(await getRequesterRole(supabase, user.id), user.id, (await params).customerId))) {
       return NextResponse.json({ error: "Not permitted to create folders" }, { status: 403 });
     }
 

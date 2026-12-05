@@ -108,7 +108,10 @@ const needs: Record<string, string> = {
   "src/app/(hub)/customers/onboard/page.tsx": "customers.create",
   "src/app/api/onboarding/projects/route.ts": "customers.create",
 };
-for (const [f, key] of Object.entries(needs)) assert.ok(readFileSync(f, "utf8").includes(`"${key}"`), `${f} enforces ${key}`);
+for (const [f, key] of Object.entries(needs)) {
+  const src = readFileSync(f, "utf8");
+  assert.ok(src.includes(`"${key}"`) || (key === "customers.manage_assets" && src.includes("canManageAssets(")), `${f} enforces ${key}`);
+}
 assert.ok(readFileSync("src/app/api/customers/[customerId]/route.ts", "utf8").includes('"customers.manage_contacts"'), "customer PATCH checks the contact key too");
 // The two routes that had no API role check now run asTestRole (task 476) before the key.
 for (const f of ["src/app/api/customers/[customerId]/products/route.ts", "src/app/api/customers/[customerId]/products/[productName]/route.ts", "src/app/api/customers/[customerId]/projects/route.ts"]) {
@@ -116,7 +119,8 @@ for (const f of ["src/app/api/customers/[customerId]/products/route.ts", "src/ap
 }
 
 // Asset/folder writes: every mutating handler gates on the key; folder provisioning uses adminClient behind a staff + visibility check.
-const countKey = (f: string) => (readFileSync(f, "utf8").match(/roleCan\([^\n]*"customers\.manage_assets"\)/g) ?? []).length;
+// Task 562: the write gates go through canManageAssets() (asTestRole, then the key); roleCan stays for the other keys.
+const countKey = (f: string) => (readFileSync(f, "utf8").match(/canManageAssets\(/g) ?? []).length;
 assert.equal(countKey("src/app/api/customers/[customerId]/assets/route.ts"), 2, "asset POST and DELETE");
 assert.equal(countKey("src/app/api/customers/[customerId]/assets/[assetId]/route.ts"), 1, "asset PATCH");
 assert.equal(countKey("src/app/api/customers/[customerId]/assets/folders/[folderId]/route.ts"), 2, "folder PATCH and DELETE");
@@ -126,5 +130,13 @@ assert.ok(folders.includes("provisionAndBackfill(adminClient"), "system tree is 
 assert.ok(folders.indexOf('.from("customers")') < folders.indexOf("provisionAndBackfill(adminClient"), "customer visibility is checked before provisioning");
 assert.ok(!/canWriteFolders|FOLDER_WRITE_ROLES/.test(folders), "no leftover inline folder role list");
 assert.ok(!/export async function DELETE/.test(readFileSync("src/app/api/customers/[customerId]/route.ts", "utf8")), "no customer hard-delete API route exists (RLS delete is admin-only)");
+
+assert.ok(/asTestRole\(\{ role \}, userId, \{ customerId \}\)/.test(readFileSync("src/lib/customers/permissions.ts", "utf8")) && readFileSync("src/lib/customers/permissions.ts", "utf8").includes('"customers.manage_assets"'), "canManageAssets = asTestRole + the key");
+for (const f of ["upload/route.ts", "upload/sign/route.ts", "[assetId]/content/route.ts", "[assetId]/generate-md/route.ts"]) {
+  assert.equal(countKey("src/app/api/customers/[customerId]/assets/" + f), 1, `${f} gates on canManageAssets`);
+}
+for (const f of walk("src/app/api/customers/[customerId]/assets").filter((x) => x.endsWith("route.ts"))) {
+  assert.ok(!/roleCan\([^\n]*"customers\.manage_assets"/.test(readFileSync(f, "utf8")), `${f}: no raw-role manage_assets gate left`);
+}
 
 console.log(`509b customers permissions: all checks passed (${cells} equivalence cells, ${seeded.length} seed rows, ${routeFiles.length} routes scanned)`);
