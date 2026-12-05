@@ -113,3 +113,5 @@ Not verified: live production RLS. Helper-based checks and about 26 page redirec
 - **Q5 (manager):** add a server redirect on `/customers/onboard` for roles without `customers.create`.
 - **Q6 (manager):** `customers.manage_projects` stays separate from `projects.*`.
 - **Q7 (manager):** add `asTestRole` to the products/projects routes, following the CLAUDE.md convention for role-gated customer routes.
+
+- **Import route (Allen, 2026-12-05):** leave `api/onboarding/projects/import` as is. Marketing keeps creating new companies through import (adminClient); the Q3 rule applies to the intake form only.

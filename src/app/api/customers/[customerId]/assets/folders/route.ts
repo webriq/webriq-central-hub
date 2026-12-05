@@ -9,6 +9,14 @@ async function getRequesterRole(supabase: Awaited<ReturnType<typeof createClient
   return profile?.role ?? null;
 }
 
+// Task 560 — roles that may create folders: staff only (explicit allow-list, so a client or an
+// unknown/null role is denied). Mirrors the customer_asset_folders INSERT policy (migration 204).
+// Task 509b PR 2 tightens this further via a permission key.
+const FOLDER_WRITE_ROLES = ["admin", "super_admin", "pm", "marketing", "developer", "hr"];
+function canWriteFolders(role: string | null): boolean {
+  return !!role && FOLDER_WRITE_ROLES.includes(role);
+}
+
 // Mirror of assets/route.ts's canSeeAsset() (task 138) — same OR-combined role/user
 // semantics, applied to folders (task 144). No inheritance: a folder's own
 // allowed_roles/allowed_user_ids governs only that folder, not its files or nested
@@ -155,7 +163,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: "projectId and phaseNumber query params are required" }, { status: 400 });
     }
 
-    await provisionAndBackfill(supabase, customerId, projectId, phaseNumber);
+    // Task 560 — lazy provisioning inserts rows, which RLS now limits to staff. A client just reads
+    // what exists (empty until staff open the tab) instead of getting a 500.
+    const myRole = await getRequesterRole(supabase, user.id);
+    if (canWriteFolders(myRole)) await provisionAndBackfill(supabase, customerId, projectId, phaseNumber);
 
     const { data, error } = await supabase
       .from("customer_asset_folders")
@@ -169,7 +180,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: "Failed to fetch folders" }, { status: 500 });
     }
 
-    const myRole = await getRequesterRole(supabase, user.id);
     const visible = (data ?? []).filter((f) => canSeeFolder(myRole, user.id, f.allowed_roles, f.allowed_user_ids));
     return NextResponse.json(visible);
   } catch (err) {
@@ -185,6 +195,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    if (!canWriteFolders(await getRequesterRole(supabase, user.id))) {
+      return NextResponse.json({ error: "Not permitted to create folders" }, { status: 403 });
+    }
 
     const { customerId } = await params;
     const body = await request.json();
