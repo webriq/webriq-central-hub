@@ -21,8 +21,9 @@ for (const k of keys) assert.ok(!/^(users|roles|admin|test_data|credentials|zoho
 // Every MCP scope has a catalog key.
 for (const s of MCP_SCOPES) assert.ok(keys.includes(`mcp.${s.replace(/[:-]/g, "_")}` as never), `catalog key for ${s}`);
 
-// ── Seed in migrations 196 + 200 = catalog defaults (200 added the `projects.*` keys, task 509a) ──
-const seedBlock = ["196_role_permissions.sql", "200_role_permissions_projects_seed.sql"]
+// ── Seed in migrations 196 + 201 = catalog defaults (200 and 201 add the `projects.*` keys, task 509a; 201 repeats 200's rows so
+// the apply order can't matter, hence 196 + 201 here and 509a's own check for 200) ──
+const seedBlock = ["196_role_permissions.sql", "201_projects_rls_my_permission.sql"]
   .map((f) => readFileSync(`supabase/migrations/${f}`, "utf8"))
   .map((sql) => sql.slice(sql.indexOf("insert into public.role_permissions"), sql.indexOf("on conflict (role, action) do nothing")))
   .join("\n");

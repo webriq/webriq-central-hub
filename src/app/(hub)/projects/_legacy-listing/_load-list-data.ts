@@ -54,9 +54,9 @@ export async function loadLegacyProjectsList(params: LegacyListParams): Promise<
     ? await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
     : null;
   const role = profileRes?.data?.role;
-  const canManageTags = role === "admin" || role === "pm" || role === "super_admin";
-  const canCreateProject = role === "admin" || role === "pm" || role === "super_admin";
   const rolePerms = await loadPermissions(role);
+  const canManageTags = hasPermission(rolePerms, "projects.manage_tags");
+  const canCreateProject = hasPermission(rolePerms, "projects.create");
   const canDeleteProjects = hasPermission(rolePerms, "projects.delete");
 
   const developerProjectIds = role === "developer" && user

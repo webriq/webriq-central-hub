@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** refactor (+ migrations, security)
 **Recommended Tier:** deep
-**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05. 509a PR 2 (projects RLS, migration 201) and 509b PR 1 (customer keys, migration 202) implemented 2026-12-05 in worktrees `hub-dev1-509a-pr2` and `hub-dev1-509b`; offline QA PASS for both; the live look-only browser checks wait on the QA login (Allen's magic-link OK must reach the QA session directly). Their write-ups are in `_docs/task/509a-pr2-implementation.md` and `_docs/task/509b-pr1-implementation.md`, merged here on commit. 509b PR 2 (migration 203, per-area `rlsConverted(area)`) starts after 509a PR 2 is committed.
+**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05. 509a PR 2 (projects RLS, migration 201) QA PASS (offline + live look-only) and committed 2026-12-05. 509b PR 1 (customer keys, migration 202) implemented in worktree `hub-dev1-509b`: offline QA PASS, live check pending; write-up `_docs/task/509b-pr1-implementation.md`, merged here on commit. 509b PR 2 (migration 203, per-area `rlsConverted(area)`) starts after 509a PR 2 is committed. **509a PR 1 is in PR #5 (open, 2026-12-05).**
 
 ---
 
@@ -103,6 +103,41 @@ Not verified: live production RLS. Helper-based checks and about 26 page redirec
 - **E3:** task-list table RLS goes in 509a. `LIST_CREATE_ROLES` on task move goes in 509d.
 - **E4 (manager):** an "RLS converted" probe gates widening. It is cached only on success; when the probe fails, the grid stays narrow-only.
 - 201 must include 200's seed idempotently (or refuse to run without it), because SQL `my_permission()` returns `none` for a missing row.
+
+## 509a PR 2 implementation (projects RLS on `my_permission()`)
+
+**Status:** QA PASS 2026-12-05; committed to `allen-branch`. Migration 201 is written, not applied. Apply it after 196, 181 and 160; it includes 200's seed, so the order of 200 and 201 doesn't matter. Then the Projects actions can be widened in Settings.
+
+Migration 201 is written, not applied.
+
+### What changed
+- Catalog: 4 new keys `projects.edit` (pm, marketing), `projects.manage_tags` (pm, marketing: E1), `projects.manage_milestones` (pm), `projects.manage_tasklists` (pm). New per-key `ceiling` + `rlsGated` on `PermissionDef`; `validateCell(..., rlsConverted)` (E4). set_owner ceiling `all`, default `own` (E2). merge stays narrow-only. hr is capped at `none` for milestones/tasklists (no read access).
+- `rlsConverted()` (`load.ts`): calls `projects_rls_converted()` (created by 201). Cached only on success; any failure = narrow-only. Used by the Settings PATCH route and the Settings page/grid.
+- API: `PATCH v2/projects/[id]` (tags → manage_tags, other fields and non-archive status changes → edit, archive crossing → archive); tasklists POST and PATCH → manage_tasklists; legacy listing `canManageTags` / `canCreateProject` → keys. Milestone routes rely on RLS (unchanged).
+- Migration 201: seeds all 10 `projects.*` keys (50 rows, includes 200's, so apply order can't matter; fails loudly if 196/181/160 are missing); `projects` INSERT/UPDATE/DELETE policies; `projects_guard_update` BEFORE UPDATE trigger (bypass for non-authenticated/anon sessions and Test Users on test rows); non-programme branch of `project_phases_write` / `project_deliverables_write` (programme branch unchanged, E3); marker function; rollback in the header.
+- Docs: `_docs/context/permissions.md`, note in `_docs/task/429-programme-engine-cutover.md`. `_docs/mcp-tools.md` untouched (no MCP tool changed).
+
+### Behaviour change with defaults
+Only marketing: no longer able to archive, restore, soft-delete or hard-delete a project through RLS. The API already refused all of it. Everything else is identical (84-cell before/after matrix).
+
+### Checks
+tsc clean; `next build --webpack` exit 0; `509a-projects-permissions.check.ts` (72 cells, ceiling rules, 30+50 seed rows); `508 ...check.ts` (31 actions, 155 rows, reads 196+201); `bash _docs/task/509a-seed.sql-check.sh`; `bash _docs/task/509a-pr2-rls.sql-check.sh <dir>` (ALL PASS on throwaway Postgres 17).
+
+#### Not live-tested
+Settings grid widening against a real DB, browser QA of tag/edit buttons by role, 201 on production.
+
+### QA (2026-12-05): PASS
+- **Offline:**
+  - 84-cell before/after matrix;
+  - the `projects_guard_update` trigger, including a mutation test that caught the earlier `if … elsif` bug, now fixed;
+  - seed and RLS SQL checks on throwaway Postgres 17;
+  - tsc and the webpack build.
+- **Live, look-only** (:3200, Super Admin, production DB, read-only):
+  - the gear menu, Members, Milestones and New Task actions all show;
+  - Settings → Role permissions lists all 10 `projects.*` keys with the expected scopes: edit and tags for pm and marketing, milestones and task lists for pm;
+  - the widening note shows until 201 is applied;
+  - 0 console errors.
+- Other roles are covered by the offline matrix; one session can't sign in as each role.
 
 ## 509b customers: decisions (Allen and manager, 2026-12-05)
 - **Plan:** developer-1's plan is approved: 8 keys, two PRs (PR 1 keys and guards with seed 202; PR 2 RLS 203 with its own seed and a per-area probe).

@@ -33,8 +33,8 @@ function defaultCell(def: PermissionDef, role: string): GridCell {
 const sameCell = (a: GridCell, b: GridCell) =>
   a.scope === b.scope && JSON.stringify([...(a.statuses ?? [])].sort()) === JSON.stringify([...(b.statuses ?? [])].sort());
 
-export function RolePermissions({ initial, history, migrated, missingText }: {
-  initial: GridValues; history: HistoryEntry[]; migrated: boolean; missingText: string;
+export function RolePermissions({ initial, history, migrated, missingText, rlsConverted }: {
+  initial: GridValues; history: HistoryEntry[]; migrated: boolean; missingText: string; rlsConverted: boolean;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
@@ -87,8 +87,8 @@ export function RolePermissions({ initial, history, migrated, missingText }: {
       <header>
         <h2 id="role-permissions-heading" className="text-[15px] font-semibold text-[#0B1533]">Role permissions</h2>
         <p className="mt-1 text-[13px] text-[#5F6A88]">
-          What each role can do. Admin and Super Admin always have full access. For now a setting can only narrow a role&apos;s
-          default, not widen it. Changes apply on each user&apos;s next page load.
+          What each role can do. Admin and Super Admin always have full access. A setting can narrow a role&apos;s default; the Projects
+          actions can also be widened once migration 201 is applied. Changes apply on each user&apos;s next page load.
         </p>
       </header>
 
@@ -122,7 +122,7 @@ export function RolePermissions({ initial, history, migrated, missingText }: {
                       </th>
                       {GRID_ROLES.map((role) => (
                         <td key={role} className="px-3 py-2">
-                          <Cell def={def} role={role} cell={cellOf(def, role)} busy={saving !== null && saving.startsWith(def.key + ":")}
+                          <Cell def={def} role={role} rlsConverted={rlsConverted} cell={cellOf(def, role)} busy={saving !== null && saving.startsWith(def.key + ":")}
                             spinning={saving === `${def.key}:${role}`} disabled={!migrated} onChange={(next) => change(def, role, next)} />
                         </td>
                       ))}
@@ -175,11 +175,11 @@ export function RolePermissions({ initial, history, migrated, missingText }: {
   );
 }
 
-function Cell({ def, role, cell, busy, spinning, disabled, onChange }: {
-  def: PermissionDef; role: string; cell: GridCell; busy: boolean; spinning: boolean; disabled: boolean; onChange: (next: GridCell) => void;
+function Cell({ def, role, rlsConverted, cell, busy, spinning, disabled, onChange }: {
+  def: PermissionDef; role: string; rlsConverted: boolean; cell: GridCell; busy: boolean; spinning: boolean; disabled: boolean; onChange: (next: GridCell) => void;
 }) {
-  // Only the scopes the API accepts for this role (narrow-only in phase 1).
-  const options = def.scopes.filter((s) => validateCell(def.key, role, s, null) === null);
+  // Only the scopes the API accepts for this role (narrow-only unless the key has a ceiling, see validateCell).
+  const options = def.scopes.filter((s) => validateCell(def.key, role, s, null, rlsConverted) === null);
   if (options.length <= 1) return <span className="text-[#5F6A88]">{scopeLabel(def, cell.scope)}</span>;
 
   const choices = def.params?.statuses ?? [];

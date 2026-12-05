@@ -33,3 +33,19 @@ export async function loadPermissions(role: string | null | undefined, client?: 
   if (!role || isFullAccessRole(role)) return defaultPermissions(role);
   return client ? fetchPermissions(client, role) : loadWithSession(role);
 }
+
+// Task 509a — whether migration 201 (projects / phases / deliverables RLS on `my_permission()`) is applied.
+// It creates `projects_rls_converted()` as a marker. Until then Settings may not widen `rlsGated` keys,
+// because the old RLS would reject the widened role's writes. A success is cached for 5 minutes (so a
+// rollback of 201 is noticed without a restart); any failure (not applied, network) answers false =
+// narrow-only, is never cached, and is retried on the next call.
+const RLS_CONVERTED_TTL_MS = 5 * 60_000;
+let rlsConvertedUntil = 0;
+export async function rlsConverted(client?: SupabaseClient<Database>): Promise<boolean> {
+  if (Date.now() < rlsConvertedUntil) return true;
+  const db = client ?? (await createClient());
+  const { data, error } = await (db as unknown as { rpc: (fn: string) => Promise<{ data: unknown; error: unknown }> }).rpc("projects_rls_converted");
+  if (error || data !== true) return false;
+  rlsConvertedUntil = Date.now() + RLS_CONVERTED_TTL_MS;
+  return true;
+}

@@ -1,15 +1,15 @@
 # Configurable role permissions (task 508)
 
-Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 (task 508) covers task/ticket edit tiers, MCP connector scopes and sidebar links. Phase 2 (task 509) converts the rest area by area: **509a projects** (API + page keys, PR 1) is done; its RLS (PR 2), 509b customers, 509c desk, 509d tasks delete/move and 509e the rest follow. Checks not yet converted are still hard-coded.
+Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 (task 508) covers task/ticket edit tiers, MCP connector scopes and sidebar links. Phase 2 (task 509) converts the rest area by area: **509a projects** (API + page keys, PR 1; RLS + widening, PR 2) is done; 509b customers, 509c desk, 509d tasks delete/move and 509e the rest follow. Checks not yet converted are still hard-coded.
 
 ## Pieces
 
 | Piece | Where | Notes |
 |---|---|---|
 | Action catalog | `src/lib/permissions/catalog.ts` | `PERMISSIONS`: key, area, label, allowed `scopes`, per-role `defaults`, optional `params.statuses`. Defaults = the old hard-coded behaviour. |
-| Values | `role_permissions` (migration 196; seeds per area: 200 = `projects.*`) | One row per (role, action): `scope` `all\|member\|own\|none`, `params` jsonb for list-type actions. `admin`/`super_admin` never stored: always full. |
+| Values | `role_permissions` (migration 196; seeds per area: 200 = the six PR 1 `projects.*` keys, 201 = all ten `projects.*` keys) | One row per (role, action): `scope` `all\|member\|own\|none`, `params` jsonb for list-type actions. `admin`/`super_admin` never stored: always full. |
 | History | `role_permissions_history` | Filled by trigger on every insert/update/delete (`changed_by = auth.uid()`). Admin-readable only. |
-| SQL lookup | `my_permission(action)` | admin → `all`; missing row → `none`. No RLS policy uses it yet (phase 2). |
+| SQL lookup | `my_permission(action)` | admin → `all`; missing row → `none`. Used by the `projects` RLS (migration 201); the other areas' RLS still use `get_my_role()`. |
 | Server | `loadPermissions(role, client?)` in `src/lib/permissions/load.ts` | Cached per request. Any read error (migration not applied) → catalog defaults. |
 | Client | `usePermissions(role)` from `src/components/permissions-provider.tsx` | Loaded in `(hub)/layout.tsx` for the user's role, plus `pm` for a Test User (acts as pm on test projects). |
 | Checks | `can(perms, key)` → scope; `allows(scope, { own, member })` | The caller decides what `own` means per action (catalog `own` label). |
@@ -24,17 +24,22 @@ Admins change what a role may do in **Settings › Role permissions** without a 
 | `projects.merge` | all/none | pm | `lib/projects/merge/auth.ts` (4 merge routes), header menu. Cross-customer merges stay admin-only (hard-coded in `applyRoleRules`) |
 | `projects.manage_members` | all/own/none | pm `all`; developer, marketing, hr, client `own` | members POST/DELETE, `v2/projects/[id]/classification`, Members tab, listing and header menus |
 | `projects.set_owner` | all/own/none | every non-admin role `own` | members PATCH, Members tab, listing menus |
+| `projects.edit` | all/none | pm, marketing | `PATCH api/v2/projects/[id]` (details, plain status changes); RLS UPDATE + guard trigger |
+| `projects.manage_tags` | all/none | pm, marketing (matches the old RLS; the legacy UI used pm only) | `PATCH api/v2/projects/[id]` with `tags`, legacy listing `canManageTags`; RLS + guard trigger |
+| `projects.manage_milestones` | all/none | pm | RLS on the non-programme branch of `project_phases` (milestones API routes rely on it) |
+| `projects.manage_tasklists` | all/none | pm | `POST v2/projects/[id]/tasklists`, `PATCH v2/tasklists/[id]`; RLS on the non-programme branch of `project_deliverables` |
 
 - **`own` = "projects they created"** (`projects.created_by`) for both `manage_members` and `set_owner`. Setting a role to `none` removes the creator's right too.
 - `canManageProjectMembers(perms, isCreator)` / `canSetProjectOwner(perms, isCreator)` (`lib/programme/membership-rules.ts`) take a `Permissions`, not a role. A missing/unknown role (no profile) is denied; the old code let `isCreator` through for it, which cannot happen in practice.
-- Not keyed yet (PR 2, with the RLS rewrite): project field edit, tags, milestones, tab writes, project view. Programme `WRITE_ROLES` waits for task 429. Legacy listing `canCreateProject`/`canManageTags` (admin/pm/SA, tasks 209/232) stay hard-coded.
-- Check: `npx tsx _docs/task/509a-projects-permissions.check.ts` (old-rule vs `can()` equivalence for every role incl. null × creator × key) and `bash _docs/task/509a-seed.sql-check.sh <scratch-dir>` (migrations 196 + 200 on a throwaway Postgres).
+- **RLS (migration 201, written not applied):** `projects` INSERT/UPDATE/DELETE policies use `my_permission()`; SELECT is unchanged. `projects_guard_update` (BEFORE UPDATE) checks what one UPDATE policy can't: crossing `archived` needs `projects.archive`, soft-delete/restore of `deleted` needs `projects.delete`, `tags` needs `projects.manage_tags`, any other column or plain status change needs `projects.edit`. The trigger is bypassed for every non-`authenticated`/`anon` session (service_role = adminClient, cron, SECURITY DEFINER) and for Test Users on `is_test` rows. `project_phases_write` / `project_deliverables_write`: only the `source <> 'programme'` branch uses the keys; the programme branch is still `admin/super_admin/marketing` (task 429 starts from 201's text, not 160's). Default behaviour is unchanged except marketing can no longer archive, soft-delete or hard-delete through RLS (the API already refused all three).
+- **Still hard-coded:** programme `WRITE_ROLES` (task 429), merge tables' RLS (180), tab writes/project view, the `LIST_CREATE_ROLES` list in `lib/tasks/phase-tasklist.ts` (509d).
+- Check: `npx tsx _docs/task/509a-projects-permissions.check.ts` (old-rule vs `can()` equivalence for every role incl. null × creator × key) `bash _docs/task/509a-seed.sql-check.sh <scratch-dir>` (migrations 196 + 200 on a throwaway Postgres) and `bash _docs/task/509a-pr2-rls.sql-check.sh <scratch-dir>` (migration 201 per-role RLS matrix: old vs new policies, programme rows, narrowed/widened cells, Test Users, service_role, 201 without 200, rollback).
 
 ## Rules
 
 - **Key format:** `<area>.<verb>[_<qualifier>]`, lowercase snake_case, one dot (`tasks.edit`, `mcp.tasks_manage`, `nav.desk`). The DB CHECK enforces it.
 - **Adding an action:** catalog entry + a seed migration (same values as `defaults`) + the code that enforces it. A key nothing enforces is a setting that silently does nothing. Until its seed migration is applied, a key with no stored row uses its catalog default (app side) — `my_permission()` returns `none` for it.
-- **Phase 1 is narrow-only:** `validateCell()` rejects any scope above the role's default (and statuses outside the default list), because RLS, page guards and the other hard-coded checks still allow only the defaults. The grid only offers valid choices; the PATCH route re-validates.
+- **Widening is per key (`ceiling`, task 509a PR 2):** `validateCell()` rejects any scope above the role's default unless the catalog entry has a `ceiling` for that role (the widest scope Settings may grant). A key flagged `rlsGated` (enforced by RLS too) is narrow-only until migration 201 is applied: the app probes `projects_rls_converted()` (`rlsConverted()` in `load.ts`, cached only on success, any failure = narrow-only) and passes the result to `validateCell`. Keys without a ceiling (all of tasks/tickets/mcp/nav, and `projects.merge`) stay narrow-only because other hard-coded checks or RLS still allow only the defaults. Set a ceiling only when everything that enforces the key honours a wider grant. Statuses outside the default list are always rejected. The grid only offers valid choices; the PATCH route re-validates.
 - **Pass the effective role:** server routes call `loadPermissions(profile?.role)` with the role they already gate on (after `asTestRole()`), and Client Components `usePermissions(currentUserRole)`.
 - **Locked rules stay hard-coded** and must never get a catalog key: user/role management, admin full access, client `customer_id` isolation, test-data hiding, private data, the public onboarding form, cron/webhook auth, credential assets, Zoho admin tools, developer-only timer start. The check script rejects keys under `users.`, `roles.`, `admin.`, `test_data.`, `credentials.`, `zoho.`, `cron.`.
 - **No per-user overrides.** Individual access stays in `project_members`, `phase_members`, `note_collaborators`, `note_folder_shares`, `drive_shares`, `customer_assets.allowed_*`.
@@ -43,5 +48,5 @@ Admins change what a role may do in **Settings › Role permissions** without a 
 
 ## Checks
 
-- `npx tsx _docs/task/508-configurable-role-permissions.check.ts` — catalog shape, seed (196 + 200) = defaults, defaults = the pre-508 hard-coded rules (tasks, tickets, MCP, sidebar), narrow-only validation.
+- `npx tsx _docs/task/508-configurable-role-permissions.check.ts` — catalog shape, seed (196 + 201) = defaults, defaults = the pre-508 hard-coded rules (tasks, tickets, MCP, sidebar), narrow-only validation for keys without a ceiling.
 - `_docs/task/508-role-permissions.sql-check.mjs` — migration 196 on PGlite (idempotent, RLS, triggers, rollback). See the file header for how to run it.
