@@ -5,7 +5,7 @@
 > **Version Impact:** minor
 > **Recommended Model:** sonnet
 > **Created:** 2026-06-30
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-30
 > **Implementation Notes:** TypeScript clean (zero errors). Export uses direct paginated fetch loop rather than `getZohoPortalUsers` helper (matches milestones export pattern). Import inlines `determineHubRole` from sync-zoho-role.ts to avoid "use server" boundary. `fullName` construction uses intermediate `combined` variable to satisfy TS5076 (`??` + `||` mixing). Both endpoints use same admin auth guard (`profiles.role === "admin"`). New user creation uses `adminClient.auth.admin.createUser` pattern from v2 `inviteUser` action — trigger fires to create `hub_users` + `profiles`, then both tables updated post-create.
 > **Investigation:** /understand ran before this spec. Findings embedded below.

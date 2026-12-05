@@ -1097,6 +1097,7 @@ export interface Database {
           content_html: string;
           tags: string[];
           base_revision: number;
+          saved_at: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -1107,6 +1108,7 @@ export interface Database {
           content_html?: string;
           tags?: string[];
           base_revision: number;
+          saved_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -1117,6 +1119,7 @@ export interface Database {
           content_html?: string;
           tags?: string[];
           base_revision?: number;
+          saved_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -1136,6 +1139,42 @@ export interface Database {
             referencedColumns: ["id"];
           }
         ];
+      };
+      wiki_page_working_saves: {
+        Row: {
+          id: string;
+          page_id: string;
+          user_id: string;
+          kind: "save" | "restore";
+          title: string;
+          content_html: string;
+          tags: string[];
+          base_revision: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          page_id: string;
+          user_id: string;
+          kind?: "save" | "restore";
+          title: string;
+          content_html?: string;
+          tags?: string[];
+          base_revision: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          page_id?: string;
+          user_id?: string;
+          kind?: "save" | "restore";
+          title?: string;
+          content_html?: string;
+          tags?: string[];
+          base_revision?: number;
+          created_at?: string;
+        };
+        Relationships: [];
       };
       projects: {
         Row: {
@@ -5012,6 +5051,8 @@ export interface Database {
           email: string | null;
           updated_at: string;
           base_revision: number;
+          // Migration 198 — absent until applied; null = autosave scratch only.
+          saved_at?: string | null;
         }[];
       };
       wiki_save_page: {
@@ -5025,6 +5066,21 @@ export interface Database {
           p_kind?: string;
           p_restored_from?: string | null;
         };
+        Returns: Database["public"]["Tables"]["wiki_pages"]["Row"];
+      };
+      wiki_save_working_copy: {
+        Args: {
+          p_page_id: string;
+          p_base_revision: number;
+          p_title: string;
+          p_content_html: string;
+          p_tags?: string[] | null;
+          p_kind?: string;
+        };
+        Returns: Database["public"]["Tables"]["wiki_pages"]["Row"];
+      };
+      wiki_publish_page: {
+        Args: { p_page_id: string; p_base_revision: number };
         Returns: Database["public"]["Tables"]["wiki_pages"]["Row"];
       };
       wiki_restore_revision: {

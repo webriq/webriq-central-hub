@@ -3,7 +3,7 @@
 **Created:** 2026-12-04
 **Priority:** HIGH (S3 is a security fix)
 **Type:** Bug fix (security + convention)
-**Status:** Approved. Implemented by developer-1, QA PASS 2026-12-04, committed to `allen-branch`, waiting for the next PR.
+**Status:** Approved. Implemented by developer-1, QA PASS 2026-12-04, committed to `allen-branch`, waiting for the next PR. **Merged to `main` in PR #3 (bbba2f3), 2026-12-04.**
 **Source:** `_docs/plan/codebase-review-2026-12.md` §6 "Now": S3, C3, C1.
 **Worktree:** `/Volumes/SSD_256/projects/worktrees/hub-dev1-review-quick-fixes`, from `allen-branch`. `.env.local` symlinked, never copied.
 

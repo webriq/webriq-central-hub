@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { effectiveProjectRole, getSettingsViewer } from "@/lib/test-data";
 import CustomerProfileClient from "./client";
 
 export const dynamic = "force-dynamic";
@@ -41,11 +42,17 @@ export default async function CustomerProfilePage({ params }: CustomerProfilePag
     notFound();
   }
 
+  // A Test User acts as pm on a test customer (task 476), so the buttons match what the API will allow.
+  const { data: claims } = await supabase.auth.getClaims();
+  const viewer = claims?.claims?.sub ? await getSettingsViewer(claims.claims.sub as string) : null;
+  const role = viewer ? effectiveProjectRole(viewer, (customer as { is_test?: boolean }).is_test === true) : null;
+
   return (
     <div className="px-4 sm:px-8 py-6 max-w-240 mx-auto">
       <CustomerProfileClient
         customer={customer}
         zohoPortalName={process.env.NEXT_PUBLIC_ZOHO_PORTAL_NAME ?? ""}
+        role={role}
       />
     </div>
   );

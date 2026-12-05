@@ -1,6 +1,6 @@
 # Native PM Core — Projects / Milestones / Tasks / Subtasks + Kanban / List / Calendar
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Priority:** HIGH
 > **Type:** feature
 > **Version Impact:** major (new `milestones` table + `tasks.milestone_id` migration)

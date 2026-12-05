@@ -5,7 +5,7 @@
 > **Version bump:** minor
 > **Recommended Model:** haiku
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-29
 
 ---

@@ -1,6 +1,6 @@
 // Task 508 — pure-logic checks for configurable role permissions. Run: npx tsx _docs/task/508-configurable-role-permissions.check.ts
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { CONFIG_ROLES, GRID_ROLES, PERMISSIONS, validateCell } from "@/lib/permissions/catalog";
 import { allows, can, defaultPermissions, mergePermissions, statusesOf } from "@/lib/permissions/can";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
@@ -21,12 +21,24 @@ for (const k of keys) assert.ok(!/^(users|roles|admin|test_data|credentials|zoho
 // Every MCP scope has a catalog key.
 for (const s of MCP_SCOPES) assert.ok(keys.includes(`mcp.${s.replace(/[:-]/g, "_")}` as never), `catalog key for ${s}`);
 
-// ── Seed in migration 196 = catalog defaults ──
-const sql = readFileSync("supabase/migrations/196_role_permissions.sql", "utf8");
-const seedBlock = sql.slice(sql.indexOf("insert into public.role_permissions"), sql.indexOf("on conflict (role, action) do nothing"));
-const seeded = [...seedBlock.matchAll(/\('(\w+)', '([a-z._]+)', '(\w+)', (null|'(.*?)'::jsonb)\)/g)].map((m) => ({
-  role: m[1], action: m[2], scope: m[3], params: m[5] ? JSON.parse(m[5]) : null,
-}));
+// ── Seeds = catalog defaults. Every migration from 196 on that inserts into role_permissions is read (196 = the
+// base seed; the 509 areas add 200, 201, 202, ...). A later migration may repeat earlier rows (201 carries 200's,
+// so apply order can't matter): repeats must agree, and the union must be exactly one row per (role, action). ──
+const seedFiles = readdirSync("supabase/migrations").filter((f) => /^\d+_/.test(f) && Number.parseInt(f, 10) >= 196).sort()
+  .filter((f) => readFileSync(`supabase/migrations/${f}`, "utf8").includes("insert into public.role_permissions"));
+assert.ok(seedFiles.length >= 1 && seedFiles[0].startsWith("196_"), "base seed migration found");
+const byCell = new Map<string, { role: string; action: string; scope: string; params: unknown }>();
+for (const f of seedFiles) {
+  const sql = readFileSync(`supabase/migrations/${f}`, "utf8");
+  const block = sql.slice(sql.indexOf("insert into public.role_permissions"), sql.indexOf("on conflict (role, action) do nothing"));
+  for (const m of block.matchAll(/\('(\w+)', '([a-z._]+)', '(\w+)', (null|'(.*?)'::jsonb)\)/g)) {
+    const row = { role: m[1], action: m[2], scope: m[3], params: m[5] ? JSON.parse(m[5]) : null };
+    const prev = byCell.get(`${row.role}:${row.action}`);
+    if (prev) assert.deepEqual(prev, row, `${f} repeats ${row.role} ${row.action} with a different value`);
+    byCell.set(`${row.role}:${row.action}`, row);
+  }
+}
+const seeded = [...byCell.values()];
 assert.equal(seeded.length, PERMISSIONS.length * CONFIG_ROLES.length, "one seed row per (role, action)");
 for (const row of seeded) {
   const def = PERMISSIONS.find((p) => p.key === row.action);

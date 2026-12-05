@@ -1,6 +1,8 @@
 // Zoho API client — Sprint 2 (M2), Sprint 4 (M7)
 // Zoho Projects API V3 (/api/v3/portal/)
 import { adminClient } from "@/lib/supabase/admin";
+import { cliqChannelPostAllowed } from "@/lib/test-data";
+import type { ChannelTarget } from "@/lib/test-recipients";
 
 const ZOHO_PROJECTSAPI_BASE = `https://projectsapi.zoho.com/api/v3/portal/${process.env.ZOHO_PORTAL_ID}`;
 
@@ -469,9 +471,12 @@ const CLIQ_NOTIFICATIONS_ENABLED = false;
 
 export async function sendCliqNotification(
   message: string,
-  channel: "pm" | "dev" = "pm"
+  channel: "pm" | "dev" = "pm",
+  // Task 559 — what the post is about; a test (is_test) project/customer is never posted to a channel.
+  about: ChannelTarget = {}
 ): Promise<void> {
   if (!CLIQ_NOTIFICATIONS_ENABLED) return;
+  if (!(await cliqChannelPostAllowed(about))) return;
 
   const webhookUrl =
     channel === "dev"

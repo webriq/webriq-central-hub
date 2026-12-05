@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** feature
 **Recommended Tier:** deep
-**Status:** Planned
+**Status:** Planned **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Depends on:** 248 (shares the same "not started" screen surface for verifying end-to-end effects
 of a customized phase plan; not a hard code dependency — can be implemented independently)
 

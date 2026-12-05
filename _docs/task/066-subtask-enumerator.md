@@ -1,6 +1,6 @@
 # Task 066 — Sub-task Enumerator (sanity | code | both lane tagging)
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** `enumerateSubTasks()` added to classify.ts alongside existing `classifyTask()`. `SubTask` type derived from Zod schema (single source of truth) and re-exported from `hub.ts`. `Json` import added to classify.ts for the DB update cast. Classification rules table embedded verbatim in the prompt. Uses same model selection pattern as classifyTask (`getModelConfig("classification")` + `getLanguageModel()`). Migration 029 adds `sub_tasks jsonb` column.
 > **Priority:** HIGH

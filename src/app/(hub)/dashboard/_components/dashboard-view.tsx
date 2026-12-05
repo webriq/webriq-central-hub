@@ -1,4 +1,5 @@
 import PMDashboard from "./pm-dashboard";
+import type { TilesReserve } from "@/lib/dashboard/layout-hints";
 import AdminDashboard from "./admin-dashboard";
 import MarketingDashboard from "./marketing-dashboard";
 
@@ -7,6 +8,9 @@ interface DashboardViewProps {
   displayName: string | null;
   userId: string;
   excludeTest: boolean;
+  initialProgrammeCount: number;
+  greetingHidden: boolean;
+  tilesMinHeight: TilesReserve;
 }
 
 /**
@@ -21,12 +25,12 @@ interface DashboardViewProps {
  *   pm                 → PM dashboard
  *   hr/client          → PM dashboard (fallback; HR dashboard ships in Sprint 6)
  */
-export default function DashboardView({ role, displayName, userId, excludeTest }: DashboardViewProps) {
+export default function DashboardView({ role, displayName, userId, excludeTest, initialProgrammeCount, greetingHidden, tilesMinHeight }: DashboardViewProps) {
   if (role === "admin" || role === "super_admin") {
-    return <AdminDashboard userId={userId} displayName={displayName} role={role} excludeTest={excludeTest} />;
+    return <AdminDashboard userId={userId} displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} tilesMinHeight={tilesMinHeight} />;
   }
   if (role === "marketing") {
-    return <MarketingDashboard userId={userId} displayName={displayName} excludeTest={excludeTest} />;
+    return <MarketingDashboard userId={userId} displayName={displayName} excludeTest={excludeTest} greetingHidden={greetingHidden} />;
   }
-  return <PMDashboard displayName={displayName} role={role} excludeTest={excludeTest} />;
+  return <PMDashboard displayName={displayName} role={role} excludeTest={excludeTest} initialProgrammeCount={initialProgrammeCount} greetingHidden={greetingHidden} tilesMinHeight={tilesMinHeight} />;
 }

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import type { WikiConflictInfo, WikiDraftContent, WikiPageDetail } from "@/types/wiki";
+import type { WikiConflictInfo, WikiDraftContent, WikiPageDetail, WikiWorkingCopy } from "@/types/wiki";
 import { useWikiDraft, type WikiDraftValues } from "./_use-wiki-draft";
 import { WikiChoiceDialog, WikiCompareModal, type WikiDialogAction } from "./_wiki-conflict-modal";
 
@@ -12,7 +12,8 @@ import { WikiChoiceDialog, WikiCompareModal, type WikiDialogAction } from "./_wi
 // autosave (`useWikiDraft`), and the three dialogs — resume-draft, cancel-with-changes, and the
 // 409 save-conflict compare.
 
-type Conflict = { theirs: WikiPageDetail; info: WikiConflictInfo | null; busy: boolean };
+// `mode` is what hit the 409: a Save of edits, or a Publish of the working copy (task 408).
+type Conflict = { theirs: WikiPageDetail; info: WikiConflictInfo | null; busy: boolean; mode: "save" | "publish" };
 type StaleCompare = { draft: WikiDraftValues; theirs: WikiPageDetail; resume: () => void; discard: () => void };
 type Choice = { title: string; body: string; actions: WikiDialogAction[] };
 
@@ -24,14 +25,19 @@ function valuesOf(page: WikiPageDetail): WikiDraftValues {
   return { title: page.title, contentHtml: page.contentHtml, tags: page.tags };
 }
 
+function valuesOfWorkingCopy(wc: WikiWorkingCopy): WikiDraftValues {
+  return { title: wc.title, contentHtml: wc.contentHtml, tags: wc.tags };
+}
+
 export function useWikiEditor({
   detail,
   onSaved,
   onReload,
 }: {
   detail: WikiPageDetail | null;
-  // Successful save — the shell reloads the page/tree and broadcasts the new revision.
-  onSaved: (pageId: string, revision: number) => void;
+  // Successful save or publish — the shell reloads the page/tree and, for a LIVE write, broadcasts
+  // the new revision. `workingCopy` = a private save (task 408): nothing live changed, no broadcast.
+  onSaved: (pageId: string, revision: number, opts?: { workingCopy?: boolean }) => void;
   onReload: (pageId: string) => void;
 }) {
   const [editMode, setEditMode] = useState(false);
@@ -41,6 +47,7 @@ export function useWikiEditor({
   const [baseline, setBaseline] = useState<WikiDraftValues | null>(null);
   const [baseRevision, setBaseRevision] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
   const [entering, setEntering] = useState(false);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [staleCompare, setStaleCompare] = useState<StaleCompare | null>(null);
@@ -71,6 +78,11 @@ export function useWikiEditor({
   async function enterEdit() {
     if (!detail) return;
     const page = detail;
+    // Task 408 — an up-to-date working copy is simply where editing resumes: no prompt needed.
+    // A stale one (the live page moved on since) still goes through the compare flow below.
+    if (page.workingCopy && page.workingCopy.baseRevision >= page.revision) {
+      return begin(valuesOfWorkingCopy(page.workingCopy), page.workingCopy.baseRevision);
+    }
     if (!page.myDraft) return begin(valuesOf(page), page.revision);
 
     setEntering(true);
@@ -118,6 +130,9 @@ export function useWikiEditor({
     if (!detail) return;
     if (!draft.dirty && draft.savedAt === null) return exit();
     const pageId = detail.id;
+    // Task 408 — when a working copy exists, "discard" must drop only the UNSAVED edits: the
+    // working copy lives in the same draft row, so put its saved content back instead of deleting.
+    const keepWorkingCopy = detail.workingCopy && baseline && baseRevision !== null ? { values: baseline, base: baseRevision } : null;
     setChoice({
       title: "Keep your changes?",
       body: "Your edits haven't been saved to the page. Keep them as a private draft you can resume later, or discard them.",
@@ -128,7 +143,16 @@ export function useWikiEditor({
           variant: "danger",
           onClick: () => {
             setChoice(null);
-            void draft.discard(pageId).then(() => onReload(pageId));
+            const dropped = keepWorkingCopy
+              ? draft.settle().then(() =>
+                  fetch(`/api/wiki/pages/${pageId}/draft`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ ...keepWorkingCopy.values, baseRevision: keepWorkingCopy.base }),
+                  }).then(() => undefined)
+                )
+              : draft.discard(pageId);
+            void dropped.catch(() => undefined).then(() => onReload(pageId));
             exit();
           },
         },
@@ -174,18 +198,68 @@ export function useWikiEditor({
         toast.error("This page changed while you were editing, and the latest version couldn't be loaded.");
         return false;
       }
-      setConflict({ theirs: (await latest.json()) as WikiPageDetail, info: body?.current ?? null, busy: false });
+      setConflict({ theirs: (await latest.json()) as WikiPageDetail, info: body?.current ?? null, busy: false, mode: "save" });
       return false;
     }
     if (!res.ok) {
       toast.error("Couldn't save the page. Your changes are still here — try again.");
       return false;
     }
-    const { revision } = (await res.json()) as { revision: number };
+    const { revision, workingCopy } = (await res.json()) as { revision: number; workingCopy?: boolean };
     setConflict(null);
     exit();
-    onSaved(page.id, revision);
+    onSaved(page.id, revision, { workingCopy: workingCopy === true });
     return true;
+  }
+
+  // Task 408 — promote the caller's working copy to the live page. A stale base → the same
+  // compare dialog as a conflicting Save, with Overwrite re-basing on the newer live revision.
+  async function publishWith(page: WikiPageDetail, base: number): Promise<boolean> {
+    const res = await fetch(`/api/wiki/pages/${page.id}/publish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ baseRevision: base }),
+    });
+    if (res.status === 409) {
+      const body = (await res.json().catch(() => null)) as { error?: string; current?: WikiConflictInfo | null } | null;
+      if (body?.error !== "conflict") {
+        toast.error("There are no unpublished changes to publish.");
+        onReload(page.id);
+        return false;
+      }
+      const latest = await fetch(`/api/wiki/pages/${page.id}`);
+      if (!latest.ok) {
+        toast.error("This page changed, and the latest version couldn't be loaded.");
+        return false;
+      }
+      setConflict({ theirs: (await latest.json()) as WikiPageDetail, info: body.current ?? null, busy: false, mode: "publish" });
+      return false;
+    }
+    if (!res.ok) {
+      toast.error("Couldn't publish the page. Your changes are still saved — try again.");
+      return false;
+    }
+    const { revision } = (await res.json()) as { revision: number };
+    setConflict(null);
+    onSaved(page.id, revision);
+    toast.success("Published.");
+    return true;
+  }
+
+  async function publish() {
+    if (!detail?.workingCopy || publishing) return;
+    setPublishing(true);
+    try {
+      await publishWith(detail, detail.workingCopy.baseRevision);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  async function discardWorkingCopy() {
+    if (!detail) return;
+    await draft.discard(detail.id);
+    onReload(detail.id);
   }
 
   async function save() {
@@ -206,7 +280,8 @@ export function useWikiEditor({
     setConflict({ ...conflict, busy: true });
     // Base the retry on THEIR revision: an explicit, informed overwrite. Their version is not
     // lost — it's already a revision in History.
-    await submit(detail, conflict.theirs.revision);
+    if (conflict.mode === "publish") await publishWith(detail, conflict.theirs.revision);
+    else await submit(detail, conflict.theirs.revision);
     setConflict((c) => (c ? { ...c, busy: false } : c));
   }
 
@@ -221,7 +296,24 @@ export function useWikiEditor({
   }
 
   let dialogs: ReactNode = null;
-  if (conflict) {
+  if (conflict && conflict.mode === "publish" && detail?.workingCopy) {
+    const who = conflict.info?.updatedBy?.name ?? "Someone";
+    dialogs = (
+      <WikiCompareModal
+        title="This page was published while you had changes"
+        message={`${who} published a newer version${conflict.info ? ` at ${timeOf(conflict.info.updatedAt)}` : ""}. Review what differs, then choose how to continue. Your unpublished changes stay saved either way.`}
+        oldSide={valuesOf(conflict.theirs)}
+        newSide={valuesOfWorkingCopy(detail.workingCopy)}
+        oldLabel={`${who}'s version`}
+        newLabel="Your unpublished changes"
+        onClose={() => setConflict(null)}
+        actions={[
+          { label: "Keep as unpublished", onClick: () => setConflict(null), disabled: conflict.busy },
+          { label: "Overwrite with mine", onClick: () => void overwrite(), variant: "danger", busy: conflict.busy },
+        ]}
+      />
+    );
+  } else if (conflict) {
     const who = conflict.info?.updatedBy?.name ?? "Someone";
     dialogs = (
       <WikiCompareModal
@@ -268,12 +360,15 @@ export function useWikiEditor({
     setDraftContentHtml,
     setDraftTags,
     saving,
+    publishing,
     entering,
     draftStatus: draft.status,
     draftSavedAt: draft.savedAt,
     enterEdit,
     cancelEdit,
     save,
+    publish,
+    discardWorkingCopy,
     leaveForNavigation,
     dialogs,
   };

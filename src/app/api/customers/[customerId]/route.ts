@@ -1,4 +1,5 @@
 import { asTestRole } from "@/lib/test-data";
+import { roleCan } from "@/lib/customers/permissions";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
@@ -50,7 +51,11 @@ export async function PATCH(
     }
     const { data: callerProfileRow } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle()
     const callerProfile = await asTestRole(callerProfileRow, user.id, { customerId: (await params).customerId }); // task 476
-    if (!["pm", "admin", "super_admin"].includes(callerProfile?.role ?? "")) {
+    const [mayEdit, mayContacts] = await Promise.all([
+      roleCan(callerProfile?.role, "customers.edit"),
+      roleCan(callerProfile?.role, "customers.manage_contacts"),
+    ]);
+    if (!mayEdit && !mayContacts) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -78,6 +83,10 @@ export async function PATCH(
     const hasContactUpdate = body.contact_name !== undefined || body.contact_email !== undefined;
     if (Object.keys(updateData).length === 0 && !hasContactUpdate) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
+    }
+    // Task 509b — each part of the body needs its own key.
+    if ((Object.keys(updateData).length > 0 && !mayEdit) || (hasContactUpdate && !mayContacts)) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     if (hasContactUpdate) {

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { generateCustomerId } from "@/lib/customers/generate-id";
 import { validateCustomerCreate } from "@/lib/customers/validate";
+import { roleCan } from "@/lib/customers/permissions";
 import { upsertPrimaryContact } from "@/lib/customers/primary-contact";
 
 export async function GET(request: NextRequest) {
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
-    if (!["pm", "admin", "super_admin"].includes(profile?.role ?? "")) {
+    if (!(await roleCan(profile?.role, "customers.create"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

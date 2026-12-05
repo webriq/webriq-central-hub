@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Building2, FolderKanban, ChevronRight, ChartGantt } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useGreeting } from "@/hooks/use-greeting";
+import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
 import { KpiCard, SectionCard, SkeletonRow, OnboardingStatusPill } from "./dashboard-shared";
 import type { OnboardingProjectListItem } from "../../projects/_v2-listing/_onboarding-list";
@@ -44,10 +45,11 @@ interface Props {
   userId: string;
   displayName: string | null;
   excludeTest: boolean; // task 476 — see pm-dashboard.tsx
+  greetingHidden?: boolean; // task 554 — server saw the greeting already faded (see pm-dashboard.tsx)
 }
 
-export default function MarketingDashboard({ displayName, excludeTest }: Props) {
-  const { visible, text, dateLabel, dismiss } = useGreeting(displayName);
+export default function MarketingDashboard({ displayName, excludeTest, greetingHidden = false }: Props) {
+  const { visible, faded, text, dateLabel, dismiss } = useGreeting(displayName);
 
   const [trackerProjects, setTrackerProjects] = useState<OnboardingProjectListItem[]>([]);
   const [customersCount, setCustomersCount] = useState(0);
@@ -79,27 +81,35 @@ export default function MarketingDashboard({ displayName, excludeTest }: Props) 
     .slice(0, 6);
 
   return (
-    <div className="py-6.5 px-8 flex flex-col gap-6 pm-light">
+    <div className="py-6.5 px-4 sm:px-8 flex flex-col gap-6 pm-light">
       {/* Greeting */}
       <AnimatePresence>
         {visible && text && (
           <motion.div
-            className="cursor-pointer select-none"
+            className={cn("cursor-pointer select-none min-w-0 max-w-full", faded && "pointer-events-none")}
+            aria-hidden={faded || undefined}
             initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={{ opacity: faded ? 0 : 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.35 }}
+            transition={{ duration: faded ? 0.6 : 0.35 }}
             onClick={dismiss}
             title="Click to dismiss"
           >
-            <h1 className="font-heading text-[22px] font-bold text-(--c-text) tracking-[-0.02em]">{text}</h1>
+            <h1 title={text} className="font-heading text-[22px] font-bold text-(--c-text) tracking-[-0.02em] truncate">{text}</h1>
             <p className="text-[13px] text-(--c-sub) mt-0.5">{dateLabel} · Marketing workspace</p>
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Task 554: reserve the greeting's h1 + p until the client-picked text mounts (see pm-dashboard.tsx). */}
+      {!text && !greetingHidden && (
+        <div aria-hidden className="invisible select-none min-w-0 max-w-full">
+          <h1 className="font-heading text-[22px] font-bold tracking-[-0.02em] truncate">&nbsp;</h1>
+          <p className="text-[13px] mt-0.5">Wednesday, September 30 · 2026 · Marketing workspace</p>
+        </div>
+      )}
 
       {/* KPI Row */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
         <KpiCard label="Total tracked" value={loading ? "—" : trackerProjects.length} />
         <KpiCard label="In progress" value={loading ? "—" : inProgressCount} accentClass="text-(--c-blue)" />
         <KpiCard label="Scheduled" value={loading ? "—" : scheduledCount} accentClass="text-(--c-amber)" />
@@ -107,7 +117,7 @@ export default function MarketingDashboard({ displayName, excludeTest }: Props) 
       </div>
 
       {/* Main Body */}
-      <div className="flex gap-5 items-start">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         {/* Needs attention */}
         <div className="flex-1 min-w-0">
           <SectionCard
@@ -153,7 +163,7 @@ export default function MarketingDashboard({ displayName, excludeTest }: Props) 
         </div>
 
         {/* Right rail */}
-        <div className="w-72 shrink-0 flex flex-col gap-4">
+        <div className="w-full lg:w-72 shrink-0 flex flex-col gap-4">
           <WorkspaceCard customersCount={customersCount} projectsCount={projectsCount} loading={loading} />
         </div>
       </div>

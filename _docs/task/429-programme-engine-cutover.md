@@ -269,3 +269,6 @@ All six work packages are implemented. Task 429 stays **In Progress** until the 
 **Not exercised:** Realtime (service excluded locally — the subscription code is type-checked only), drag-to-reschedule via the mouse (the route it calls was exercised directly; the hook now sends display days), Start programme on a draft project (the seed itself was verified end-to-end in WP2), Wizard saves, complete-phase on Phase 1 (contacts hand-off). Cutover smoke-test step 5 should cover these on the deployed app.
 
 Local stack, dev server and temp credentials were removed afterwards.
+
+## Note from task 509a PR 2 (2026-12-05)
+Migration **201** (`supabase/migrations/201_projects_rls_my_permission.sql`, written, not applied) re-creates `project_phases_write` and `project_deliverables_write`. Only the `source <> 'programme'` branch changed (it now uses `my_permission('projects.manage_milestones')` / `('projects.manage_tasklists')`, default pm only, same as before); the `source = 'programme'` branch is byte-for-byte migration 160's (`admin`, `super_admin`, `marketing`). The 429 cutover must start from **201's policy text, not 160's**. The per-role SQL check that proves the programme rows are unchanged is `_docs/task/509a-pr2-rls.sql-check.sh`.

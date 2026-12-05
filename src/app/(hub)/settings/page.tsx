@@ -6,7 +6,7 @@ import { getSettingsViewer, MIGRATION_MISSING } from "@/lib/test-data";
 import { SettingsFields } from "./_settings-fields";
 import type { PickerItem } from "./_chip-picker";
 import { RolePermissions, type GridValues, type HistoryEntry } from "./_role-permissions";
-import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING } from "@/lib/permissions/load";
+import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/lib/permissions/load";
 import type { Scope } from "@/lib/permissions/catalog";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -31,10 +31,10 @@ export default async function SettingsPage() {
 
   // Saved selections. adminClient: RLS hides test rows from admins (see api/v2/settings/_gate.ts).
   const [users, companies, projects] = viewer.migrated ? await loadSelections(viewer.isAdmin) : [[], [], []];
-  const grid = viewer.isAdmin ? await loadRolePermissions() : null;
+  const [grid, rlsDone] = viewer.isAdmin ? await Promise.all([loadRolePermissions(), rlsConvertedAreas()]) : [null, { projects: false, customers: false }];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">
       <header>
         <h1 className="text-xl font-bold text-[#0B1533]">Settings</h1>
         <p className="mt-1 text-[13px] text-[#5F6A88]">
@@ -46,7 +46,7 @@ export default async function SettingsPage() {
       ) : (
         <p role="alert" className="rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{MIGRATION_MISSING}</p>
       )}
-      {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} />}
+      {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} rlsConverted={rlsDone} />}
     </div>
   );
 }

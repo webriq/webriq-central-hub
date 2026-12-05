@@ -6,8 +6,6 @@ import { Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useDeleteProject } from "@/hooks/use-delete-project";
 
-export const DELETE_PROJECT_ROLES = ["admin", "pm", "super_admin"];
-
 // Soft-deletes a project (status → "deleted", row never removed — task 231). Lives inside the
 // Settings gear dropdown, mirroring "Set Project Owner"/"Manage Collaborators" but danger-styled.
 // Deliberately does NOT close the parent dropdown on click — the ConfirmDialog's full-screen

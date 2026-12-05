@@ -1,6 +1,6 @@
 # Task 074 — Ops Chat: update_task_status + update_classification_status Tools
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Priority:** HIGH
 > **Type:** feature
 > **Version Impact:** minor

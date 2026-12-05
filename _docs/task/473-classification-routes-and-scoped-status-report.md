@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement (routing)
 **Recommended Tier:** standard
-**Status:** Testing
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 
 > Written after implementation. The code shipped to the working tree first and this doc records it
 > retroactively; there was no approval step before the change.
@@ -149,3 +149,7 @@ PASS
 
 ### Required Fixes
 - None
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. Classification routes, the scoped status report, the redirects and the sidebar state all work. Note: unknown classification paths return HTTP 200 with the 404 page (streamed notFound inside the hub layout), which is cosmetic. Not verified: Clear filters with only q set.

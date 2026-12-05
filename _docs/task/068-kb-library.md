@@ -1,6 +1,6 @@
 # Task 068 — KB Library (lookupKB, saveToKB, saveKBCorrection)
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** Unified on pg_trgm (no OpenAI key required). `lookupKB` calls `match_kb_by_text` RPC (threshold 0.3, consistent with orchestrate route). `saveToKB` omits `embedding` field — column is nullable, pg_trgm search operates on `request_pattern` text directly. `execution_steps` cast to `any` since Supabase types it as `Json` but callers pass `unknown`. `saveKBCorrection` only flags when lane actually changes. `embeddings.ts` was not created — not needed. No automated tests — verify via Supabase dashboard after a pipeline run.
 > **Priority:** HIGH

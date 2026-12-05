@@ -1,3 +1,4 @@
+import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
@@ -47,7 +48,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
-  if (!canManageProjectMembers(profile?.role ?? null, project.created_by === user.id)) {
+  if (!canManageProjectMembers(await loadPermissions(profile?.role), project.created_by === user.id)) {
     return NextResponse.json({ error: "Not permitted to update this project's classification" }, { status: 403 });
   }
 

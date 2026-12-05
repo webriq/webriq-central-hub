@@ -4,7 +4,7 @@
 **Priority:** LOW
 **Type:** enhancement
 **Recommended Tier:** fast
-**Status:** Testing — implementation complete
+**Status:** Testing — implementation complete **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 ---
 

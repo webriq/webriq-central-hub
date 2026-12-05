@@ -1,4 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { adminClient } from "@/lib/supabase/admin";
 import { canManageProjectMembers, canSetProjectOwner } from "@/lib/programme/membership-rules";
 import { getDeveloperAccessibleProjectIds } from "@/app/(hub)/projects-old/_project-access";
@@ -52,9 +54,10 @@ export async function loadLegacyProjectsList(params: LegacyListParams): Promise<
     ? await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
     : null;
   const role = profileRes?.data?.role;
-  const canManageTags = role === "admin" || role === "pm" || role === "super_admin";
-  const canCreateProject = role === "admin" || role === "pm" || role === "super_admin";
-  const canDeleteProjects = role === "admin" || role === "pm" || role === "super_admin";
+  const rolePerms = await loadPermissions(role);
+  const canManageTags = hasPermission(rolePerms, "projects.manage_tags");
+  const canCreateProject = hasPermission(rolePerms, "projects.create");
+  const canDeleteProjects = hasPermission(rolePerms, "projects.delete");
 
   const developerProjectIds = role === "developer" && user
     ? await getDeveloperAccessibleProjectIds(user.id)
@@ -211,8 +214,8 @@ export async function loadLegacyProjectsList(params: LegacyListParams): Promise<
       productClassifications,
       hasProduct: !!p.customer_product_id,
       members: (memberIdsByProject.get(p.id) ?? []).map((id) => ({ id, full_name: fullNameMap.get(id) ?? null, avatar_url: avatarUrlMap.get(id) ?? null })),
-      canManageCollaborators: canManageProjectMembers(role ?? null, !!user && p.created_by === user.id),
-      canSetOwner: canSetProjectOwner(role ?? null, !!user && p.created_by === user.id),
+      canManageCollaborators: canManageProjectMembers(rolePerms, !!user && p.created_by === user.id),
+      canSetOwner: canSetProjectOwner(rolePerms, !!user && p.created_by === user.id),
     };
   });
 

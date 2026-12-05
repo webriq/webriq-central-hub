@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** bugfix
 **Recommended Tier:** balanced
-**Status:** Planned (Part A already applied in the working tree during the audit; Part B not started)
+**Status:** Planned (Part A already applied in the working tree during the audit; Part B not started) **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 ---
 

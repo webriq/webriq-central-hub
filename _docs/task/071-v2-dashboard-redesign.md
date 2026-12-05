@@ -5,7 +5,7 @@
 > **Version impact:** minor
 > **Recommended Model:** sonnet
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** All 7 files created. v2 layout migrated from hub_users → profiles. No zoho imports anywhere. recharts 3.8.1 installed. TypeScript check passes clean. classification_records has no assigned_developer_id — dev kanban shows all open/active records with a TODO comment. digest_logs uses digest_type (not type) field. confidence_score multiplied by 100 for percentage display.
 

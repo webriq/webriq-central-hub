@@ -1,5 +1,7 @@
 # 375 — Exclude PMs from the Orders Tab + Add a Resend-Notification Button
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 ## Overview
 
 Two related changes to `/stackshift-orders` (the StackShift Order Form review

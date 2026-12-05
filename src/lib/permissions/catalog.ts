@@ -15,6 +15,10 @@ export type Scope = (typeof SCOPES)[number];
 
 export type PermissionParams = { statuses: string[] };
 
+/** Areas whose RLS moved onto `my_permission()`, each with a marker function (`<area>_rls_converted()`) and its migration. */
+export type RlsArea = "projects" | "customers";
+export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203 };
+
 export type PermissionDef = {
   key: string;
   area: string;
@@ -23,12 +27,21 @@ export type PermissionDef = {
   own?: string;
   scopes: readonly Scope[];
   defaults: Record<ConfigRole, Scope>;
+  /**
+   * The widest scope Settings may grant per role. Omitted → the defaults (narrow-only, phase 1).
+   * Task 509a: set only where everything that enforces the key can honour a wider grant.
+   */
+  ceiling?: Record<ConfigRole, Scope>;
+  /** Enforced by RLS as well as code: `ceiling` only applies once that area's RLS migration is applied (see validateCell). */
+  rlsGated?: RlsArea;
   /** List-type actions: the allowed status choices, which are also the default selection. */
   params?: { statuses: readonly string[] };
 };
 
 const NONE: Record<ConfigRole, Scope> = { pm: "none", developer: "none", marketing: "none", hr: "none", client: "none" };
 const only = (grants: Partial<Record<ConfigRole, Scope>>): Record<ConfigRole, Scope> => ({ ...NONE, ...grants });
+const upTo = (scope: Scope, except: Partial<Record<ConfigRole, Scope>> = {}): Record<ConfigRole, Scope> =>
+  ({ pm: scope, developer: scope, marketing: scope, hr: scope, client: scope, ...except });
 const allBut = (...denied: ConfigRole[]): Record<ConfigRole, Scope> =>
   Object.fromEntries(CONFIG_ROLES.map((r) => [r, denied.includes(r) ? "none" : "all"])) as Record<ConfigRole, Scope>;
 
@@ -45,6 +58,49 @@ export const PERMISSIONS = [
     scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
   { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses) and add subtasks", own: "tasks assigned to them",
     scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
+
+  // ── Projects (task 509a). Defaults = the pre-509 hard-coded role lists. A widening ceiling applies per key;
+  // keys with `rlsGated` also need migration 201 (RLS on projects / project phases / deliverables). ──
+  { key: "projects.create", area: "Projects", label: "Create projects and start onboarding intakes",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "projects" },
+  { key: "projects.edit", area: "Projects", label: "Edit project details (name, description, type, dates)",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "projects" },
+  { key: "projects.manage_tags", area: "Projects", label: "Add and remove project tags",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "projects" },
+  { key: "projects.delete", area: "Projects", label: "Delete projects",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all"), rlsGated: "projects" },
+  { key: "projects.archive", area: "Projects", label: "Archive and restore projects",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all"), rlsGated: "projects" },
+  // Merge stays narrow-only: the merge tables have their own RLS (migration 180), not converted yet.
+  { key: "projects.merge", area: "Projects", label: "Merge projects (merging across customers stays admin-only)",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  // Members and owner are written with adminClient after the API check, so no RLS is involved.
+  { key: "projects.manage_members", area: "Projects", label: "Add and remove collaborators, edit classification", own: "projects they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own", marketing: "own", hr: "own", client: "own" }), ceiling: upTo("all") },
+  { key: "projects.set_owner", area: "Projects", label: "Set the project owner", own: "projects they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "own", developer: "own", marketing: "own", hr: "own", client: "own" }), ceiling: upTo("all") },
+  // Milestones and task lists: the non-programme branch of project_phases / project_deliverables. hr can't read them.
+  { key: "projects.manage_milestones", area: "Projects", label: "Create and edit milestones",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all", { hr: "none" }), rlsGated: "projects" },
+  { key: "projects.manage_tasklists", area: "Projects", label: "Create and edit task lists",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all", { hr: "none" }), rlsGated: "projects" },
+
+  // ── Customers (task 509b). Defaults = the pre-509 hard-coded role lists. Keys with `rlsGated: "customers"` widen only once migration 203 is applied;
+  // manage_projects and reopen_onboarding write with adminClient after the API check, so no RLS gate. ──
+  { key: "customers.create", area: "Customers", label: "Create customers",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
+  { key: "customers.edit", area: "Customers", label: "Edit customer details and status",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
+  { key: "customers.manage_contacts", area: "Customers", label: "Edit the primary contact",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
+  { key: "customers.manage_products", area: "Customers", label: "Add, remove and edit customer products",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
+  { key: "customers.manage_projects", area: "Customers", label: "Create and edit a customer's projects (customer page)",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all") },
+  { key: "customers.reopen_onboarding", area: "Customers", label: "Reopen a customer's onboarding",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all") },
+  { key: "customers.manage_assets", area: "Customers", label: "Add and upload customer assets (who can see an asset stays per-asset)",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
 
   // ── Tickets (src/lib/tickets/permissions.ts) ──
   { key: "tickets.edit", area: "Tickets", label: "Edit ticket details and set any status", own: "tickets they created",
@@ -97,15 +153,21 @@ export const LOCKED_RULES: { label: string; why: string }[] = [
 const RANK: Record<Scope, number> = { none: 0, own: 1, member: 2, all: 3 };
 
 // Phase 1 (task 508 D1): the old hard-coded checks and RLS still allow exactly the defaults, so a
-// setting may narrow a default but never widen it. Returns an error message, or null when valid.
-export function validateCell(key: string, role: string, scope: string, params: unknown): string | null {
+// setting may narrow a default but never widen it. Task 509a: a key with a `ceiling` may be widened up
+// to it, and an `rlsGated` key only once its RLS migration is applied (`rlsConverted`, probed by
+// rlsConverted() in load.ts). Returns an error message, or null when valid.
+export function validateCell(key: string, role: string, scope: string, params: unknown, rls: boolean | Partial<Record<RlsArea, boolean>> = false): string | null {
   const def = permissionDef(key);
   if (!def) return `Unknown permission "${key}"`;
   if (!(GRID_ROLES as readonly string[]).includes(role)) return `Role "${role}" is not configurable`;
   if (!(def.scopes as readonly string[]).includes(scope)) return `Scope "${scope}" is not allowed for ${key}`;
   const s = scope as Scope;
-  const max = def.defaults[role as ConfigRole];
-  if (RANK[s] > RANK[max]) return `Can't widen ${key} for ${role} beyond "${max}" yet`;
+  const areaDone = !def.rlsGated || (typeof rls === "boolean" ? rls : !!rls[def.rlsGated]);
+  const max = def.ceiling && areaDone ? def.ceiling[role as ConfigRole] : def.defaults[role as ConfigRole];
+  if (RANK[s] > RANK[max]) {
+    const waiting = !areaDone && def.ceiling && RANK[s] <= RANK[def.ceiling[role as ConfigRole]];
+    return waiting ? `Can't widen ${key} for ${role} until migration ${RLS_MIGRATION[def.rlsGated!]} is applied` : `Can't widen ${key} for ${role} beyond "${max}"`;
+  }
   if (!def.params) return params == null ? null : `${key} takes no options`;
   if (params == null) return null;
   const statuses = (params as { statuses?: unknown }).statuses;

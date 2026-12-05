@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** enhancement (data correction + feature)
 **Recommended Tier:** deep (data correction on live programmes, RLS/permission change, migration)
-**Status:** Approved
+**Status:** Shipped. QA PASS (`_docs/testing/455-programme-kickoff-rebaseline-and-delay-notes.md`). In `main`. Checked read-only on production 2026-12-04: migration 177 columns are present, and the kickoff re-baseline is applied (13/13 programmes match the Oct 15 tracker). Open operator item: #17 Grand River Realty still has no project in the Hub.
 
 ---
 

@@ -4,7 +4,7 @@
 **Priority:** LOW
 **Type:** chore / cutover (blocked)
 **Recommended Tier:** deep
-**Status:** Planned  
+**Status:** Planned   **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **BLOCKED:** do not start until task 449's parity gate has passed and the user has signed off.
 
 ---

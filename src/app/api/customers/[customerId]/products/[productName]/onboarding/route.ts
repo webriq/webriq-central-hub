@@ -82,7 +82,9 @@ export async function PATCH(
 
             const { sendCliqNotification } = await import("@/lib/zoho");
             await sendCliqNotification(
-              `✅ ${customer?.company_name ?? customerId} has completed all onboarding forms. Ready for Zoho project creation.`
+              `✅ ${customer?.company_name ?? customerId} has completed all onboarding forms. Ready for Zoho project creation.`,
+              "pm",
+              { customerId }
             );
 
             // Notify project members in-app + push — best-effort, alongside the Cliq broadcast above.

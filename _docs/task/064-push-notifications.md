@@ -1,6 +1,6 @@
 # Task 064 — Push Notifications (web-push + VAPID + subscription API)
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** Deviation from task doc: `push_subscriptions` table uses `keys: Json` (single column), not separate `p256dh` and `auth` columns as shown in the task doc — adapted accordingly. `PushPermissionPrompt` extracted as a client component at `src/components/hub/push-permission-prompt.tsx` rather than inlining into layout (layout is a server component). Delete-then-insert used instead of upsert to avoid needing a unique constraint on `(profile_id, endpoint)`. `urlBase64ToUint8Array` returns `Uint8Array<ArrayBuffer>` explicitly to satisfy TS strict buffer types. `npx tsc --noEmit` exits 0.
 > **Priority:** HIGH

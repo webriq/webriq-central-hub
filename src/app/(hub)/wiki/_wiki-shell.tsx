@@ -62,12 +62,15 @@ export function WikiShell({
   const [deletingPage, setDeletingPage] = useState(false);
   const [activeTocId, setActiveTocId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Task 408 — the editor chose to look at the live page instead of their unpublished changes.
+  const [viewPublished, setViewPublished] = useState(false);
   const [newPageModal, setNewPageModal] = useState<{ product: WikiProduct; parentId: string | null } | null>(null);
   const [importModal, setImportModal] = useState<{ product: WikiProduct; parentId: string | null } | null>(null);
 
   const loadDetail = useCallback(async (pageId: string) => {
     setDetailLoading(true);
     setActiveTocId(null);
+    setViewPublished(false);
     try {
       const res = await fetch(`/api/wiki/pages/${pageId}`);
       if (res.ok) setDetail(await res.json());
@@ -87,8 +90,9 @@ export function WikiShell({
 
   const editor = useWikiEditor({
     detail,
-    onSaved: (pageId, revision) => {
-      broadcastRef.current({ pageId, revision });
+    onSaved: (pageId, revision, opts) => {
+      // A private working-copy save changes nothing live, so there is nothing to tell others about.
+      if (!opts?.workingCopy) broadcastRef.current({ pageId, revision });
       void Promise.all([loadDetail(pageId), refreshPages()]);
     },
     onReload: (pageId) => void loadDetail(pageId),
@@ -194,9 +198,18 @@ export function WikiShell({
     selectPage(page.id, page.product);
   }
 
+  // Task 408 — what the viewer is shown: their own unpublished changes when they have any (unless
+  // they toggled to the published version), otherwise the live page. Export, TOC and the panel all
+  // follow this, so an export matches what's on screen.
+  const shownDetail = useMemo(() => {
+    if (!detail?.workingCopy || viewPublished) return detail;
+    const wc = detail.workingCopy;
+    return { ...detail, title: wc.title, contentHtml: wc.contentHtml, tags: wc.tags };
+  }, [detail, viewPublished]);
+
   const { html: renderedHtml, toc } = useMemo(
-    () => extractToc(detail?.contentHtml ?? ""),
-    [detail?.contentHtml]
+    () => extractToc(shownDetail?.contentHtml ?? ""),
+    [shownDetail?.contentHtml]
   );
 
   function scrollToHeading(id: string) {
@@ -245,7 +258,7 @@ export function WikiShell({
           editing={editor.editMode}
           onClose={() => setHistoryOpen(false)}
           onRestored={(result) => {
-            if ("revision" in result) presence.broadcastSaved({ pageId: detail.id, revision: result.revision });
+            if ("revision" in result && !result.workingCopy) presence.broadcastSaved({ pageId: detail.id, revision: result.revision });
             void Promise.all([refreshDraftMeta(detail.id), refreshPages()]);
             // Reload content in place (no skeleton) so the history panel stays open on the new state.
             void fetch(`/api/wiki/pages/${detail.id}`).then(async (res) => { if (res.ok) setDetail(await res.json()); });
@@ -253,7 +266,7 @@ export function WikiShell({
         />
       ) : detail ? (
         <WikiDocPanel
-          detail={detail}
+          detail={shownDetail ?? detail}
           renderedHtml={renderedHtml}
           canWrite={canWrite}
           // Migration 152: only the creator (or an admin) may send a page back to Draft.
@@ -264,6 +277,11 @@ export function WikiShell({
           draftTags={editor.draftTags}
           tagCatalog={tagCatalog}
           saving={editor.saving}
+          publishing={editor.publishing}
+          viewingPublished={viewPublished}
+          onToggleView={() => setViewPublished((v) => !v)}
+          onPublish={() => void editor.publish()}
+          onDiscardWorkingCopy={editor.discardWorkingCopy}
           entering={editor.entering}
           deleting={deletingPage}
           childCount={pages.filter((p) => p.parentId === detail.id).length}

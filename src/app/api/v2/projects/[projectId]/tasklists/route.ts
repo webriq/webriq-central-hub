@@ -1,4 +1,6 @@
 import { asTestRole } from "@/lib/test-data";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -41,7 +43,7 @@ export async function POST(
   const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
 
   const profile = await asTestRole(profileRow, user.id, { projectId }); // task 476
-  if (!profile || !["admin", "super_admin", "pm"].includes(profile.role)) {
+  if (!profile || !hasPermission(await loadPermissions(profile.role), "projects.manage_tasklists")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

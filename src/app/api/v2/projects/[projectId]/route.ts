@@ -1,14 +1,12 @@
 import { asTestRole } from "@/lib/test-data";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
 import type { Database } from "@/types/database";
 
 const VALID_STATUS = ["active", "on_hold", "completed", "archived"] as const;
-// Who may soft-delete a project (task 231) — mirrors the RLS write policy
-// (projects_pm_write: admin, pm) plus super_admin, the admin-plus superset already used
-// elsewhere in the Projects module (e.g. canManageTags/canCreateProject).
-const DELETE_ROLES = ["admin", "pm", "super_admin"] as const;
 type ProjectUpdate = Database["public"]["Tables"]["projects"]["Update"];
 
 // Task 501 — current status + merged flag. select("*") so merged_into_project_id (migration 180)
@@ -58,7 +56,8 @@ export async function GET(
   });
 }
 
-// PATCH /api/v2/projects/[projectId]  — update project (PM/Admin via RLS)
+// PATCH /api/v2/projects/[projectId]  — update project. Task 509a: `projects.edit` for details, `projects.manage_tags`
+// for tags, `projects.archive` for archive/restore; RLS and the projects_guard_update trigger (migration 201) repeat the checks.
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ projectId: string }> }
@@ -70,6 +69,15 @@ export async function PATCH(
 
   const body = await req.json().catch(() => ({}));
   const patch: ProjectUpdate = { updated_at: new Date().toISOString() };
+  const { data: roleRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const actor = await asTestRole(roleRow, user.id, { projectId }); // task 476
+  const perms = await loadPermissions(actor?.role);
+  if (Array.isArray(body.tags) && !hasPermission(perms, "projects.manage_tags")) {
+    return NextResponse.json({ error: "Not permitted to change project tags" }, { status: 403 });
+  }
+  if (Object.keys(body).some((k) => k !== "tags" && k !== "status") && !hasPermission(perms, "projects.edit")) {
+    return NextResponse.json({ error: "Not permitted to edit projects" }, { status: 403 });
+  }
   if (typeof body.name === "string") patch.name = body.name.trim();
   if (typeof body.description === "string") patch.description = body.description.trim() || null;
   if (typeof body.project_type === "string") patch.project_type = body.project_type;
@@ -86,14 +94,14 @@ export async function PATCH(
     if (!current) return NextResponse.json({ error: "Project not found" }, { status: 404 });
     const crossesArchive = (current.status === "archived") !== (patch.status === "archived");
     if (crossesArchive) {
-      const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-      const profile = await asTestRole(profileRow, user.id, { projectId }); // task 476
-      if (!profile?.role || !(DELETE_ROLES as readonly string[]).includes(profile.role)) {
+      if (!hasPermission(perms, "projects.archive")) {
         return NextResponse.json({ error: "Not permitted to archive projects" }, { status: 403 });
       }
       if (current.status === "archived" && current.merged) {
         return NextResponse.json({ error: "Merged projects can't be restored" }, { status: 409 });
       }
+    } else if (!hasPermission(perms, "projects.edit")) {
+      return NextResponse.json({ error: "Not permitted to edit projects" }, { status: 403 });
     }
   }
 
@@ -147,7 +155,7 @@ export async function DELETE(
 
   const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
   const profile = await asTestRole(profileRow, user.id, { projectId }); // task 476
-  if (!profile?.role || !(DELETE_ROLES as readonly string[]).includes(profile.role)) {
+  if (!profile?.role || !hasPermission(await loadPermissions(profile.role), "projects.delete")) {
     return NextResponse.json({ error: "Not permitted to delete projects" }, { status: 403 });
   }
 

@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** chore (data update, no code)
 **Recommended Tier:** fast
-**Status:** Planned
+**Status:** Shipped — QA PASS on production (hub.webriqs.com) 2026-12-05
 
 ---
 
@@ -190,3 +190,7 @@ backdated. Each "Milestone created" toast was observed, and each header pill was
   Sophie's progress bar reads "1-day programme, 22 days overdue" until dates are added. The PM
   should set them on each Milestones tab.
 - The production listing still shows "Onboarding" for these projects until **task 507** is deployed.
+
+## QA (2026-12-05, production, read-only)
+
+Database phases match the Implementation Notes: UFP and Valli in Build Phase; Bolt, Adriani and Dino in Build Phase; Sophie in Publishing Phase; Baoase and Shelly Beach unchanged. The listing shows them (with 507 deployed). PM still sets the milestone dates.

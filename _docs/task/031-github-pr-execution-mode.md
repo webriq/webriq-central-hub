@@ -1,5 +1,7 @@
 # Task 031 — GitHub PR Execution Mode (CODE_CHANGE_MINOR)
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 > **Recommended Model:** sonnet
 > **Type:** minor (new integration — GitHub API; no DB migrations needed)
 

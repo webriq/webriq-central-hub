@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** feature
 **Recommended Tier:** deep
-**Status:** Testing
+**Status:** Testing **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 ---
 

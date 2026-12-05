@@ -1,5 +1,7 @@
 # 140: Storage/KB — Add Credential/Link Assets (Add Asset Modal Pattern)
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 **Created:** 2026-07-13
 **Priority:** MEDIUM
 **Type:** feature

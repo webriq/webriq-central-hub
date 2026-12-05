@@ -3,7 +3,7 @@
 > **Version Impact:** minor
 > **Recommended Model:** sonnet
 > **Investigation:** /understand ran before this spec. Findings embedded below.
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-07-01
 > **Implementation Notes:** All 7 steps implemented. TypeScript clean (no errors). Migration file created but must be applied to Supabase manually (run via Supabase dashboard or `supabase db push`). The invite form shows Super Admin to all callers; server-side enforcement in `inviteUser` rejects it for non-super_admin callers. The PATCH route guards are in the correct order: VALID_ROLES check → super_admin assignment guard → Promise.all write.
 

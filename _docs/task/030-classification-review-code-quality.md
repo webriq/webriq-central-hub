@@ -3,7 +3,7 @@
 > **Investigation:** /understand ran before this spec. Findings embedded below.
 > **Recommended Model:** haiku
 > **Type:** patch (enhancement — no DB schema changes, no breaking API changes)
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-05-29
 > **Implementation Notes:** All 4 tasks complete. TypeScript check passes (0 errors). Zoho + hub_users fetches refactored to run in parallel via Promise.all in pm/tasks/page.tsx (async-parallel best practice). The `reviewed_at` audit line reuses the existing `formatAge()` helper rather than importing formatRelativeTime from utils.
 

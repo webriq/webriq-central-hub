@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** data migration script (dry-run first)
 **Recommended Tier:** deep
-**Status:** Testing — planner, dry-run and SQL built; applied + verified on a local copy of the live data; **live apply awaits the operator** (after migration 161)
+**Status:** Testing — planner, dry-run and SQL built; applied + verified on a local copy of the live data; **live apply awaits the operator** (after migration 161) **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Depends on:** 425 (calendar), **432 (override-scale fix — overrides must be on one scale before dates are materialised)**, 427 applied on a branch/production as agreed
 **Parent:** task 423 (approved design: `_docs/task/423-unify-phases-deliverables-investigation.md`)
 

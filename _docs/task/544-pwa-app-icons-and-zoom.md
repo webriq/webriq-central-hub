@@ -3,7 +3,7 @@
 **Created:** 2026-12-04
 **Priority:** HIGH (iPhone home-screen icon is a screenshot today; Android icon is a placeholder)
 **Type:** Enhancement (PWA)
-**Status:** QA PASS 2026-12-04 (round 2). Committed to `allen-branch` (2026-12-04), pushed.
+**Status:** QA PASS 2026-12-04 (round 2). Committed to `allen-branch` (2026-12-04), pushed. **Merged to `main` in PR #3 (bbba2f3), 2026-12-04.**
 **Plan:** `_docs/plan/pwa-mobile-install-2026-12-04.md` (Task A, decisions 5.1 and 5.2).
 **Worktree:** `/Volumes/SSD_256/projects/worktrees/hub-dev1-pwa-icons`, created from `allen-branch` before touching any file. `.env.local` is symlinked, never copied.
 

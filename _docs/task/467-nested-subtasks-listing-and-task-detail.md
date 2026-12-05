@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** feature
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 
 ---
 
@@ -219,3 +219,7 @@ Added to this task (still in Testing; no other agent had claimed it):
 ### Known limits (not changed)
 - The cap and assignee rule apply at **creation** only. Editing a subtask's dates/assignees later via the existing PATCH route is unchanged (not capped, does not touch the parent), and moving a parent's due date earlier doesn't re-cap existing subtasks.
 - Only the **direct** parent gets the new assignee, not further ancestors.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. The subtask-tree check passes. In production SQL, 106 subtasks since 11-03 have 0 depth or tasklist mismatches and 0 orphans. The listing indents subtasks, and the detail page has the breadcrumb and the New Subtask modal (closed without saving). Not run: create, cap, 400/403, rollup, delete (writes). Nit: Escape doesn't close the New Subtask modal.

@@ -12,7 +12,7 @@ import { buildTree, rollup, MAX_SUBTASK_DEPTH, type TreeNode } from "@/lib/tasks
 import { sortTasks, topSelectedIds, type SortKey, type SortDir } from "@/lib/tasks/task-sort";
 import { CreateTaskModal } from "./_create-task-modal";
 import { TaskRow } from "./_task-row";
-import { TASK_GRID, TaskTableHeader, BulkDeleteBar } from "./_task-table-parts";
+import { TASK_GRID_PANEL, TaskTableHeader, BulkDeleteBar } from "./_task-table-parts";
 import type { MemberOptionWithRole } from "./_project-detail";
 import { normalizeStatus, type Milestone, type Task, type Tasklist } from "@/app/(hub)/projects-old/_pm-shared";
 import { usePermissions } from "@/components/permissions-provider";
@@ -170,7 +170,8 @@ export function TaskSubtasks({
             hoursById={hoursById}
             attachmentCount={undefined}
             onHoursLogged={(id, h) => setExtraHours((prev) => ({ ...prev, [id]: (prev[id] ?? 0) + h }))}
-            gridClass={TASK_GRID}
+            gridClass={TASK_GRID_PANEL}
+            panel
             onAddSubtask={taskDepth + n.depth < MAX_SUBTASK_DEPTH ? () => setAddingFor(t) : undefined}
           />
           {isExpanded && renderNodes(n.children)}
@@ -219,10 +220,11 @@ export function TaskSubtasks({
             onConfirm={() => void bulkDelete()}
             className="px-3 rounded-lg border"
           />
-          {/* The Task Details column is narrower than the listing: scroll sideways rather than squash columns. */}
+          {/* Task 556 — panel column set (TASK_GRID_PANEL); below its 536px minimum the card scrolls sideways. */}
           <div className="overflow-x-auto rounded-[14px] border border-[#E2E7F2] bg-white">
-            <div className="min-w-220">
+            <div className="min-w-134">
               <TaskTableHeader
+                panel
                 sortKey={sort.key}
                 sortDir={sort.dir}
                 onToggleSort={toggleSort}

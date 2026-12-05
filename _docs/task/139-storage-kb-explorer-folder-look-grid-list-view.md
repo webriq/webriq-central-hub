@@ -1,5 +1,7 @@
 # 139: Storage/KB File Explorer — Real Folder Look + Grid/List View Toggle (Default Grid)
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 **Created:** 2026-07-13
 **Priority:** MEDIUM
 **Type:** enhancement

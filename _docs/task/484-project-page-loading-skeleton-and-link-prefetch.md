@@ -202,3 +202,7 @@ PASS
 
 ### Required Fixes
 - None (the one minor fix was applied in the gate).
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. The project skeleton appears in 10–29 ms (baseline 2902 ms), with one h1 during every load. Tabs are real links. Classification paths redirect. Not run: A6/A7, A11–A13.

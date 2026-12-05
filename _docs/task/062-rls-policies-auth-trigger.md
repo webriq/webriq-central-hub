@@ -1,6 +1,6 @@
 # Task 062 — Sprint 0A: RLS Policies v1 + Auth Trigger
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-11
 > **Implementation Notes:** Migration 026 created. One deviation from task doc: discovered that `projects` already had a permissive `"Authenticated users can read customer_projects"` policy from migration 024 — this is dropped in 026 before adding role-based policies. `get_my_role()` and `get_my_customer_id()` are `security definer stable` functions. Auth trigger uses `on conflict (id) do nothing` for idempotency. `npx tsc --noEmit` exits 0 (no TypeScript changes). Migration must be applied to Supabase before testing.
 > **Type:** feature

@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { asTestRole } from "@/lib/test-data";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { touchProject } from "@/lib/projects/touch-project";
 
 // PATCH /api/v2/tasklists/[tasklistId] — task 487: reorder a task list and/or move it to another phase.
-// Body: { position?: number, milestone_id?: string | null }. pm/admin/super_admin only (tasklists_pm_write RLS).
+// Body: { position?: number, milestone_id?: string | null }. `projects.manage_tasklists` (RLS: project_deliverables_write).
 // A phase change also moves the list's tasks' milestone_id, keeping the "task inherits its list's phase" invariant.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ tasklistId: string }> }) {
   const { tasklistId } = await params;
@@ -26,8 +28,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
   ]);
   if (!list) return NextResponse.json({ error: "Task list not found" }, { status: 404 });
   const profile = await asTestRole(profileRow, user.id, { projectId: list.project_id });
-  if (!profile || !["admin", "super_admin", "pm"].includes(profile.role)) {
-    return NextResponse.json({ error: "Only PMs and admins can rearrange task lists" }, { status: 403 });
+  if (!profile || !hasPermission(await loadPermissions(profile.role), "projects.manage_tasklists")) {
+    return NextResponse.json({ error: "Not permitted to rearrange task lists" }, { status: 403 });
   }
 
   const milestoneId: string | null = hasMilestone ? body.milestone_id : list.milestone_id;

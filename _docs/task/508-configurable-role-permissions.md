@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** feature (+ migration, security)
 **Recommended Tier:** deep
-**Status:** Testing
+**Status:** Shipped. QA PASS (`_docs/testing/508-configurable-role-permissions.md`; marketing/hr skipped because no such users exist, and pm wasn't re-run with the table seeded). In `main`; migration 196 applied on production. Verified read-only 2026-12-04.
 
 ---
 

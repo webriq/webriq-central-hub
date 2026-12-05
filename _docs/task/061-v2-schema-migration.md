@@ -1,6 +1,6 @@
 # Task 061 — Sprint 0A: v2.0 Schema Migration
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-11
 > **Implementation Notes:** Migration 025 creates all new tables including the `hr` schema. `client.tsx` was not in the original file list but required 3 fixes (`proj.project_name` → `proj.name`, `editProject.project_name` → `editProject.name`, import rename). The `projects` table API response now uses `name` instead of `project_name` — any component that calls `GET /api/projects` and reads `project_name` from the response will need updating (the task 056/057 create-task modals are candidates to check).
 > **Priority:** CRITICAL

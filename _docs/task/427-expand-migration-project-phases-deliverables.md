@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** database migration (written-not-applied)
 **Recommended Tier:** deep
-**Status:** Testing — migrations 159 + 160 APPLIED to the shared database by the operator (2026-10-05); live verification passed; realtime-hook rename done
+**Status:** Testing — migrations 159 + 160 APPLIED to the shared database by the operator (2026-10-05); live verification passed; realtime-hook rename done **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Depends on:** 426 (Zoho frozen); spike on a Supabase branch before writing the final SQL
 **Parent:** task 423 (approved design: `_docs/task/423-unify-phases-deliverables-investigation.md`)
 

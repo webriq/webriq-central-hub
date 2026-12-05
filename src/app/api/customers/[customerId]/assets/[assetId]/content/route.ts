@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 
@@ -13,7 +14,7 @@ export async function PATCH(
 
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
     const myRole = profile?.role;
-    if (myRole !== "admin" && myRole !== "super_admin" && myRole !== "pm" && myRole !== "marketing") {
+    if (!(await canManageAssets(myRole, user.id, (await params).customerId))) {
       return NextResponse.json({ error: "Not permitted to edit customer assets" }, { status: 403 });
     }
 

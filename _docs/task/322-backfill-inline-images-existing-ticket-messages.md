@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** bugfix
 **Recommended Tier:** deep
-**Status:** Done — full mailbox backfill run live (17 messages / 28 images / 0 unresolved), images render, idempotency confirmed
+**Status:** Done — full mailbox backfill run live (17 messages / 28 images / 0 unresolved), images render, idempotency confirmed **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 **Depends on:** task 321 shipped + its two config steps done (migration 123 applied, `ZOHO_MAIL_IMAP_APP_PASSWORD` set). This task is inert without them.
 

@@ -5,7 +5,7 @@
 > **Version Impact:** minor
 > **Recommended Model:** sonnet
 > **Date:** 2026-06-29
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-29
 > **Implementation Notes:** Three files changed. Import route pre-builds two lookup maps (projectMap + milestoneMap) upfront eliminating N+1 DB calls, then batch-upserts in chunks of 50 with 100ms delay. Sync route adds 429 + Retry-After handling with one retry. Migration 041 schedules weekly Sunday 02:00 UTC cron — update placeholder URL + secret via cron.alter_job() after deployment.
 

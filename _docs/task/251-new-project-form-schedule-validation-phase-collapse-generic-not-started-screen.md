@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement / bug fix
 **Recommended Tier:** deep
-**Status:** Planned
+**Status:** Planned **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Depends on:** 244 (per-card `startMode`/`scheduledStartAt`), 247 (`GenericPhaseView` generic-engine detail split), 248 (StackShift I's not-started/Scheduled/Draft screen), 250 (per-phase collapse pattern in `PhaseBuilder`)
 
 ---

@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement (UI/UX; shared component + 4 adopters)
 **Recommended Tier:** balanced (one new shared component, four call-site migrations, no data/API/migration changes)
-**Status:** Testing
+**Status:** Testing **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 ---
 

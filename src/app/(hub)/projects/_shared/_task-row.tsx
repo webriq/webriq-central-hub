@@ -25,6 +25,23 @@ import { usePermissions } from "@/components/permissions-provider";
 
 // 24px per nesting level (task 487 — the old 16px steps read as alignment noise, not nesting).
 const DEPTH_INDENT = ["pl-0", "pl-6", "pl-12", "pl-18", "pl-24", "pl-30", "pl-36"] as const;
+// Task 556 — panel mode: 12px per level, capped after 3 levels, so names keep room in the narrow panel.
+const DEPTH_INDENT_PANEL = ["pl-0", "pl-3", "pl-6", "pl-9"] as const;
+// Task 556 — panel mode: who owns the task, as the first assignee's initials (full list in title/aria-label).
+function PanelAssignee({ ids, nameById }: { ids: string[]; nameById: Record<string, { full_name: string }> }) {
+  const names = ids.map((id) => nameById[id]?.full_name).filter((n): n is string => !!n);
+  const label = names.length > 0 ? names.join(", ") : "Unassigned";
+  const initials = names.length > 0 ? names[0].split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase() : "?";
+  return (
+    <span title={label} aria-label={label} role="img" className={cn("flex size-6 items-center justify-center rounded-full text-[9px] font-bold", names.length > 0 ? "bg-[#44508A] text-white" : "bg-[#EDF0F7] text-[#5F6A88]")}>
+      {initials}
+    </span>
+  );
+}
+
+// Task 556 — panel mode: the hover actions sit over the end of the title instead of reserving ~42px of flow width.
+const PANEL_ACTIONS = "absolute right-0 top-1/2 z-10 flex -translate-y-1/2 items-center rounded-l bg-[#F0F7FF] pl-1 opacity-0 pointer-events-none group-hover/row:opacity-100 group-hover/row:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto pointer-coarse:opacity-100 pointer-coarse:pointer-events-auto";
+const PANEL_ICON = "p-1 rounded text-[#5F6A88] hover:text-[#007BFF] hover:bg-[#EDF0F7] transition-colors shrink-0 cursor-pointer";
 const HOVER_ICON = "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 p-1 rounded text-[#5F6A88] hover:text-[#007BFF] hover:bg-[#EDF0F7] transition-colors shrink-0 cursor-pointer";
 
 export type MemberProfile = { id: string; full_name: string | null; avatar_url: string | null };
@@ -39,7 +56,7 @@ function getDueColor(due: string | null): string {
 
 export function TaskRow({
   task, selected, onToggle, href, onUpdate,
-  currentUserId, currentUserRole, profilesById, allMembers, hoursById, attachmentCount, onHoursLogged, gridClass,
+  currentUserId, currentUserRole, profilesById, allMembers, hoursById, attachmentCount, onHoursLogged, gridClass, panel = false,
   depth, childrenCount, isExpanded, onToggleExpand, onAddSubtask, rollup,
   commentCount, compact, handle, menu, drop, dragging, dropId,
 }: {
@@ -56,6 +73,7 @@ export function TaskRow({
   attachmentCount: number | undefined;
   onHoursLogged: (taskId: string, hours: number) => void;
   gridClass: string;
+  panel?: boolean; // task 556 — Subtasks tab: no Priority/Hours cells, avatar-only assignee, tighter spacing
   depth: number;
   childrenCount: number;
   isExpanded: boolean;
@@ -89,11 +107,29 @@ export function TaskRow({
     ? STATUS_OPTS
     : Array.from(new Set([norm as TaskStatus, ...perm.allowedStatusValues]));
 
+  const iconCls = panel ? PANEL_ICON : HOVER_ICON;
+  const actions = (
+    <>
+      <CopyLinkButton url={href} size={13} className={iconCls} />
+      {onAddSubtask && perm.canAddSubtask && (
+        <button
+          type="button"
+          onClick={onAddSubtask}
+          aria-label={`Add subtask under ${title}`}
+          title="Add subtask"
+          className={iconCls}
+        >
+          <ListTree size={13} />
+        </button>
+      )}
+    </>
+  );
+
   return (
     <div
       data-drop-id={dropId}
       className={cn(
-        `relative grid ${gridClass} items-center gap-3 pl-4 pr-3 border-b border-[#EDF0F7] last:border-0 transition-colors group/row`,
+        `relative grid ${gridClass} items-center ${panel ? "gap-2 pl-3 pr-3" : "gap-3 pl-4 pr-3"} border-b border-[#EDF0F7] last:border-0 transition-colors group/row`,
         compact ? "py-1.5" : "py-2.5",
         selected ? "bg-[#E5F1FF]" : "hover:bg-[#F0F7FF]",
         drop === "nest" && "bg-[#F0F7FF] ring-1 ring-inset ring-[#007BFF]",
@@ -135,7 +171,7 @@ export function TaskRow({
       )}
 
       {/* Task name */}
-      <div className={`flex items-center min-w-0 gap-1 ${DEPTH_INDENT[Math.min(depth, 6)] ?? "pl-0"}`}>
+      <div className={`flex items-center min-w-0 gap-1 ${panel ? "relative " : ""}${(panel ? DEPTH_INDENT_PANEL[Math.min(depth, 3)] : DEPTH_INDENT[Math.min(depth, 6)]) ?? "pl-0"}`}>
         {childrenCount > 0 ? (
           <button
             onClick={onToggleExpand}
@@ -171,17 +207,10 @@ export function TaskRow({
             <TooltipContent side="top">{commentCount} comment{commentCount === 1 ? "" : "s"}</TooltipContent>
           </Tooltip>
         )}
-        <CopyLinkButton url={href} size={13} className={HOVER_ICON} />
-        {onAddSubtask && perm.canAddSubtask && (
-          <button
-            type="button"
-            onClick={onAddSubtask}
-            aria-label={`Add subtask under ${title}`}
-            title="Add subtask"
-            className={HOVER_ICON}
-          >
-            <ListTree size={13} />
-          </button>
+        {panel ? (
+          <span className={PANEL_ACTIONS}>{actions}</span>
+        ) : (
+          actions
         )}
         {menu}
       </div>
@@ -204,25 +233,27 @@ export function TaskRow({
       </div>
 
       {/* Assignee picker */}
-      <AssigneeMultiSelect
-        value={task.assignees ?? []}
-        members={allMembers}
-        nameById={profilesById}
-        editable={perm.canEditDetails}
-        onChange={(ids) => void onUpdate(task.id, { assignees: ids })}
-      />
+      {panel ? <PanelAssignee ids={task.assignees ?? []} nameById={profilesById} /> : (
+        <AssigneeMultiSelect
+          value={task.assignees ?? []}
+          members={allMembers}
+          nameById={profilesById}
+          editable={perm.canEditDetails}
+          onChange={(ids) => void onUpdate(task.id, { assignees: ids })}
+        />
+      )}
 
       {/* Due date */}
       <span className={`font-mono text-[11.5px] font-medium tabular-nums ${dueColor}`}>{due ?? "—"}</span>
 
       {/* Priority */}
-      <span className="inline-flex items-center gap-1.5 text-[12px] font-medium" style={{ color: ps.text }}>
+      {!panel && <span className="inline-flex items-center gap-1.5 text-[12px] font-medium" style={{ color: ps.text }}>
         <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: ps.dot }} />
         {ps.label}
-      </span>
+      </span>}
 
       {/* Hours logged */}
-      {totalHours > 0 ? (
+      {!panel && (totalHours > 0 ? (
         <Tooltip>
           <TooltipTrigger render={
             <span className="font-mono text-[11.5px] font-medium text-[#3A4565] tabular-nums cursor-default">
@@ -233,7 +264,7 @@ export function TaskRow({
         </Tooltip>
       ) : (
         <span className="font-mono text-[11.5px] font-medium text-[#5F6A88] tabular-nums">—</span>
-      )}
+      ))}
 
       {/* Timer */}
       <div className="flex items-center justify-center">

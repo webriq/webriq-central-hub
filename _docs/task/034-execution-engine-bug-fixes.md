@@ -8,7 +8,7 @@ created: 2026-05-29
 completed: 2026-05-29
 ---
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Implementation Notes:** All changes in `src/app/api/execution/route.ts` only. Bugs 1 and 2 (sanity/index.ts, revert/route.ts) were already fixed in the working tree — no changes made to those files. TypeScript check passes clean.
 
 ## Implementation Notes

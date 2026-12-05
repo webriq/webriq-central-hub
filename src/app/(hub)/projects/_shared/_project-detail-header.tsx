@@ -11,12 +11,14 @@ import { V2_ROUTES } from "@/config/constants";
 import { ProjectStatusBadge } from "@/app/(hub)/projects-old/_pm-shared";
 import type { Project } from "@/app/(hub)/projects-old/_pm-shared";
 import { Chip } from "@/app/(hub)/dashboard/_components/dashboard-shared";
+import { usePermissions } from "@/components/permissions-provider";
+import { hasPermission } from "@/lib/permissions/can";
 import { canManageProjectMembers, canSetProjectOwner } from "@/lib/programme/membership-rules";
 import { OwnerCollaboratorsRow } from "./_owner-collaborators-row";
 import { TestPill } from "@/components/test-pill";
 import { CopyLinkButton } from "./_copy-link-button";
 import { ProjectDetailTabStrip, type DetailTabId } from "./_project-detail-tab-strip";
-import { DeleteProjectMenuItem, DELETE_PROJECT_ROLES } from "../[classification]/[projectId]/_delete-project-menu-item";
+import { DeleteProjectMenuItem } from "../[classification]/[projectId]/_delete-project-menu-item";
 import { useActivePhase } from "./_use-active-phase";
 import { MergeWizard } from "./_merge/_merge-wizard";
 import { classificationTabHref, isClassificationTabId } from "@/app/(hub)/projects/_classification-tabs";
@@ -93,11 +95,12 @@ export function ProjectDetailHeader({
   // gear per-branch was preserving an incidental historical constraint, not a real permission
   // rule. Now uniform across every tab, including Timeline, matching the 8 shared tabs.
   const isCreator = project.created_by === currentUserId;
-  const canManageProjMembers = canManageProjectMembers(currentUserRole, isCreator);
-  const canSetOwner = canSetProjectOwner(currentUserRole, isCreator);
-  const canDeleteProject = !!currentUserRole && DELETE_PROJECT_ROLES.includes(currentUserRole);
-  const canMergeProject = canDeleteProject; // same roles: admin | pm | super_admin
-  const canArchiveProject = canDeleteProject && !(isArchived && isMerged);
+  const perms = usePermissions(currentUserRole);
+  const canManageProjMembers = canManageProjectMembers(perms, isCreator);
+  const canSetOwner = canSetProjectOwner(perms, isCreator);
+  const canDeleteProject = hasPermission(perms, "projects.delete");
+  const canMergeProject = hasPermission(perms, "projects.merge");
+  const canArchiveProject = hasPermission(perms, "projects.archive") && !(isArchived && isMerged);
 
   async function handleArchiveToggle(archived: boolean) {
     // Restore runs with the menu already closed, so its loading state is a toast; Archive's is the

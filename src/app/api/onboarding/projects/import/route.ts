@@ -15,12 +15,10 @@ import {
 } from "@/config/customer-phases";
 import { seedProgrammeAtPhase } from "@/lib/programme/seed";
 import { addProjectMember } from "@/lib/programme/phase-membership";
+import { hasPermission } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 import { withClassificationFallback } from "@/lib/projects/classification-write";
 
-// Task 153: pm can now also create projects — mirrors POST /api/onboarding/projects'
-// CREATE_ROLES exactly (that constant isn't exported, so this is a deliberate duplicate, same
-// pattern as PHASE_WRITE_ROLES duplicating WRITE_ROLES in programme/phase/route.ts).
-const CREATE_ROLES = ["admin", "super_admin", "marketing", "pm"];
 
 type ImportRow = {
   account: string;
@@ -81,7 +79,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-    if (!profile?.role || !CREATE_ROLES.includes(profile.role)) {
+    if (!profile?.role || !hasPermission(await loadPermissions(profile.role), "projects.create")) {
       return NextResponse.json({ error: "Not permitted to create onboarding projects" }, { status: 403 });
     }
 

@@ -1,5 +1,7 @@
 # 220: Files Tab Fixes — Nested-Button Hydration Errors, In-App Preview on View, Invisible Search/New-Folder Text, Enter-to-Save + Duplicate-Name Confirm, Equal Folder Tile Heights, Sub-Folders
 
+**Status:** Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.
+
 **Created:** 2026-08-06
 **Priority:** HIGH
 **Type:** bugfix + enhancement

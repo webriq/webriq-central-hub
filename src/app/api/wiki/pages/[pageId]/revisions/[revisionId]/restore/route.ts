@@ -36,7 +36,14 @@ export async function POST(
       return NextResponse.json({ error: "Failed to restore revision" }, { status: 500 });
     }
 
-    return NextResponse.json({ id: saved.id, version: saved.version, revision: saved.revision });
+    // Task 408 — on a published page the RPC restores into the caller's working copy and returns
+    // the page row untouched (revision unchanged); a live restore bumps the revision by one.
+    return NextResponse.json({
+      id: saved.id,
+      version: saved.version,
+      revision: saved.revision,
+      workingCopy: saved.revision === baseRevision,
+    });
   } catch (err) {
     console.error("POST /api/wiki/pages/[pageId]/revisions/[revisionId]/restore unexpected error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

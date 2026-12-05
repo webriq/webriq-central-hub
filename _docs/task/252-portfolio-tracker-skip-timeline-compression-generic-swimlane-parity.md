@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement
 **Recommended Tier:** deep (Part B only — Part A is already implemented)
-**Status:** Testing (both parts implemented; scope decisions below were confirmed with the user before implementing Part B)
+**Status:** Testing (both parts implemented; scope decisions below were confirmed with the user before implementing Part B) **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 **Part B scope decisions (confirmed with user before implementation):**
 - Swimlane depth: **full Gantt parity** — day-range columns added to `milestones`/`tasklists` (migration 107), captured at New Project intake via the free-form phase builder, real calendar grid matching StackShift I.

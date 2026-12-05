@@ -1,4 +1,5 @@
 import { asTestRole } from "@/lib/test-data";
+import { roleCan } from "@/lib/customers/permissions";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
@@ -18,7 +19,7 @@ export async function POST(
     // action; without this, any authenticated client-role user could reopen any customer.
     const { data: callerProfileRow } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle()
     const callerProfile = await asTestRole(callerProfileRow, user.id, { customerId: (await params).customerId }); // task 476
-    if (!["pm", "admin", "super_admin"].includes(callerProfile?.role ?? "")) {
+    if (!(await roleCan(callerProfile?.role, "customers.reopen_onboarding"))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

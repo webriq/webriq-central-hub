@@ -3,6 +3,8 @@
 // which re-exports everything here alongside the adminClient-backed write functions for
 // server-side callers.
 
+import { allows, can, type Permissions } from "@/lib/permissions/can";
+
 export type MembershipRole = "admin" | "hr" | "pm" | "developer" | "client" | "super_admin" | "marketing";
 
 // Roles exempt from both project- and phase-level membership gating entirely.
@@ -28,16 +30,14 @@ export function isRoleGatedByMembership(role: string | null): boolean {
 // role list ("Only Super Admin/Admin/PM/creator itself can do this"). This is a real walk-back
 // of task 155's tightening, called out explicitly since marketing had creator/collaborator
 // rights in every earlier round of this feature.
-export function canManageProjectMembers(role: string | null, isCreator: boolean): boolean {
-  if (isCreator) return true;
-  return role === "super_admin" || role === "admin" || role === "pm";
+export function canManageProjectMembers(perms: Permissions, isCreator: boolean): boolean {
+  return allows(can(perms, "projects.manage_members"), { own: isCreator });
 }
 
 // Task 157: "Set Project Owner" is a narrower, more sensitive action than adding collaborators
 // — super_admin/admin, or the project creator. No pm/marketing.
-export function canSetProjectOwner(role: string | null, isCreator: boolean): boolean {
-  if (isCreator) return true;
-  return role === "super_admin" || role === "admin";
+export function canSetProjectOwner(perms: Permissions, isCreator: boolean): boolean {
+  return allows(can(perms, "projects.set_owner"), { own: isCreator });
 }
 
 // Requirements 2/3: super_admin (extended to admin, matching this codebase's consistent

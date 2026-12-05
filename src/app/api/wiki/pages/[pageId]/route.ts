@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeWikiTags } from "@/lib/wiki/tags";
 import type { Database } from "@/types/database";
 import { conflictResponse, isRpcError } from "@/lib/wiki/save-errors";
+import { isWorkingCopySchemaMissing } from "@/lib/wiki/working-copy";
 import type { WikiContributor, WikiPageDetail, WikiProduct, WikiStatus } from "@/types/wiki";
 
 type WikiPageUpdate = Database["public"]["Tables"]["wiki_pages"]["Update"];
@@ -41,6 +43,41 @@ function toContributor(profile: ProfileRef | null): WikiContributor | null {
   return { id: profile.id, name: profile.full_name ?? "Unknown", avatarUrl: profile.avatar_url };
 }
 
+// Task 408 — the caller's own draft row, plus its working-copy view (rows with `saved_at` set).
+// Falls back to the pre-197 column set when `saved_at` doesn't exist yet, so the page still loads.
+async function loadMyDraft(supabase: SupabaseClient<Database>, pageId: string, userId: string) {
+  const full = await supabase
+    .from("wiki_page_drafts")
+    .select("base_revision, updated_at, title, content_html, tags, saved_at")
+    .eq("page_id", pageId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!full.error) {
+    const row = full.data;
+    const draft = row
+      ? {
+          base_revision: row.base_revision,
+          updated_at: row.updated_at,
+          workingCopy: row.saved_at
+            ? { title: row.title, contentHtml: row.content_html, tags: row.tags, baseRevision: row.base_revision, savedAt: row.saved_at }
+            : null,
+        }
+      : null;
+    return { draft, workingCopySupported: true };
+  }
+  if (!isWorkingCopySchemaMissing(full.error)) console.error("GET wiki page: draft read error:", full.error);
+  const legacy = await supabase
+    .from("wiki_page_drafts")
+    .select("base_revision, updated_at")
+    .eq("page_id", pageId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  return {
+    draft: legacy.data ? { ...legacy.data, workingCopy: null } : null,
+    workingCopySupported: false,
+  };
+}
+
 export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ pageId: string }> }
@@ -72,7 +109,7 @@ export async function GET(
       .order("sort_order", { ascending: true })
       .limit(6);
 
-    const [{ data: versionRows }, { data: siblingRows }, { data: myDraftRow }, { data: holderRows }] = await Promise.all([
+    const [{ data: versionRows }, { data: siblingRows }, { draft: myDraftRow, workingCopySupported }, { data: holderRows }] = await Promise.all([
       supabase
         .from("wiki_page_versions")
         .select("edited_by, created_at, editor:profiles(id, full_name, avatar_url)")
@@ -81,12 +118,7 @@ export async function GET(
       page.parent_id === null
         ? siblingsQuery.is("parent_id", null)
         : siblingsQuery.eq("parent_id", page.parent_id),
-      supabase
-        .from("wiki_page_drafts")
-        .select("base_revision, updated_at")
-        .eq("page_id", pageId)
-        .eq("user_id", user.id)
-        .maybeSingle(),
+      loadMyDraft(supabase, pageId, user.id),
       supabase.rpc("wiki_page_draft_holders", { p_page_id: pageId }),
     ]);
 
@@ -125,6 +157,8 @@ export async function GET(
       updatedBy: toContributor(page.updated_by_profile),
       contributors,
       myDraft: myDraftRow ? { baseRevision: myDraftRow.base_revision, updatedAt: myDraftRow.updated_at } : null,
+      workingCopy: myDraftRow?.workingCopy ?? null,
+      workingCopySupported,
       draftHolders: (holderRows ?? []).map((h) => ({
         id: h.user_id,
         name: h.full_name ?? h.email ?? "Unknown",
@@ -132,6 +166,7 @@ export async function GET(
         avatarUrl: holderAvatars.get(h.user_id) ?? null,
         updatedAt: h.updated_at,
         baseRevision: h.base_revision,
+        savedAt: h.saved_at ?? null,
       })),
       relatedPages: (siblingRows ?? []).map((row) => ({
         id: row.id,
@@ -201,6 +236,36 @@ export async function PATCH(
       .eq("id", pageId)
       .maybeSingle();
     const isPublishing = status === "published" && current?.status !== "published";
+
+    // Task 408 — a content-only Save on a PUBLISHED page goes to the caller's private working
+    // copy instead of the live columns; Publish promotes it. Status changes, draft/archived pages
+    // and a database without migration 197 keep the original live write below (D7 fallback).
+    if (status === undefined && current?.status === "published") {
+      const { data: live } = await supabase
+        .from("wiki_pages")
+        .select("title, content_html, tags")
+        .eq("id", pageId)
+        .maybeSingle();
+      if (live) {
+        const { data: wc, error: wcError } = await supabase.rpc("wiki_save_working_copy", {
+          p_page_id: pageId,
+          p_base_revision: baseRevision,
+          p_title: title !== undefined ? title.trim() : live.title,
+          p_content_html: contentHtml ?? live.content_html,
+          p_tags: tags !== undefined ? normalizeWikiTags(tags) : live.tags,
+        });
+        if (!wcError && wc) {
+          return NextResponse.json({ id: wc.id, version: wc.version, revision: wc.revision, workingCopy: true });
+        }
+        if (isRpcError(wcError, "P0404")) return NextResponse.json({ error: "Page not found" }, { status: 404 });
+        if (isRpcError(wcError, "42501")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+        if (!isWorkingCopySchemaMissing(wcError)) {
+          console.error("PATCH /api/wiki/pages/[pageId] working-copy save error:", wcError);
+          return NextResponse.json({ error: "Failed to update page" }, { status: 500 });
+        }
+        // Migration 197 not applied yet — fall through to the live write.
+      }
+    }
 
     // `wiki_save_page` returns a single composite (not `setof`), so PostgREST responds with one
     // object — no `.single()` needed.

@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** bugfix (code + one-off data repair)
 **Recommended Tier:** balanced
-**Status:** Testing (implemented 2026-10-05 — option C: compressed / display-intent)
+**Status:** Testing (implemented 2026-10-05 — option C: compressed / display-intent) **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Depends on:** 425 (calendar module, done)
 **Blocks:** 428 (the backfill must not materialise dates from inconsistent overrides)
 **Found by:** task 425 (`_docs/task/425-programme-calendar-consolidation-and-checks.md`, "Finding")

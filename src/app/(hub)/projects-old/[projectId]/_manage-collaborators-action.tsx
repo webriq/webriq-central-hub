@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Users } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ManageCollaboratorsModal } from "@/components/projects/manage-collaborators-modal";
+import { usePermissions } from "@/components/permissions-provider";
 import { canManageProjectMembers } from "@/lib/programme/membership-rules";
 
 // Header-level action on the Projects detail page, mirroring Portfolio Tracker's Settings-menu
@@ -18,8 +19,9 @@ export function ManageCollaboratorsAction({
   isCreator: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const perms = usePermissions(currentUserRole);
 
-  if (!projectDbId || !canManageProjectMembers(currentUserRole, isCreator)) return null;
+  if (!projectDbId || !canManageProjectMembers(perms, isCreator)) return null;
 
   return (
     <>

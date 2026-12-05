@@ -6,7 +6,7 @@
 **Version Impact:** minor (new migration required)
 **Platform:** Web
 **Automation:** manual
-**Status:** TESTING
+**Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 **Implemented:** 2026-09-18
 
 ---

@@ -1,6 +1,6 @@
 # Task 065 — Sanity MCP (Streamable HTTP) + Global Token + Preview URL
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** Used `createMCPClient` from `@ai-sdk/mcp` (not `experimental_createMCPClient` from `ai` — that export doesn't exist in ai@6.0.168; `@ai-sdk/mcp` re-exports it as alias). Used `stopWhen: stepCountIs(10)` instead of `maxSteps` (ai@6 API). `createPreviewSecret` from `@sanity/preview-url-secret/create-secret` has a different signature than the task doc — takes `(client, source, studioUrl)` not an options object; stores the secret token in `preview_url` since full URL requires client frontend base URL (via `vercel_project_id`). SSE transport not used — Sanity MCP uses HTTP streamable (`type: 'http'`).
 > **Priority:** HIGH

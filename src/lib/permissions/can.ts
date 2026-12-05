@@ -51,6 +51,11 @@ export function can(perms: Permissions, key: PermissionKey): Scope {
   return perms.rows[key]?.scope ?? "none";
 }
 
+/** For `all` / `none` actions: whether the role has the action at all. */
+export function hasPermission(perms: Permissions, key: PermissionKey): boolean {
+  return can(perms, key) !== "none";
+}
+
 /** Statuses a list-type action allows. Full access → the catalog's full choice list. */
 export function statusesOf(perms: Permissions, key: PermissionKey): string[] {
   const def = permissionDef(key);

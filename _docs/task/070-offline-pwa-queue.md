@@ -1,6 +1,6 @@
 # Task 070 — Offline PWA Queue (IndexedDB service worker intercept)
 
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-19
 > **Implementation Notes:** Custom worker placed in `worker/index.ts` (not `src/`) — `@ducanh2912/next-pwa` globs `*.{ts,js}` directly in `customWorkerSrc` directory, so placing it in `worker/` avoids picking up `src/proxy.ts`. `worker/` excluded from main tsconfig to prevent DOM vs WebWorker lib conflicts; webpack/SWC handles worker compilation separately. `SyncEvent` declared manually since it's not in standard TS WebWorker lib. Online event fallback included for browsers without Background Sync API support.
 > **Priority:** NORMAL

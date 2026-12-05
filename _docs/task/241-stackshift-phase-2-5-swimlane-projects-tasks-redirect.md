@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** enhancement
 **Recommended Tier:** balanced
-**Status:** Testing
+**Status:** Testing **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 
 **Depends on:** task 239 (reuses its `milestones`/`tasklists` seeding pattern; this task adds its own StackShift-specific seeding step, not the generic `seedCustomPhases` path).
 

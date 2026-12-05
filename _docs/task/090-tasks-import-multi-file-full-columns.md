@@ -5,7 +5,7 @@
 > **Version Impact:** minor
 > **Recommended Model:** sonnet
 > **Date:** 2026-06-29
-> **Status:** COMPLETED
+> **Status:** COMPLETED **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-06-29
 > **Implementation Notes:** Added `src/types/database.ts` to file changes (not in original spec) — tasks.status type changed from literal union to `string`, and 5 new columns added to Row/Insert/Update. Pass 2 uses `Promise.all` within each 50-row chunk to parallelize parent updates. Fallback to `tasks.json` (no batch files) is supported. Route was subsequently converted to SSE streaming (ReadableStream) — emits `{type:"progress", pass:1|2, current, total}` per chunk and `{type:"done", imported, skipped, parents_resolved, errors}` on completion. Migrate page updated with a special Tasks import row: two-phase progress bars (blue for pass 1, violet for pass 2), done chip showing imported/parents linked/skipped counts. Verified: 6,946 imported · 200 parents linked · 0 skipped · 0 errors.
 

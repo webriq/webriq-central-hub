@@ -202,7 +202,9 @@ Guidelines:
     classificationResult?.priority === "HIGH"
   ) {
     await sendCliqNotification(
-      `${classificationResult.priority === "CRITICAL" ? "🔴 CRITICAL" : "🟠 HIGH"} task classified: "${title}" (${classificationResult.task_type}) — Customer: ${customerId} — Confidence: ${classificationResult.confidence_score}% — ID: ${record.id}`
+      `${classificationResult.priority === "CRITICAL" ? "🔴 CRITICAL" : "🟠 HIGH"} task classified: "${title}" (${classificationResult.task_type}) — Customer: ${customerId} — Confidence: ${classificationResult.confidence_score}% — ID: ${record.id}`,
+      "pm",
+      { customerId }
     );
   }
 

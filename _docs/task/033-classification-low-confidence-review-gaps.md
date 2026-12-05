@@ -4,7 +4,7 @@
 > **Priority:** NORMAL
 > **Recommended Model:** haiku
 > **File:** `_docs/task/033-classification-low-confidence-review-gaps.md`
-> **Status:** TESTING
+> **Status:** TESTING **Closed 2026-12-04 in the Testing audit: shipped (code in `main`), no formal QA. See `_docs/plan/testing-audit-2026-12-04.md`.**
 > **Completed:** 2026-05-29
 > **Implementation Notes:** Single file changed — `tasks-tab.tsx`. TypeScript check passes clean. No API or DB changes.
 

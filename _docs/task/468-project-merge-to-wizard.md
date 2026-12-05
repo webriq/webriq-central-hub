@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** feature
 **Recommended Tier:** deep (data-moving write path across ~12 tables, dedup rules, streaming + resumability, new migration)
-**Status:** Planned
+**Status:** Completed 2026-12-05: QA look-only PASS in the Testing backlog (in main; write paths not live-tested, closed per Allen).
 
 ---
 
@@ -279,3 +279,7 @@ PASS (after 3 fixes applied during the gate)
 - v2 + legacy listing loaders hide rows with `merged_into_project_id` (legacy shows them when status filter includes Archived). Needs migration 180 (applied remote).
 - Limits: read-only is UI-level (`inert`); write APIs and the onboarding-workspace / task / ticket detail routes (outside `(tabs)`) are not blocked; dashboards/other queries still count the archived project.
 - Also fixed earlier this session: `issues`→`tickets` table rename (migration 147); wizard input text colour.
+
+
+## QA, Testing backlog (2026-12-05): look-only PASS
+Checked on the local allen-branch build (`next start`) against production data, look-only (every non-GET aborted), plus read-only SQL. The 468 check passes. The gear menu has Merge to… on v2 and legacy. The wizard opens with ranked suggestions. The one production merge (Greydog, 2026-11-04) left its source archived and read-only. There is no `id_map` column (a documented deviation). Not run: A4–A8 (writes).
