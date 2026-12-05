@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roleCan } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { withUploaderName } from "@/lib/uploads/asset-uploader";
 
@@ -71,6 +72,9 @@ export async function PATCH(
     if (!existing) return NextResponse.json({ error: "Asset not found" }, { status: 404 });
 
     const myRole = await getRequesterRole(supabase, user.id);
+    if (!(await roleCan(myRole, "customers.manage_assets"))) {
+      return NextResponse.json({ error: "Not permitted to modify customer assets" }, { status: 403 });
+    }
     if (!canSeeAsset(myRole, user.id, existing.allowed_roles, existing.allowed_user_ids)) {
       return NextResponse.json({ error: "Not permitted to modify this asset" }, { status: 403 });
     }

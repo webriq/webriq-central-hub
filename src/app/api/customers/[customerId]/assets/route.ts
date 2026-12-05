@@ -215,6 +215,9 @@ export async function DELETE(
     if (!existing) return NextResponse.json({ error: "Asset not found" }, { status: 404 });
 
     const myRole = await getRequesterRole(supabase, user.id);
+    if (!(await roleCan(myRole, "customers.manage_assets"))) {
+      return NextResponse.json({ error: "Not permitted to delete customer assets" }, { status: 403 });
+    }
     if (!canSeeAsset(myRole, user.id, existing.allowed_roles, existing.allowed_user_ids)) {
       return NextResponse.json({ error: "Not permitted to delete this asset" }, { status: 403 });
     }

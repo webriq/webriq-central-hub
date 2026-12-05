@@ -4,7 +4,7 @@
 **Priority:** MEDIUM
 **Type:** refactor (+ migrations, security)
 **Recommended Tier:** deep
-**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05. 509a PR 2 (projects RLS, migration 201) QA PASS (offline + live look-only) and committed 2026-12-05. 509b PR 1 (customer keys, migration 202) QA PASS and committed 2026-12-05. 509b PR 2 (migration 203, per-area `rlsConverted(area)`, customer write RLS, asset UPDATE/DELETE hole, `customer_products` Test User RLS) plan approved 2026-12-05; developer-1 implementing. **509a PR 1 is in PR #5 (open, 2026-12-05).**
+**Status:** Assigned to developer-1 (2026-12-04, standing auto-assign). Step 1 (audit refresh) done 2026-12-04. D1/D2 decided by Allen 2026-12-05. 509a PR 1 (API + page keys) QA PASS and committed 2026-12-05. 509a PR 2 (projects RLS, migration 201) QA PASS (offline + live look-only) and committed 2026-12-05. 509b PR 1 (customer keys, migration 202) QA PASS and committed 2026-12-05. 509b PR 2 (migration 203: customer write RLS, asset UPDATE/DELETE hole closed, `customer_products` Test User RLS, per-area `rlsConverted(area)`) QA PASS and committed 2026-12-05. **509a PR 1 is in PR #5 (open, 2026-12-05).**
 
 ---
 
@@ -190,7 +190,45 @@ Customer page buttons by role, the redirect, the intake error, any customer writ
   - the 509a Projects area is intact after the rebase;
   - 0 console errors.
 
+## 509b PR 2 implementation (customers RLS on `my_permission()`)
+
+**Status:** QA PASS 2026-12-05; committed to `allen-branch`. Migration 203 is written, not applied.
+
+**Migration 203** (`supabase/migrations/203_customers_rls_my_permission.sql`, header has the verbatim rollback):
+1. Seeds the 35 `customers.*` rows (same as 202, so either order works), history trigger off.
+2. `customers`: INSERT `customers.create`; UPDATE `customers.edit` or `customers.manage_contacts` with `customers_guard_update` (BEFORE UPDATE) deciding per column; DELETE **admin / super_admin only** (hard-coded; no customer-delete API route exists).
+3. `contacts` write = `manage_contacts`; `customer_products` write = `manage_products`.
+4. `customer_products` Test User RLS: restrictive hide of `is_test` customers' rows + `customer_products_test_user_all`; `is_test_customer()` is SECURITY DEFINER.
+5. `customer_assets` / `customer_asset_folders`: INSERT = `manage_assets`; UPDATE / DELETE = existing visibility branches AND `manage_assets`. Closes the hole where any signed-in user (a client included) could update/delete another customer's unrestricted file via PostgREST.
+6. `customers_rls_converted()` marker.
+Apply order: 196, 181, 201, then 202/203. 204 is safe either way: its policy section is a no-op once 203 is applied. Roll back 205 (task 562) before 203.
+
+**App:** `rlsGated` is now `"projects" | "customers"`; `rlsConverted(area)` and `rlsConvertedAreas()` (per-area probe, success cached 5 min per area); `validateCell(..., rls)` takes a boolean or a per-area record; Settings text says which migration unlocks what. `customers.create/edit/manage_contacts/manage_products/manage_assets` are `rlsGated: "customers"` with `upTo("all")` ceilings; `manage_projects` / `reopen_onboarding` have ceilings but no gate (adminClient writes). Asset PATCH/DELETE and folder POST/PATCH/DELETE check `customers.manage_assets`. Folder GET provisions the system tree with adminClient after a staff + customer/project visibility check.
+
+**Defaults change only for:** pm hard-delete of a customer row; developer / hr / client asset and folder update/delete; developer / hr folder insert.
+
+**Checks:** 508 / 509a / 509b check scripts, `509b-seed.sql-check.sh`, `509a-pr2-rls.sql-check.sh`, and `509b-rls.sql-check.sh` (133-cell before/after matrix; only the intended cells change).
+
+**Decision (Allen, 2026-12-05):** `customers.manage_assets` stays at pm + marketing. Developer and HR losing folder writes (create, rename, delete) is accepted; admins can widen it in Settings once 203 is applied.
+
+**Not live-tested:** everything needs migration 203 applied; until then the app runs on the old RLS and narrow-only cells.
+
+**Follow-ups:** task 562 hides test customers' assets and folders; task 564 covers helper-function EXECUTE grants. The `contacts` read policy excludes hr and marketing (unchanged).
+
+### QA (2026-12-05): PASS
+- **Offline matrix** (independent throwaway Postgres 17, real migration files):
+  - only the intended cells change, all allow → deny;
+  - the asset/folder hole is proven open before 203 and closed after;
+  - the `customers_guard_update` per-column split, Test Users, service_role and anon behave as intended;
+  - idempotency and the rollback are clean.
+- **Fixes after the first QA round:**
+  - 204 is now a no-op when `customers_rls_converted()` exists. QA verified 203 → 204 equals 203 alone, and 204 → 203 reaches the same end state.
+  - `is_test_customer(text)` revokes PUBLIC and anon, and grants authenticated and service_role.
+- **Code read:** all asset/folder write routes gate `customers.manage_assets`, and folder provisioning uses `adminClient` only after the staff + visibility check. `rlsConverted(area)` caches success only and fails narrow.
+- **Live, look-only** (:3201, Super Admin; 203 not applied): the project Files tab tree, `/customers/[customerId]` (Edit, Copy Onboarding Link, all tabs including Assets), Settings → Customers (7 keys) and Projects all work, with 0 errors.
+- **Production check (manager, read-only):** `get_my_role`, `my_permission`, `is_test_project`, `get_my_is_test_user` and `get_my_customer_id` are SECURITY DEFINER and executable by PUBLIC/anon. This is pre-existing and is task 564.
+
 ## Follow-ups noted (2026-12-05)
-- Test-data hiding for `customer_assets` / `customer_asset_folders` of `is_test` customers (no customer join in their RLS today). Left out of 509b PR 2; to become its own task.
+- Test-data hiding for `customer_assets` / `customer_asset_folders` of `is_test` customers (no customer join in their RLS today). Left out of 509b PR 2; now task 562 (`_docs/task/562-test-customer-assets-hidden.md`).
 - The `contacts` read policy excludes hr and marketing. Left as is (out of scope).
 

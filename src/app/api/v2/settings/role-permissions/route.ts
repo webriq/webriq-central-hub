@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSettingsViewer } from "@/lib/test-data";
 import { validateCell } from "@/lib/permissions/catalog";
 import type { Json } from "@/types/database";
-import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConverted } from "@/lib/permissions/load";
+import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/lib/permissions/load";
 
 // Task 508 — Settings › Role permissions: PATCH one cell { role, action, scope, params }.
 // admin / super_admin only (D2). Written with the session client: RLS (migration 196) also limits
@@ -20,7 +20,7 @@ export async function PATCH(req: NextRequest) {
   if (typeof role !== "string" || typeof action !== "string" || typeof scope !== "string") {
     return NextResponse.json({ error: "role, action and scope are required" }, { status: 400 });
   }
-  const invalid = validateCell(action, role, scope, params, await rlsConverted(supabase));
+  const invalid = validateCell(action, role, scope, params, await rlsConvertedAreas(supabase));
   if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
 
   const { error } = await supabase

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roleCan } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { collectFolderSubtree } from "@/lib/uploads/customer-asset-folder-tree";
 
@@ -79,6 +80,9 @@ export async function PATCH(
     if (!existing) return NextResponse.json({ error: "Folder not found" }, { status: 404 });
 
     const myRole = await getRequesterRole(supabase, user.id);
+    if (!(await roleCan(myRole, "customers.manage_assets"))) {
+      return NextResponse.json({ error: "Not permitted to modify folders" }, { status: 403 });
+    }
     if (!canSeeFolder(myRole, user.id, existing.allowed_roles, existing.allowed_user_ids)) {
       return NextResponse.json({ error: "Not permitted to modify this folder" }, { status: 403 });
     }
@@ -135,6 +139,9 @@ export async function DELETE(
     if (!folder) return NextResponse.json({ error: "Folder not found" }, { status: 404 });
 
     const myRole = await getRequesterRole(supabase, user.id);
+    if (!(await roleCan(myRole, "customers.manage_assets"))) {
+      return NextResponse.json({ error: "Not permitted to delete folders" }, { status: 403 });
+    }
     if (!canSeeFolder(myRole, user.id, folder.allowed_roles, folder.allowed_user_ids)) {
       return NextResponse.json({ error: "Not permitted to delete this folder" }, { status: 403 });
     }

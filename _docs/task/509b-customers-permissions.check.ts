@@ -1,4 +1,4 @@
-// Task 509b PR 1 — no-regression check for the customers permission keys (API, page and UI keys).
+// Task 509b PR 1 + PR 2 — no-regression check for the customers permission keys (API, page and UI keys).
 // Run: npx tsx _docs/task/509b-customers-permissions.check.ts
 // The old hard-coded role lists are copied VERBATIM from the code they replaced; the catalog defaults
 // must give the same answer for every role (including null and unknown) × key.
@@ -34,8 +34,11 @@ for (const role of ROLES) for (const key of KEYS) {
   cells++;
 }
 
-// ── Seed: migration 202 = catalog defaults, 35 rows ──
+// ── Seed: migrations 202 and 203 each carry the same 35 rows = catalog defaults (203 repeats 202 so apply order can't matter) ──
 const sql = readFileSync("supabase/migrations/202_role_permissions_customers_seed.sql", "utf8");
+const sql203 = readFileSync("supabase/migrations/203_customers_rls_my_permission.sql", "utf8");
+const rows = (t: string) => t.slice(t.indexOf("insert into public.role_permissions"), t.indexOf("on conflict (role, action) do nothing"));
+assert.equal(rows(sql203), rows(sql), "203 seeds exactly 202's rows");
 const block = sql.slice(sql.indexOf("insert into public.role_permissions"), sql.indexOf("on conflict (role, action) do nothing"));
 const seeded = [...block.matchAll(/\('(\w+)', '([a-z._]+)', '(\w+)', null\)/g)].map((m) => ({ role: m[1], action: m[2], scope: m[3] }));
 assert.equal(seeded.length, KEYS.length * CONFIG_ROLES.length);
@@ -54,13 +57,29 @@ assert.equal(hasPermission(mergePermissions("marketing", []), "customers.manage_
 assert.equal(hasPermission(mergePermissions("admin", [{ action: "customers.create", scope: "none", params: null }]), "customers.create"), true, "admin ignores stored rows");
 assert.equal(can(defaultPermissions("pm"), "customers.create"), "all");
 
-// ── Narrow-only until the RLS migration (509b PR 2): widening is rejected, defaults and narrowing are valid ──
-assert.match(validateCell("customers.create", "developer", "all", null)!, /Can't widen/);
-assert.match(validateCell("customers.manage_assets", "hr", "all", null)!, /Can't widen/);
+// ── Ceilings and the per-area RLS probe (509b PR 2) ──
+const GATED = ["customers.create", "customers.edit", "customers.manage_contacts", "customers.manage_products", "customers.manage_assets"];
+const UNGATED = ["customers.manage_projects", "customers.reopen_onboarding"]; // adminClient writes after the API check: no RLS to wait for
+for (const k of GATED) {
+  assert.equal((PERMISSIONS as readonly { key: string; rlsGated?: string }[]).find((p) => p.key === k)!.rlsGated, "customers", `${k} is gated on the customers area`);
+  assert.match(validateCell(k, "developer", "all", null)!, /until migration 203 is applied/, `${k}: widening waits for 203`);
+  assert.match(validateCell(k, "developer", "all", null, { projects: true, customers: false })!, /until migration 203/, `${k}: the projects probe doesn't unlock customers`);
+  assert.equal(validateCell(k, "developer", "all", null, { customers: true }), null, `${k}: widening allowed once 203 is applied`);
+  assert.equal(validateCell(k, "hr", "all", null, true), null, `${k}: boolean true = every area`);
+}
+for (const k of UNGATED) {
+  assert.equal((PERMISSIONS as readonly { key: string; rlsGated?: string }[]).find((p) => p.key === k)!.rlsGated, undefined, `${k} has no RLS gate`);
+  assert.equal(validateCell(k, "marketing", "all", null), null, `${k}: widenable without a migration (adminClient write)`);
+}
+assert.match(validateCell("projects.create", "developer", "all", null, { customers: true })!, /until migration 201/, "the customers probe doesn't unlock projects");
+assert.equal(validateCell("projects.create", "developer", "all", null, { projects: true }), null);
 assert.equal(validateCell("customers.edit", "pm", "none", null), null);
 for (const r of GRID_ROLES) for (const k of KEYS) {
   assert.equal(validateCell(k, r, PERMISSIONS.find((p) => p.key === k)!.defaults[r], null), null, `default valid: ${r} ${k}`);
 }
+const load = readFileSync("src/lib/permissions/load.ts", "utf8");
+assert.ok(load.includes("`${area}_rls_converted`") && load.includes("rlsConvertedUntil[area]"), "probe is per area, with a per-area cache");
+for (const k of ["projects", "customers"]) assert.ok(readFileSync("supabase/migrations/" + (k === "projects" ? "201_projects_rls_my_permission" : "203_customers_rls_my_permission") + ".sql", "utf8").includes(`function public.${k}_rls_converted()`), `${k} marker function exists`);
 
 // ── Wiring: no customer route keeps its old inline role list, and each converted file names its key ──
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
@@ -83,6 +102,9 @@ const needs: Record<string, string> = {
   "src/app/api/customers/[customerId]/assets/upload/sign/route.ts": "customers.manage_assets",
   "src/app/api/customers/[customerId]/assets/[assetId]/content/route.ts": "customers.manage_assets",
   "src/app/api/customers/[customerId]/assets/[assetId]/generate-md/route.ts": "customers.manage_assets",
+  "src/app/api/customers/[customerId]/assets/[assetId]/route.ts": "customers.manage_assets",
+  "src/app/api/customers/[customerId]/assets/folders/route.ts": "customers.manage_assets",
+  "src/app/api/customers/[customerId]/assets/folders/[folderId]/route.ts": "customers.manage_assets",
   "src/app/(hub)/customers/onboard/page.tsx": "customers.create",
   "src/app/api/onboarding/projects/route.ts": "customers.create",
 };
@@ -92,5 +114,17 @@ assert.ok(readFileSync("src/app/api/customers/[customerId]/route.ts", "utf8").in
 for (const f of ["src/app/api/customers/[customerId]/products/route.ts", "src/app/api/customers/[customerId]/products/[productName]/route.ts", "src/app/api/customers/[customerId]/projects/route.ts"]) {
   assert.ok(readFileSync(f, "utf8").includes("asTestRole("), `${f} uses asTestRole`);
 }
+
+// Asset/folder writes: every mutating handler gates on the key; folder provisioning uses adminClient behind a staff + visibility check.
+const countKey = (f: string) => (readFileSync(f, "utf8").match(/roleCan\([^\n]*"customers\.manage_assets"\)/g) ?? []).length;
+assert.equal(countKey("src/app/api/customers/[customerId]/assets/route.ts"), 2, "asset POST and DELETE");
+assert.equal(countKey("src/app/api/customers/[customerId]/assets/[assetId]/route.ts"), 1, "asset PATCH");
+assert.equal(countKey("src/app/api/customers/[customerId]/assets/folders/[folderId]/route.ts"), 2, "folder PATCH and DELETE");
+assert.equal(countKey("src/app/api/customers/[customerId]/assets/folders/route.ts"), 1, "folder POST");
+const folders = readFileSync("src/app/api/customers/[customerId]/assets/folders/route.ts", "utf8");
+assert.ok(folders.includes("provisionAndBackfill(adminClient"), "system tree is provisioned with adminClient");
+assert.ok(folders.indexOf('.from("customers")') < folders.indexOf("provisionAndBackfill(adminClient"), "customer visibility is checked before provisioning");
+assert.ok(!/canWriteFolders|FOLDER_WRITE_ROLES/.test(folders), "no leftover inline folder role list");
+assert.ok(!/export async function DELETE/.test(readFileSync("src/app/api/customers/[customerId]/route.ts", "utf8")), "no customer hard-delete API route exists (RLS delete is admin-only)");
 
 console.log(`509b customers permissions: all checks passed (${cells} equivalence cells, ${seeded.length} seed rows, ${routeFiles.length} routes scanned)`);

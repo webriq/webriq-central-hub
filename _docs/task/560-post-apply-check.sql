@@ -1,4 +1,5 @@
--- Task 560 post-apply check (read-only). Expect 2 rows, each with the role list, none with "true".
+-- Task 560 post-apply check (read-only). Expect 2 rows, none with "true": the role lists from migration 204, or
+-- `my_permission('customers.manage_assets')` when migration 203 is applied (204 then leaves 203's policies alone).
 select tablename, policyname, cmd, with_check
 from pg_policies
 where schemaname = 'public'

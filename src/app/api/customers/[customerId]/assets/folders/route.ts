@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { roleCan } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/supabase/admin";
 import type { Database } from "@/types/database";
 
 type FolderRow = Database["public"]["Tables"]["customer_asset_folders"]["Row"];
@@ -9,13 +11,9 @@ async function getRequesterRole(supabase: Awaited<ReturnType<typeof createClient
   return profile?.role ?? null;
 }
 
-// Task 560 — roles that may create folders: staff only (explicit allow-list, so a client or an
-// unknown/null role is denied). Mirrors the customer_asset_folders INSERT policy (migration 204).
-// Task 509b PR 2 tightens this further via a permission key.
-const FOLDER_WRITE_ROLES = ["admin", "super_admin", "pm", "marketing", "developer", "hr"];
-function canWriteFolders(role: string | null): boolean {
-  return !!role && FOLDER_WRITE_ROLES.includes(role);
-}
+// Task 560 / 509b PR 2 — creating, renaming and deleting folders needs `customers.manage_assets` (migration 203 repeats
+// it in RLS). Reading and the lazy system-tree provisioning below are for any staff role.
+const STAFF_ROLES = ["admin", "super_admin", "pm", "marketing", "developer", "hr"];
 
 // Mirror of assets/route.ts's canSeeAsset() (task 138) — same OR-combined role/user
 // semantics, applied to folders (task 144). No inheritance: a folder's own
@@ -62,11 +60,15 @@ const SYSTEM_FOLDER_TREE: { name: string; children?: string[] }[] = [
   { name: "Other" },
 ];
 
+// Task 509b PR 2 — documented adminClient exception: the system folder tree (SYSTEM_FOLDER_TREE, fixed names, is_system)
+// is provisioned on first view for any staff viewer (developer/hr included), but folder INSERT/UPDATE in RLS needs
+// `customers.manage_assets`. The caller checks the role AND that the customer is visible to the viewer's own session
+// (RLS hides test customers from non-test users) before this runs; nothing user-supplied becomes a folder name.
 // Idempotently ensures the system folder tree exists for this (customerId, projectId,
 // phaseNumber) scope, then backfills folder_id on any of this scope's assets that don't
 // have one yet. Safe to call on every GET — a no-op after the first time.
 async function provisionAndBackfill(
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: typeof adminClient,
   customerId: string,
   projectId: string,
   phaseNumber: number
@@ -163,10 +165,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: "projectId and phaseNumber query params are required" }, { status: 400 });
     }
 
-    // Task 560 — lazy provisioning inserts rows, which RLS now limits to staff. A client just reads
-    // what exists (empty until staff open the tab) instead of getting a 500.
+    // Task 509b PR 2 — lazy provisioning of the system tree: any staff viewer who can see this customer and project
+    // (their own session, so RLS hides test data from non-test users), written with adminClient. A client just reads
+    // what exists (empty until staff open the tab).
     const myRole = await getRequesterRole(supabase, user.id);
-    if (canWriteFolders(myRole)) await provisionAndBackfill(supabase, customerId, projectId, phaseNumber);
+    if (myRole && STAFF_ROLES.includes(myRole)) {
+      const [{ data: cust }, { data: proj }] = await Promise.all([
+        supabase.from("customers").select("customer_id").eq("customer_id", customerId).maybeSingle(),
+        supabase.from("projects").select("id").eq("id", projectId).eq("customer_id", customerId).maybeSingle(),
+      ]);
+      if (cust && proj) await provisionAndBackfill(adminClient, customerId, projectId, phaseNumber);
+    }
 
     const { data, error } = await supabase
       .from("customer_asset_folders")
@@ -196,7 +205,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    if (!canWriteFolders(await getRequesterRole(supabase, user.id))) {
+    if (!(await roleCan(await getRequesterRole(supabase, user.id), "customers.manage_assets"))) {
       return NextResponse.json({ error: "Not permitted to create folders" }, { status: 403 });
     }
 

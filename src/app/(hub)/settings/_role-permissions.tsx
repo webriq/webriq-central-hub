@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ChevronDown, Loader2, Lock, RotateCcw } from "lucide-react";
-import { GRID_ROLES, LOCKED_RULES, PERMISSIONS, validateCell, type PermissionDef, type Scope } from "@/lib/permissions/catalog";
+import { GRID_ROLES, LOCKED_RULES, PERMISSIONS, validateCell, type PermissionDef, type RlsArea, type Scope } from "@/lib/permissions/catalog";
 import { cn } from "@/lib/utils";
 
 // Task 508 — Settings › Role permissions. One select per (action, role), limited to the scopes
@@ -34,7 +34,7 @@ const sameCell = (a: GridCell, b: GridCell) =>
   a.scope === b.scope && JSON.stringify([...(a.statuses ?? [])].sort()) === JSON.stringify([...(b.statuses ?? [])].sort());
 
 export function RolePermissions({ initial, history, migrated, missingText, rlsConverted }: {
-  initial: GridValues; history: HistoryEntry[]; migrated: boolean; missingText: string; rlsConverted: boolean;
+  initial: GridValues; history: HistoryEntry[]; migrated: boolean; missingText: string; rlsConverted: Record<RlsArea, boolean>;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
@@ -88,7 +88,7 @@ export function RolePermissions({ initial, history, migrated, missingText, rlsCo
         <h2 id="role-permissions-heading" className="text-[15px] font-semibold text-[#0B1533]">Role permissions</h2>
         <p className="mt-1 text-[13px] text-[#5F6A88]">
           What each role can do. Admin and Super Admin always have full access. A setting can narrow a role&apos;s default; the Projects
-          actions can also be widened once migration 201 is applied. Changes apply on each user&apos;s next page load.
+          actions can also be widened once their RLS migration (201 projects, 203 customers) is applied. Changes apply on each user&apos;s next page load.
         </p>
       </header>
 
@@ -176,7 +176,7 @@ export function RolePermissions({ initial, history, migrated, missingText, rlsCo
 }
 
 function Cell({ def, role, rlsConverted, cell, busy, spinning, disabled, onChange }: {
-  def: PermissionDef; role: string; rlsConverted: boolean; cell: GridCell; busy: boolean; spinning: boolean; disabled: boolean; onChange: (next: GridCell) => void;
+  def: PermissionDef; role: string; rlsConverted: Record<RlsArea, boolean>; cell: GridCell; busy: boolean; spinning: boolean; disabled: boolean; onChange: (next: GridCell) => void;
 }) {
   // Only the scopes the API accepts for this role (narrow-only unless the key has a ceiling, see validateCell).
   const options = def.scopes.filter((s) => validateCell(def.key, role, s, null, rlsConverted) === null);

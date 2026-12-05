@@ -64,3 +64,15 @@
 - The inline Add-subtask row stays open after Escape.
 - Copy-link's copied text couldn't be read back in headless mode.
 
+### QA round 3 re-measure (2026-12-05, on rebuilt allen-branch ef7046c): PASS, corrected numbers
+The first round-3 report measured the wrong element and never clicked Copy-link. The numbers below supersede it.
+- **1280, title span:**
+  - leaf rows: 194 px / 29 visible characters at depth 0; 182 px / 27 at depth 1, where 90 of 103 rows still truncate with an ellipsis; 170 px / 25 at depth 2; 158 px / 23 at depth 3.
+  - The column is no longer squashed; long names still truncate, as in any fixed-width column.
+- **1440:** 354 px / 41 characters at depth 0, and 342 px / 42 at depth 1, where most rows fit.
+- **375 (touch):** 124 px / 18 characters, all truncated (expected on a phone).
+- **Copy link works:** the clipboard holds the task URL at every width.
+- **Hover actions:** they never cover the start of the title.
+- **Overflow and errors:** no horizontal overflow, 0 errors.
+- **Listing:** the grid is unchanged (`grid-cols-[32px_1fr_148px_156px_108px_80px_64px_48px]`).
+
