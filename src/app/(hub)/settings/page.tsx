@@ -4,6 +4,7 @@ import { ChevronRight, Lock } from "lucide-react";
 import { V2_ROUTES } from "@/config/constants";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { historyActor } from "@/lib/settings/history-actor";
 import { getSettingsViewer, MIGRATION_MISSING } from "@/lib/test-data";
 import { SettingsFields } from "./_settings-fields";
 import type { PickerItem } from "./_chip-picker";
@@ -136,12 +137,12 @@ async function loadRolePermissions(): Promise<{ values: GridValues; history: His
   const { data: people } = byIds.length
     ? await supabase.from("profiles").select("id, full_name").in("id", byIds)
     : { data: [] as { id: string; full_name: string | null }[] };
-  const nameById = new Map((people ?? []).map((p) => [p.id, p.full_name ?? "Unknown user"]));
+  const nameById = new Map((people ?? []).map((p) => [p.id, p.full_name]));
   return {
     values,
     history: (hist.data ?? []).map((h) => ({
       id: h.id, role: h.role, action: h.action, oldScope: h.old_scope, newScope: h.new_scope,
-      by: (h.changed_by && nameById.get(h.changed_by)) || "Unknown user", at: h.changed_at,
+      by: historyActor(h.changed_by, nameById), at: h.changed_at,
     })),
     migrated: true,
   };
