@@ -1,0 +1,96 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import { REFRESH_MS, isStale, monitorMode, totalOf, type AttentionRow, type OverviewData } from "../_lib/overview-view";
+import { VitalSignsMonitor } from "./vital-signs-monitor";
+import { MeasureTiles } from "./measure-tiles";
+import { AttentionCard } from "./attention-card";
+import { DecisionsCard } from "./decisions-card";
+import { MeasuresTable } from "./measures-table";
+
+// Task 521 — Team Performance overview. One fetch of /api/performance/overview every 5 minutes while the tab is visible (and again when it
+// becomes visible with data older than 5 minutes). The needs-attention list prefers /api/performance/escalations (524: it carries the
+// risk level); while that is empty (escalation not live) or fails, the overview's own attention[] rows are used. The page filters nothing:
+// the API excludes test data and limits rows to the viewer's projects.
+
+type Escalations = { items: AttentionRow[]; counts?: unknown; unavailable?: boolean };
+
+export function PerformanceOverview() {
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [esc, setEsc] = useState<AttentionRow[]>([]);
+  const [escTotal, setEscTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [now, setNow] = useState(0);
+  const fetchedAt = useRef(0);
+  const inflight = useRef(false);
+
+  const load = useCallback(async () => {
+    if (inflight.current) return;
+    inflight.current = true;
+    setLoading(true);
+    try {
+      const [ov, es] = await Promise.allSettled([
+        fetch("/api/performance/overview", { cache: "no-store" }).then((r) => (r.ok ? (r.json() as Promise<OverviewData>) : Promise.reject(new Error(String(r.status))))),
+        fetch("/api/performance/escalations?page=1", { cache: "no-store" }).then((r) => (r.ok ? (r.json() as Promise<Escalations>) : Promise.reject(new Error(String(r.status))))),
+      ]);
+      if (ov.status === "fulfilled") { setData(ov.value); setFailed(false); } else setFailed(true);
+      // An error or an empty list both fall back to the overview's attention rows (see `attention` below).
+      setEsc(es.status === "fulfilled" && !es.value.unavailable && Array.isArray(es.value.items) ? es.value.items : []);
+      setEscTotal(es.status === "fulfilled" && !es.value.unavailable ? totalOf(es.value.counts) : 0);
+      fetchedAt.current = Date.now();
+    } finally {
+      inflight.current = false;
+      setLoading(false);
+      setNow(Date.now());
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (document.visibilityState === "visible" && Date.now() - fetchedAt.current >= REFRESH_MS) void load();
+    }, 30_000);
+    const onVis = () => {
+      if (document.visibilityState === "visible" && Date.now() - fetchedAt.current >= REFRESH_MS) void load();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVis); };
+  }, [load]);
+
+  const stale = isStale(data?.computed_at ?? null, now, failed);
+  const mode = monitorMode(data, loading && !data, stale);
+  const attention = esc.length > 0 ? esc : (data?.attention ?? []);
+  const q = data?.quarter ?? null;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div>
+        <h1 className="font-heading text-[22px] font-semibold text-slate-900">Team performance</h1>
+        <p className="text-[13px] text-slate-500">
+          {q ? `${q.label} · week ${q.week} of ${q.weeks} · ` : ""}live, recalculates every 5 minutes · tracks the team, never individuals
+        </p>
+      </div>
+
+      <VitalSignsMonitor data={data} mode={mode} loading={loading} onRetry={() => void load()} />
+
+      {data && data.measures.length > 0 && !data.complete && (
+        <p role="status" className="flex items-center gap-2 rounded-lg border border-[#F0D896] bg-[#FFF3D6] px-3 py-2 text-[12px] text-[#8A5A00]">
+          <AlertTriangle size={14} aria-hidden="true" />
+          Some measures can&apos;t be scored yet. Their tiles say &quot;Not available yet&quot; and earn no points.
+        </p>
+      )}
+
+      {data && <MeasureTiles measures={data.measures} />}
+
+      <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-2">
+        <AttentionCard rows={attention} hidden={data?.hidden_count ?? 0} total={esc.length > 0 ? Math.max(escTotal, esc.length) : (data?.attention_total ?? attention.length)} />
+        <DecisionsCard decisions={data?.decisions ?? null} />
+      </div>
+
+      {data && data.measures.length > 0 && <MeasuresTable data={data} />}
+    </div>
+  );
+}

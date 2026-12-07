@@ -19,6 +19,7 @@ import { useSelfOnlineStatus } from "@/components/presence/use-online-status";
 import { classificationTabHref, customersViewHref, isClassificationTabId, type ClassificationTabId } from "@/app/(hub)/projects/_classification-tabs";
 import { useLastTab } from "@/app/(hub)/projects/_use-last-tab";
 import { hrNavChildren } from "./hr-nav";
+import { performanceNavChildren } from "./performance-nav";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
 import { useInstallPrompt } from "@/lib/pwa/use-install-prompt";
 import { usePermissions } from "@/components/permissions-provider";
@@ -114,9 +115,9 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
     ...(show("nav.orchestration") ? [
       { label: "Orchestration", icon: <Cpu size={18} />,             href: V2_ROUTES.ORCHESTRATION },
     ] : []),
-    // Team Performance (task 520) — hidden until the page exists (task 521 flips TEAM_PERFORMANCE_PAGE_LIVE).
+    // Team Performance (task 520) — a collapsible group (task 521); children come from performance-nav.ts. Hidden until TEAM_PERFORMANCE_PAGE_LIVE is flipped.
     ...(TEAM_PERFORMANCE_PAGE_LIVE && show("nav.team_performance") ? [
-      { label: "Team Performance", icon: <Gauge size={18} />,        href: V2_ROUTES.PERFORMANCE },
+      { label: "Team Performance", icon: <Gauge size={18} />,        href: V2_ROUTES.PERFORMANCE, children: performanceNavChildren() },
     ] : []),
     // Time Logs moved to the "Quick Links" group (task 385) — see quickLinksItems below.
   ];
