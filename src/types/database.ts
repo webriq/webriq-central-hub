@@ -2938,6 +2938,9 @@ export interface Database {
           requester_profile_id: string | null;
           sla_due_at: string | null;
           first_response_at: string | null;
+          hold_reason: string | null;
+          hold_note: string | null;
+          hold_since: string | null;
           resolved_at: string | null;
           classification_id: string | null;
           external_id: string | null;
@@ -2978,6 +2981,9 @@ export interface Database {
           requester_profile_id?: string | null;
           sla_due_at?: string | null;
           first_response_at?: string | null;
+          hold_reason?: string | null;
+          hold_note?: string | null;
+          hold_since?: string | null;
           resolved_at?: string | null;
           classification_id?: string | null;
           external_id?: string | null;
@@ -3018,6 +3024,9 @@ export interface Database {
           requester_profile_id?: string | null;
           sla_due_at?: string | null;
           first_response_at?: string | null;
+          hold_reason?: string | null;
+          hold_note?: string | null;
+          hold_since?: string | null;
           resolved_at?: string | null;
           classification_id?: string | null;
           external_id?: string | null;

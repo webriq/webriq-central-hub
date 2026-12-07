@@ -11,11 +11,15 @@ import type { DuplicateOf } from "./_duplicate";
 import { FilterMultiSelect } from "./_filter-multi-select";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
 import type { UnreadCount } from "@/lib/desk/inbox-unread";
+import type { HoldReason } from "@/lib/desk/hold";
+import { patchTicketStatus } from "@/lib/desk/status-client";
+import { useHoldReasonDialog } from "@/components/reason-dialog/use-hold-reason-dialog";
 import {
   parseStatusFilterParam,
   STATUS_FILTER_OPTIONS,
   ARCHIVED_FILTER_VALUE,
   DELETED_FILTER_VALUE,
+  HOLD_NO_REASON_FILTER_VALUE,
   VIEW_FILTER_VALUES,
   ALL_STATUS_VALUES,
 } from "./_status-filter";
@@ -39,6 +43,8 @@ export type TicketListItem = {
   duplicateOf: DuplicateOf | null;
   // Task 490 — new customer messages since anyone last opened the thread (0 until migration 186).
   unreadCount: number;
+  // Task 533 — why the ticket is on hold (null when not on hold, or no reason, or migration 220 not applied).
+  holdReason: HoldReason | null;
 };
 
 export type PaginationMeta = { page: number; pageSize: number; total: number };
@@ -49,6 +55,7 @@ export default function InboxIndex({
   tickets: initialTickets,
   paginationMeta,
   deletedSupported,
+  holdSupported,
   initialUnread,
   canSetStatus,
   canReply,
@@ -57,6 +64,8 @@ export default function InboxIndex({
   paginationMeta: PaginationMeta;
   // Task 489 — false until migration 185 is applied; the "Deleted" filter option is hidden then.
   deletedSupported: boolean;
+  // Task 533 — false until migration 220 is applied; the "On hold, no reason" filter option is hidden then.
+  holdSupported: boolean;
   // Task 490 — server-rendered unread thread count; the live hook replaces it once loaded.
   initialUnread: UnreadCount;
   // Task 509c — `desk.set_status` / `desk.reply`.
@@ -94,15 +103,29 @@ export default function InboxIndex({
   // /api/desk/tickets/[ticketId]/status`, task 303). `ticketId` here carries the row's UUID
   // `id` as of task 382 (that endpoint used to expect the display `ticket_id`, e.g. "TKT-123",
   // through task 326–381 — see page.tsx).
+  // Task 533 — On hold asks for a reason first (nothing is saved or shown until the prompt is confirmed; Cancel keeps the old status).
+  const holdDialog = useHoldReasonDialog();
   async function updateTicketStatus(ticketId: string, status: TicketListItem["status"]): Promise<void> {
+    if (status === "on_hold") {
+      const row = tickets.find((t) => t.ticketId === ticketId);
+      holdDialog.open({
+        subject: row?.subject ?? "",
+        onSubmit: async (hold) => {
+          const r = await patchTicketStatus(ticketId, "on_hold", hold);
+          if (!r.ok) return r.error;
+          setTickets((prev) =>
+            prev.map((t) => (t.ticketId === ticketId ? { ...t, status: "on_hold", holdReason: r.holdSaved === false ? null : (hold.reason as HoldReason) } : t))
+          );
+          if (r.holdSaved === false) toast.message("Status saved; reason not recorded yet");
+          return null;
+        },
+      });
+      return;
+    }
     const snapshot = tickets;
-    setTickets((prev) => prev.map((t) => (t.ticketId === ticketId ? { ...t, status } : t)));
-    const res = await fetch(`/api/desk/tickets/${ticketId}/status`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    if (!res.ok) setTickets(snapshot);
+    setTickets((prev) => prev.map((t) => (t.ticketId === ticketId ? { ...t, status, holdReason: null } : t)));
+    const r = await patchTicketStatus(ticketId, status);
+    if (!r.ok) setTickets(snapshot);
   }
 
   // Task 380 — manual resend of the task-379 "ticket created" email. Nothing in the row itself
@@ -157,9 +180,11 @@ export default function InboxIndex({
     statusSelected.length === ALL_STATUS_VALUES.length && ALL_STATUS_VALUES.every((v) => statusSelected.includes(v));
   const isFiltered = (searchParams.get("search")?.trim().length ?? 0) > 0 || !isAllStatusView || unreadOnly;
   const isDeletedView = statusSelected.includes(DELETED_FILTER_VALUE);
+  const isNoReasonView = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
   const statusOptions = deletedSupported
     ? STATUS_FILTER_OPTIONS
     : STATUS_FILTER_OPTIONS.filter((o) => o.value !== DELETED_FILTER_VALUE);
+  const visibleStatusOptions = holdSupported ? statusOptions : statusOptions.filter((o) => o.value !== HOLD_NO_REASON_FILTER_VALUE);
 
   return (
     <div onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)} className="h-full overflow-y-auto scrollbar-light">
@@ -223,7 +248,7 @@ export default function InboxIndex({
                 FilterMultiSelect design (task 309 follow-up). */}
             <FilterMultiSelect
               label="Status"
-              options={statusOptions}
+              options={visibleStatusOptions}
               selected={statusSelected}
               onChange={handleStatusChange}
               dividerBeforeValue={ARCHIVED_FILTER_VALUE}
@@ -314,12 +339,14 @@ export default function InboxIndex({
               </div>
               <div className="text-center">
                 <div className="text-[15px] font-semibold text-[#0B1533]">
-                  {isDeletedView ? "No deleted threads" : unreadOnly ? "No new messages" : "No tickets match your filters"}
+                  {isDeletedView ? "No deleted threads" : isNoReasonView ? "Every held ticket has a reason" : unreadOnly ? "No new messages" : "No tickets match your filters"}
                 </div>
                 <p className="text-[13px] text-[#5F6A88] mt-1">
                   {isDeletedView
                     ? "Threads deleted from the Inbox appear here and can be restored."
-                    : unreadOnly
+                    : isNoReasonView
+                      ? "No ticket is on hold without a reason."
+                      : unreadOnly
                       ? "Every customer message has been seen."
                       : "Try a different search term or clear the status filter."}
                 </p>
@@ -353,6 +380,7 @@ export default function InboxIndex({
           />
         )}
       </div>
+      {holdDialog.dialog}
     </div>
   );
 }

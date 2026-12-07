@@ -5,6 +5,7 @@ import { Mail, Loader2, Copy } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import type { TicketListItem } from "./_inbox-index";
 import { duplicateQualifier } from "./_duplicate";
+import { HOLD_REASON_CHIP } from "@/lib/desk/hold";
 
 // Task 363 (follow-up) — Ticket ID/Owner/Responded/Due Date moved to the Tickets tab
 // (`desk/tickets/_filed-issues-table.tsx`); this table keeps what's still Inbox-specific
@@ -130,7 +131,7 @@ export function InboxTable({
           >
             {STATUS_OPTIONS.map((s) => (
               <option key={s} value={s} className="bg-white text-[#3A4565]">
-                {STATUS_LABELS[s]}
+                {s === "on_hold" && t.status === "on_hold" && t.holdReason ? `${STATUS_LABELS[s]} · ${HOLD_REASON_CHIP[t.holdReason]}` : STATUS_LABELS[s]}
               </option>
             ))}
           </select>
