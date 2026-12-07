@@ -434,7 +434,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
                                 <span className="flex-1 text-left">{child.label}</span>
                                 {badgeFor(child.href) > 0 && (
                                   <span
-                                    aria-label={`${badgeFor(child.href)} threads with new messages`}
+                                    aria-label={`${badgeFor(child.href)} ${badgeFor(child.href) === 1 ? "thread" : "threads"} with new messages`}
                                     className="min-w-5 rounded-full bg-[#FB914E] px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-[#471F02] tabular-nums"
                                   >
                                     {formatBadge(badgeFor(child.href))}
