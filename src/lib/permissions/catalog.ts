@@ -16,8 +16,8 @@ export type Scope = (typeof SCOPES)[number];
 export type PermissionParams = { statuses: string[] };
 
 /** Areas whose RLS moved onto `my_permission()`, each with a marker function (`<area>_rls_converted()`) and its migration. */
-export type RlsArea = "projects" | "customers" | "desk" | "tasks";
-export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 211, tasks: 214 };
+export type RlsArea = "projects" | "customers" | "desk" | "tasks" | "tickets";
+export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 211, tasks: 214, tickets: 216 };
 
 export type PermissionDef = {
   key: string;
@@ -73,6 +73,9 @@ export const PERMISSIONS = [
   // as assignee (migration 214: time_logs_staff_read). Marketing and client stay refused by the time-log API. ──
   { key: "timelogs.view_all", area: "Time logs", label: "See everyone's time logs (Time Logs page and export)", own: "their own entries and entries on work assigned to them",
     scopes: ["all", "own", "none"], defaults: only({ pm: "all", hr: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all", hr: "all" }), rlsGated: "tasks" },
+  // Task 509e — the "source" of a time-log entry (timer or manual) in the task and ticket Time Logs tabs. App-only (no RLS).
+  { key: "timelogs.view_source", area: "Time logs", label: "See where a time-log entry came from (timer or manual) in the task and ticket Time Logs tabs",
+    scopes: ["all", "none"], defaults: only({ pm: "all", hr: "all" }), ceiling: only({ pm: "all", developer: "all", hr: "all" }) },
 
   // ── Projects (task 509a). Defaults = the pre-509 hard-coded role lists. A widening ceiling applies per key;
   // keys with `rlsGated` also need migration 201 (RLS on projects / project phases / deliverables). ──
@@ -134,10 +137,18 @@ export const PERMISSIONS = [
     scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
 
   // ── Tickets (src/lib/tickets/permissions.ts) ──
+  // Task 509e — every tickets.* key is also enforced by RLS (migration 216: tickets_update + tickets_guard_update, tickets_delete),
+  // so each widens only once it is applied (`rlsGated: "tickets"`). Only pm and developer may be widened to (tickets_staff_read lets
+  // nobody else read a ticket); `tickets.assignee_status` has no `all` scope, its widest grant is `own` (assignee). Delete and assign
+  // used to ride on the edit tier (`tickets.edit`); defaults = that tier. Creating tickets stays admin/super_admin/pm (not a key).
   { key: "tickets.edit", area: "Tickets", label: "Edit ticket details and set any status", own: "tickets they created",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tickets" },
   { key: "tickets.assignee_status", area: "Tickets", label: "Assignees change status (listed statuses)", own: "tickets assigned to them",
-    scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
+    scopes: ["own", "none"], defaults: only({ developer: "own" }), ceiling: only({ pm: "own", developer: "own" }), rlsGated: "tickets", params: { statuses: ASSIGNEE_STATUSES } },
+  { key: "tickets.delete", area: "Tickets", label: "Delete tickets", own: "tickets they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tickets" },
+  { key: "tickets.assign", area: "Tickets", label: "Change who a ticket is assigned to", own: "tickets they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tickets" },
 
   // ── Programme (src/app/api/projects/[projectId]/programme/{phase,generic-phase}/route.ts + the Timeline) ──
   { key: "programme.start", area: "Programme", label: "Start a programme from the Timeline, or start/schedule it at a later phase",

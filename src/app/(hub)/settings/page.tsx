@@ -33,7 +33,7 @@ export default async function SettingsPage() {
 
   // Saved selections. adminClient: RLS hides test rows from admins (see api/v2/settings/_gate.ts).
   const [users, companies, projects] = viewer.migrated ? await loadSelections(viewer.isAdmin) : [[], [], []];
-  const [grid, rlsDone] = viewer.isAdmin ? await Promise.all([loadRolePermissions(), rlsConvertedAreas()]) : [null, { projects: false, customers: false, desk: false, tasks: false }];
+  const [grid, rlsDone] = viewer.isAdmin ? await Promise.all([loadRolePermissions(), rlsConvertedAreas()]) : [null, { projects: false, customers: false, desk: false, tasks: false, tickets: false }];
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">

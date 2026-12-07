@@ -116,11 +116,11 @@ export default function TicketListView({
   });
 
   // Task 285 — only tickets the current user can delete (creator, or admin/pm/super_admin)
-  // participate in selection; mirrors the Ticket Detail page's `perm.canEditDetails` delete gate.
+  // participate in selection; mirrors the Ticket Detail page's `perm.canDelete` (tickets.delete) gate.
   const selectableIds = useMemo(() => {
     const ids = new Set<string>();
     for (const i of tickets) {
-      if (getTicketEditPermission(currentUserRole, currentUserId, i, perms).canEditDetails) ids.add(i.id);
+      if (getTicketEditPermission(currentUserRole, currentUserId, i, perms).canDelete) ids.add(i.id);
     }
     return ids;
   }, [tickets, currentUserRole, currentUserId, perms]);
@@ -339,7 +339,7 @@ export default function TicketListView({
                   value={ticketAssigneeIds(ticket)}
                   members={allMembers}
                   nameById={profilesById}
-                  editable={perm.canEditDetails}
+                  editable={perm.canAssign}
                   onChange={(ids) => void onUpdate(ticket.id, { assignees: ids })}
                 />
 

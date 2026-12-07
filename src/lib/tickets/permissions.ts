@@ -19,6 +19,10 @@ export type TicketEditPermission = {
   // creator; PM/Admin/super_admin get `false` since /api/v2/timer/start already 403s any
   // non-developer role, so the client should never show a button that would fail.
   canStartTimer: boolean;
+  // Task 509e — delete and assign are their own keys now (they used to ride on canEditDetails). Independent of the edit tier,
+  // so an admin can narrow one without the others.
+  canDelete: boolean;
+  canAssign: boolean;
 };
 
 const FULL_EDIT_BASE = { canEditDetails: true, canChangeStatus: true, allowedStatusValues: "all" as const };
@@ -27,6 +31,8 @@ const READ_ONLY: TicketEditPermission = {
   canChangeStatus: false,
   allowedStatusValues: [],
   canStartTimer: false,
+  canDelete: false,
+  canAssign: false,
 };
 
 /**
@@ -63,12 +69,15 @@ export function getTicketEditPermission(
   // /api/v2/timer/start 403s every non-developer role — not configurable (a locked rule).
   const canStartTimer = role === "developer" && isAssignee;
 
-  if (allows(can(perms, "tickets.edit"), { own: ticket.created_by === userId })) {
-    return { ...FULL_EDIT_BASE, canStartTimer };
+  const own = { own: ticket.created_by === userId };
+  const keyed = { canDelete: allows(can(perms, "tickets.delete"), own), canAssign: allows(can(perms, "tickets.assign"), own) };
+
+  if (allows(can(perms, "tickets.edit"), own)) {
+    return { ...FULL_EDIT_BASE, canStartTimer, ...keyed };
   }
   if (allows(can(perms, "tickets.assignee_status"), { own: isAssignee })) {
     const statuses = statusesOf(perms, "tickets.assignee_status");
-    return { canEditDetails: false, canChangeStatus: statuses.length > 0, allowedStatusValues: statuses, canStartTimer };
+    return { canEditDetails: false, canChangeStatus: statuses.length > 0, allowedStatusValues: statuses, canStartTimer, ...keyed };
   }
-  return { ...READ_ONLY, canStartTimer };
+  return { ...READ_ONLY, canStartTimer, ...keyed };
 }
