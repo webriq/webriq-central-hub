@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { toast } from "sonner";
+import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
 import { DueDateInput } from "@/components/reason-dialog/due-date-input";
 import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import { useRouter } from "next/navigation";
@@ -119,6 +121,31 @@ export default function TicketDetailClient({
   const goToTickets = useCallback(() => {
     if (project.project_id) router.push(`/projects/legacy/${project.project_id}/tickets`);
   }, [project.project_id, router]);
+
+  // Task 523 — a pm / admin leaving for_client_approval says what the client said; the outcome rides along in the PATCH.
+  // Cancelling leaves the status where it was. A developer is never asked (D5).
+  const { ask: askOutcome, dialog: acceptanceDialog } = useAcceptanceGate();
+  async function changeStatus(next: typeof status) {
+    const prev = status;
+    if (next === prev) return;
+    const ans = await askOutcome({ from: prev, to: next, role: currentUserRole, subject: `${ticket.display_id ?? "Ticket"} · ${title}` });
+    if (!ans.proceed) return;
+    setStatus(next);
+    try {
+      const res = await fetch(`/api/v2/tickets/${ticket.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: next, ...(ans.acceptance ? { acceptance: ans.acceptance } : {}) }),
+      });
+      if (res.ok) return;
+      const err = (await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`;
+      setStatus(prev);
+      toast.error(err === "acceptance_required" ? "Say what the client decided to move this out of For client approval." : `Couldn't change the status. ${err}`);
+    } catch {
+      setStatus(prev);
+      toast.error("Couldn't change the status. Check your connection.");
+    }
+  }
 
   const saveField = useCallback(
     async (patch: Partial<Ticket>) => {
@@ -246,8 +273,7 @@ export default function TicketDetailClient({
                     value={status}
                     onChange={(e) => {
                       const next = e.target.value;
-                      setStatus(next);
-                      void saveField({ status: next });
+                      void changeStatus(next);
                     }}
                     disabled={!perm.canChangeStatus}
                     className={`${inputClass} bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
@@ -256,6 +282,7 @@ export default function TicketDetailClient({
                       <option key={s} value={s}>{STATUS_LABEL[s as TaskStatus] ?? s}</option>
                     ))}
                   </select>
+                  {acceptanceDialog}
                 </Meta>
 
                 <Meta label="Severity">

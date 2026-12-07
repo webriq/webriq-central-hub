@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo } from "react";
+import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, X, Search } from "lucide-react";
@@ -224,19 +225,29 @@ export default function ProjectDetail({
   }, [project.id]);
 
   // ─── Task mutations (optimistic) ─────────────────────────────────────────
+  // Task 523 — a pm / admin leaving for_client_approval says what the client said (the outcome rides along in the PATCH).
+  const { ask: askOutcome, dialog: acceptanceDialog } = useAcceptanceGate();
+
   const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
     const snapshot = tasks;
+    let acceptance;
+    if (patch.status) {
+      const cur = snapshot.find((t) => t.id === id);
+      const ans = await askOutcome({ from: cur?.status, to: patch.status, role: currentUserRole, subject: `${cur?.display_id ?? "Task"} · ${cur?.title ?? ""}` });
+      if (!ans.proceed) return false; // cancelled: the status stays where it was
+      acceptance = ans.acceptance;
+    }
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     const res = await fetch(`/api/v2/tasks/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
+      body: JSON.stringify(acceptance ? { ...patch, acceptance } : patch),
     });
     if (!res.ok) { setTasks(snapshot); return false; }
     const updated: Task = await res.json();
     setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     return true;
-  }, [tasks]);
+  }, [tasks, askOutcome, currentUserRole]);
 
   // Task 467 — "Add subtask" from a listing row opens the New Task modal in subtask mode.
   const [subtaskParent, setSubtaskParent] = useState<Task | null>(null);
@@ -264,17 +275,24 @@ export default function ProjectDetail({
   // ─── Ticket mutations (optimistic) ────────────────────────────────────────
   const updateTicket = useCallback(async (id: string, patch: Partial<Ticket>) => {
     const snapshot = tickets;
+    let acceptance;
+    if (patch.status) {
+      const cur = snapshot.find((i) => i.id === id);
+      const ans = await askOutcome({ from: cur?.status, to: patch.status, role: currentUserRole, subject: `${cur?.display_id ?? "Ticket"} · ${cur?.title ?? ""}` });
+      if (!ans.proceed) return false;
+      acceptance = ans.acceptance;
+    }
     setTickets((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
     const res = await fetch(`/api/v2/tickets/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
+      body: JSON.stringify(acceptance ? { ...patch, acceptance } : patch),
     });
     if (!res.ok) { setTickets(snapshot); return false; }
     const updated: Ticket = await res.json();
     setTickets((prev) => prev.map((i) => (i.id === id ? updated : i)));
     return true;
-  }, [tickets]);
+  }, [tickets, askOutcome, currentUserRole]);
 
   const addTicket = useCallback((ticket: Ticket) => {
     setTickets((prev) => [...prev, ticket]);
@@ -642,6 +660,7 @@ export default function ProjectDetail({
           onCreated={(i) => { addTicket(i); setCreateTicketOpen(false); }}
         />
       )}
+      {acceptanceDialog}
     </>
   );
 }

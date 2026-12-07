@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
 import { DueDateInput } from "@/components/reason-dialog/due-date-input";
 import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import Link from "next/link";
@@ -149,6 +150,31 @@ export default function TaskDetailClient({
   const ps = PRIORITY_STYLE[priority] ?? PRIORITY_STYLE["normal"];
 
   // ─── Save helpers ─────────────────────────────────────────────────────────
+
+  // Task 523 — a pm / admin leaving for_client_approval says what the client said; the outcome rides along in the PATCH.
+  // Cancelling leaves the status where it was. A developer is never asked (D5).
+  const { ask: askOutcome, dialog: acceptanceDialog } = useAcceptanceGate();
+  async function changeStatus(next: typeof status) {
+    const prev = status;
+    if (next === prev) return;
+    const ans = await askOutcome({ from: prev, to: next, role: currentUserRole, subject: `${task.display_id ?? "Task"} · ${title}` });
+    if (!ans.proceed) return;
+    setStatus(next);
+    try {
+      const res = await fetch(`/api/v2/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: next, ...(ans.acceptance ? { acceptance: ans.acceptance } : {}) }),
+      });
+      if (res.ok) return;
+      const err = (await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`;
+      setStatus(prev);
+      toast.error(err === "acceptance_required" ? "Say what the client decided to move this out of For client approval." : `Couldn't change the status. ${err}`);
+    } catch {
+      setStatus(prev);
+      toast.error("Couldn't change the status. Check your connection.");
+    }
+  }
 
   const saveField = useCallback(
     async (patch: Partial<Task>) => {
@@ -309,8 +335,7 @@ export default function TaskDetailClient({
                     value={status}
                     onChange={(e) => {
                       const next = e.target.value as TaskStatus;
-                      setStatus(next);
-                      void saveField({ status: next });
+                      void changeStatus(next);
                     }}
                     disabled={!perm.canChangeStatus}
                     className={`${inputClass} bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
@@ -319,6 +344,7 @@ export default function TaskDetailClient({
                       <option key={s} value={s}>{STATUS_LABEL[s]}</option>
                     ))}
                   </select>
+                  {acceptanceDialog}
                 </Meta>
 
                 <Meta label="Priority">
