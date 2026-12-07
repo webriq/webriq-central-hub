@@ -493,6 +493,65 @@ export interface Database {
         Update: Record<string, never>;
         Relationships: [];
       };
+      // Task 529 (migration 227). Status changes only through set_improvement_live / verify_improvement; is_test is set by a trigger.
+      improvements: {
+        Row: {
+          id: string;
+          title: string;
+          description: string | null;
+          status: "proposed" | "live" | "verified";
+          live_at: string | null;
+          wiki_page_id: string | null;
+          evidence: string | null;
+          metric_before: string | null;
+          metric_after: string | null;
+          submitted_by: string;
+          verified_by: string | null;
+          verified_at: string | null;
+          is_test: boolean;
+          created_at: string;
+        };
+        Insert: {
+          title: string;
+          description?: string | null;
+          status?: "proposed" | "live";
+          wiki_page_id?: string | null;
+          submitted_by?: string;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      // Task 529 (migration 227). Written by the snapshot cron only (service_role); frozen rows can never change.
+      scorecard_snapshots: {
+        Row: {
+          id: number;
+          period_type: "day" | "quarter";
+          period: string;
+          quarter: string;
+          measure: "ontime" | "sla" | "firstpass" | "rework" | "process" | "improve" | "team";
+          good: number | null;
+          total: number | null;
+          points: number;
+          nothing_due: boolean;
+          complete: boolean | null;
+          frozen: boolean;
+          created_at: string;
+        };
+        Insert: {
+          period_type: "day" | "quarter";
+          period: string;
+          quarter: string;
+          measure: "ontime" | "sla" | "firstpass" | "rework" | "process" | "improve" | "team";
+          good?: number | null;
+          total?: number | null;
+          points: number;
+          nothing_due?: boolean;
+          complete?: boolean | null;
+          frozen?: boolean;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       role_permissions_history: {
         Row: {
           id: string;
@@ -5146,6 +5205,14 @@ export interface Database {
       };
       correct_baseline: {
         Args: { p_entity_type: string; p_entity_id: string; p_new_date: string; p_note: string };
+        Returns: Json;
+      };
+      set_improvement_live: {
+        Args: { p_id: string };
+        Returns: Json;
+      };
+      verify_improvement: {
+        Args: { p_id: string; p_evidence: string; p_metric_before: string; p_metric_after: string; p_wiki_page_id?: string | null };
         Returns: Json;
       };
       decide_deadline_change: {

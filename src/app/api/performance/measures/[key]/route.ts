@@ -7,8 +7,9 @@ import { limitItems, viewerProjectFilter } from "@/lib/scorecard/visibility";
 
 // GET /api/performance/measures/[key]?quarter=2027-Q1&page=1 (task 519; shape agreed with 526). One measure's score, ladder and item rows,
 // 50 per page. Same guard, cache and test-data rules as the overview. Totals are team-wide; rows are limited to projects the caller can open
-// (R19) with `hidden_count`. A frozen quarter (529) is read from its snapshot, never recomputed: 404 until snapshots exist.
-// 523 / 525 / 529 measures answer `unavailable: true` until their loaders register in overview.ts.
+// (R19) with `hidden_count`. A frozen quarter (529) is read from its snapshot rows, never recomputed (numbers only: no item rows are kept),
+// 404 until its freeze has run. `process` (525) answers `unavailable: true` until its loader registers in overview.ts; `improve` has no item
+// rows (the register is GET /api/performance/improvements).
 export async function GET(req: NextRequest, ctx: { params: Promise<{ key: string }> }) {
   const guard = await guardPerformance();
   if (guard instanceof NextResponse) return guard;
