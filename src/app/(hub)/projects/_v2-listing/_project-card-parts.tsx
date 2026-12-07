@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Chip, PhaseChip } from "../../dashboard/_components/dashboard-shared";
 import type { OnboardingProjectListItem } from "./_onboarding-list";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
+import { isRoleGatedByMembership } from "@/lib/programme/membership-rules";
 
 export type ProjectListEntryProps = {
   item: OnboardingProjectListItem;
@@ -20,6 +21,26 @@ export type ProjectListEntryProps = {
   onDeleted: () => void;
   onSearchName: (name: string) => void;
 };
+
+/** Roles that may open any listed project. */
+export function isListingRoleEditable(role: string | null): boolean {
+  return role === "marketing" || role === "admin" || role === "super_admin" || role === "pm";
+}
+
+// Whether a listed project may be opened (task 534: shared by the classification listing and the
+// By customer view). A gated role (marketing, as of task 291 — pm moved into the editable roles)
+// that's a project/Phase-1 member (item.members, task 154's deduped union) can open that specific
+// project even without a role-wide editable grant — mirrors the detail route's own DETAIL_ROLES +
+// membership gate (_load-detail-data.ts).
+export function canOpenListedProject(role: string | null, currentUserId: string | null, item: Pick<OnboardingProjectListItem, "members">): boolean {
+  return isListingRoleEditable(role)
+    // Task 284 — developer: the listing query already restricts rows to projects the developer
+    // is a member of or has an assigned task in (_load-list-data.ts), so any card that reaches
+    // a list is safe to open; item.members alone (project_members + Phase 1 members only)
+    // can't express the "assigned task" half of that rule client-side.
+    || role === "developer"
+    || (isRoleGatedByMembership(role) && !!currentUserId && item.members.some((m) => m.id === currentUserId));
+}
 
 export function showProjectMenu(p: Pick<ProjectListEntryProps, "item" | "canDelete" | "canManageCollaborators" | "canSetOwner">) {
   return (p.canDelete && !!p.item.project_id) || p.canManageCollaborators || p.canSetOwner;

@@ -1,14 +1,13 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 import { seedAndStartProgramme } from "@/lib/programme/seed";
 import { loadProgramme } from "@/lib/programme/store";
 import { toWire } from "@/lib/programme/view-model";
 import { cancelProjectAutostart } from "@/lib/qstash";
 import type { CustomPhaseSeed, DefaultPhaseOverride } from "@/config/customer-phases";
-
-// Task 153: pm can now also start the programme (was admin/super_admin/marketing only).
-const WRITE_ROLES = ["admin", "super_admin", "marketing", "pm"];
 
 export async function POST(
   _request: NextRequest,
@@ -22,7 +21,8 @@ export async function POST(
     const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
 
     const profile = await asTestRole(profileRow, user.id, { projectId: (await params).projectId }); // task 476
-    if (!profile?.role || !WRITE_ROLES.includes(profile.role)) {
+    // Configurable `programme.start` role permission (pm + marketing by default; admin/super_admin always).
+    if (can(await loadPermissions(profile?.role), "programme.start") !== "all") {
       return NextResponse.json({ error: "Not permitted to start the programme" }, { status: 403 });
     }
 

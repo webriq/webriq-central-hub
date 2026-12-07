@@ -4,6 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { V2_ROUTES } from "@/config/constants";
 import { isClassificationTabId } from "../../_classification-tabs";
 import StatusReportClient from "../../_status-report/_status-report-client";
+import { loadNavProjects, loadNavRisk } from "../../_nav-panel/_load-nav-counts";
+import { ProductsChips, ProductsPanel } from "../../_nav-panel/_products-panel";
+import { PanelFrame } from "../../_nav-panel/_panel-parts";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Status Report" };
@@ -28,5 +31,18 @@ export default async function ClassificationStatusReportPage({
 
   if (role === "client") redirect(V2_ROUTES.DASHBOARD);
 
-  return <StatusReportClient role={role} tabId={tabId} />;
+  // Task 534 — the By product panel sits beside the report too (never on project pages).
+  // Task 535 — totals awaited (one query), at-risk badges stream in from the un-awaited promise.
+  const riskPromise = loadNavRisk(userId, role);
+  const { byClassification } = await loadNavProjects(userId, role);
+  return (
+    <div className="md:h-full">
+      <PanelFrame
+        aside={<ProductsPanel activeTab={tabId} totals={byClassification} risk={riskPromise} />}
+        chips={<ProductsChips activeTab={tabId} totals={byClassification} risk={riskPromise} />}
+      >
+        <StatusReportClient role={role} tabId={tabId} />
+      </PanelFrame>
+    </div>
+  );
 }

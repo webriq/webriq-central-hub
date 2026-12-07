@@ -26,6 +26,8 @@ import { ProgrammeNotesBar } from "./_programme-notes-bar";
 import GenericPhaseView from "./_generic-phase-view";
 import Swimlane from "./_swimlane";
 import JumpToPhaseMenu from "./_jump-to-phase-menu";
+import { usePermissions } from "@/components/permissions-provider";
+import { can } from "@/lib/permissions/can";
 import { GridHeader } from "./_date-column-header";
 import { TimelineToolbar } from "./_timeline-toolbar";
 import { ReminderStrip, buildReminders } from "./_timeline-reminders";
@@ -217,13 +219,14 @@ export default function OnboardingDetail({
   // Task 150(b): the URL segment is the human-readable project_id, not the UUID — falls back
   // to id for the rare legacy row where project_id is unexpectedly null (migration 066).
   const projectUrlKey = project.project_id ?? project.id;
-  // Task 146: marketing/admin/super_admin keep full phase-management actions (Start/Jump);
-  // pm/developer are view-only at the phase-status level — pm's one write surface is Step 6's
-  // file/folder actions inside the Wizard, not anything here on the Timeline.
-  const canManagePhases = role !== "pm" && role !== "developer";
+  // Configurable role permissions (pm + marketing by default): `programme.start` gates the not-started screen's
+  // Start / start-at-phase actions, `programme.jump_phase` the Jump to phase menu on a running programme.
+  const perms = usePermissions(role);
+  const canStartProgramme = can(perms, "programme.start") === "all";
+  const canJumpToPhase = can(perms, "programme.jump_phase") === "all";
   const canOpenWizard = role !== "developer";
   // Task 148: schedule drag-resize/move follows customer_deliverables' own write RLS
-  // (migration 070/071) — admin/super_admin/marketing only, independent of canManagePhases.
+  // (migration 070/071) — admin/super_admin/marketing only, independent of the programme.start / programme.jump_phase permissions.
   const canEditSchedule = role === "admin" || role === "super_admin" || role === "marketing";
   // Task 433: adding a programme deliverable also allows pm (the API inserts with adminClient — see its route comment).
   const canAddDeliverable = canEditSchedule || role === "pm";
@@ -591,7 +594,8 @@ export default function OnboardingDetail({
         initialMilestones={initialMilestones}
         tasklists={initialTasklists}
         tasks={initialGenericTasks}
-        canManagePhases={canManagePhases}
+        canStartProgramme={canStartProgramme}
+        canJumpToPhase={canJumpToPhase}
         canAddDeliverable={canAddDeliverable}
       />
     );
@@ -721,7 +725,7 @@ export default function OnboardingDetail({
 
           {error && <p className="mb-3 text-xs text-[#C0392B]">{error}</p>}
 
-          {canManagePhases ? (
+          {canStartProgramme ? (
             hasSchedule ? (
               <div className="flex flex-col items-center gap-4">
                 <button
@@ -799,7 +803,7 @@ export default function OnboardingDetail({
               </div>
             )
           ) : (
-            <p className="text-[12.5px] text-[#5F6A88]">Not started yet — Marketing manages the programme start date.</p>
+            <p className="text-[12.5px] text-[#5F6A88]">Not started yet.</p>
           )}
         </div>
         </div>
@@ -855,7 +859,7 @@ export default function OnboardingDetail({
             <LiveUpdatesNotice status={liveStatus} />
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            {canManagePhases && (
+            {canJumpToPhase && (
               <JumpToPhaseMenu
                 open={jumpOpen}
                 setOpen={setJumpOpen}

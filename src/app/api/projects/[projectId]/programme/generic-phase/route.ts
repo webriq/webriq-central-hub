@@ -2,8 +2,8 @@ import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
-
-const WRITE_ROLES = ["admin", "super_admin", "marketing", "pm"];
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 
 // Task 252 — generic-engine (Access/Access Plus/FlowForge/StackShift II without the
 // customer_phases opt-in) counterpart to StackShift I's PATCH .../programme/phase: "Jump to
@@ -27,7 +27,10 @@ export async function PATCH(
     const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
 
     const profile = await asTestRole(profileRow, user.id, { projectId: (await params).projectId }); // task 476
-    if (!profile?.role || !WRITE_ROLES.includes(profile.role)) {
+    // Configurable role permissions (pm + marketing by default; admin/super_admin always): `programme.jump_phase`,
+    // plus `programme.start` when this jump would start a not-started programme (checked below).
+    const perms = await loadPermissions(profile?.role);
+    if (can(perms, "programme.jump_phase") !== "all") {
       return NextResponse.json({ error: "Not permitted to override the programme phase" }, { status: 403 });
     }
 
@@ -45,6 +48,9 @@ export async function PATCH(
       .single();
     if (projectError || !project) {
       return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    }
+    if (!project.programme_started_at && can(perms, "programme.start") !== "all") {
+      return NextResponse.json({ error: "Not permitted to start the programme" }, { status: 403 });
     }
     if (project.uses_customer_phases_engine) {
       return NextResponse.json({ error: "This project uses the StackShift I programme engine — use the phase route instead" }, { status: 400 });

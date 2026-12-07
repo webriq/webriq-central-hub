@@ -21,12 +21,12 @@ const PRIMARY_BTN =
   "inline-flex cursor-pointer items-center gap-1.5 rounded-full border-none bg-[#007BFF] px-4 py-2 text-[13px] font-semibold text-white shadow-[0_2px_10px_rgba(0,123,255,0.3)] transition-opacity hover:opacity-90";
 
 export function GenericNotStartedScreen({
-  name, companyName, scheduledStartAt, canManagePhases, starting, startError, onStart,
+  name, companyName, scheduledStartAt, canStartProgramme, starting, startError, onStart,
 }: {
   name: string;
   companyName: string;
   scheduledStartAt: string | null;
-  canManagePhases: boolean;
+  canStartProgramme: boolean;
   starting: boolean;
   startError: string | null;
   onStart: () => void;
@@ -67,12 +67,12 @@ export function GenericNotStartedScreen({
 
       {startError && <p className="mb-3 text-xs text-[#C0392B]">{startError}</p>}
 
-      {canManagePhases ? (
+      {canStartProgramme ? (
         <button type="button" onClick={onStart} disabled={starting} className={`${PRIMARY_BTN} disabled:opacity-50`}>
           <PlayCircle size={15} /> {starting ? "Starting…" : hasSchedule ? "Start Anyway" : "Start Onboarding"}
         </button>
       ) : (
-        <p className="text-[12.5px] text-[#5F6A88]">Not started yet — Marketing manages the programme start date.</p>
+        <p className="text-[12.5px] text-[#5F6A88]">Not started yet.</p>
       )}
     </EmptyShell>
   );

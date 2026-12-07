@@ -20,7 +20,9 @@ export type ClassificationTabId =
   | "pipelineforge"
   | "flowforge";
 
-export type ProjectsTabId = ClassificationTabId | "legacy";
+// Task 534 — "customers" is the By customer view (/projects/customers, a reserved slug: the static
+// folder wins over [classification]).
+export type ProjectsTabId = ClassificationTabId | "legacy" | "customers";
 
 export type ClassificationTab = {
   id: ClassificationTabId;
@@ -66,7 +68,7 @@ export function isClassificationTabId(raw: unknown): raw is ClassificationTabId 
 }
 
 export function isProjectsTabId(raw: unknown): raw is ProjectsTabId {
-  return raw === "legacy" || isClassificationTabId(raw);
+  return raw === "legacy" || raw === "customers" || isClassificationTabId(raw);
 }
 
 // An absent or unrecognized legacy `?tab=` resolves to the default tab rather than 404ing — a stale
@@ -90,6 +92,18 @@ export function classificationTabHref(id: ClassificationTabId): string {
   return `${V2_ROUTES.PROJECTS}/${id}`;
 }
 
+// Task 534 — the By customer view; `customerId` preselects a customer.
+export function customersViewHref(customerId?: string): string {
+  return `${V2_ROUTES.PROJECTS}/customers${customerId ? `?customer=${encodeURIComponent(customerId)}` : ""}`;
+}
+
+/** Href for a ProjectsTabId (the /projects redirect and the sidebar). */
+export function projectsTabHref(tab: ProjectsTabId): string {
+  if (tab === "legacy") return V2_ROUTES.PROJECTS_LEGACY;
+  if (tab === "customers") return customersViewHref();
+  return classificationTabHref(tab);
+}
+
 export function classificationStatusReportHref(id: ClassificationTabId): string {
   return `${classificationTabHref(id)}/status-report`;
 }
@@ -100,6 +114,14 @@ export function classificationStatusReportHref(id: ClassificationTabId): string 
 export function tabIdForClassification(value: string): ClassificationTabId | null {
   const normalized = normalizeClassification(value);
   return Object.hasOwn(TAB_ID_BY_CLASSIFICATION, normalized) ? TAB_ID_BY_CLASSIFICATION[normalized as Classification] : null;
+}
+
+// Task 534 — a project's classification tabs: the union of customer_products.classifications[] and
+// the primary column (membership is that union, see _docs/context/projects.md), deduped, in
+// CLASSIFICATION_TABS order; unknown values dropped.
+export function tabIdsForClassifications(values: readonly (string | null | undefined)[]): ClassificationTabId[] {
+  const ids = new Set(values.flatMap((v) => (v ? [tabIdForClassification(v)] : [])).filter((t): t is ClassificationTabId => t !== null));
+  return CLASSIFICATION_TABS.map((t) => t.id).filter((id) => ids.has(id));
 }
 
 // Task 474 — project detail pages live at /projects/<slug>/<projectId>/…, where <slug> is one of the

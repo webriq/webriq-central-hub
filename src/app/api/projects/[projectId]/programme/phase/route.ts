@@ -1,6 +1,9 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/supabase/admin";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 import { sendCliqNotification } from "@/lib/zoho";
 import {
   resolveEffectivePhaseNumber,
@@ -15,7 +18,8 @@ import { loadProgramme } from "@/lib/programme/store";
 import { toWire } from "@/lib/programme/view-model";
 import { inProgrammeOrder, isPermanentlySkipped } from "@/lib/programme/programme-status";
 
-const WRITE_ROLES = ["admin", "super_admin", "marketing"];
+// Configurable role permissions (pm + marketing by default): `programme.start` for the not-started
+// branch (starts the programme at a phase), `programme.jump_phase` for a running programme.
 
 // Manual "Jump to phase" override — lets Bert/admin tag a project as starting from any of the 5
 // phases instead of always Day 1. Works whether or not the programme has been started yet:
@@ -36,7 +40,10 @@ export async function PATCH(
     const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
 
     const profile = await asTestRole(profileRow, user.id, { projectId: (await params).projectId }); // task 476
-    if (!profile?.role || !WRITE_ROLES.includes(profile.role)) {
+    const perms = await loadPermissions(profile?.role);
+    const canStart = can(perms, "programme.start") === "all";
+    const canJump = can(perms, "programme.jump_phase") === "all";
+    if (!canStart && !canJump) {
       return NextResponse.json({ error: "Not permitted to override the programme phase" }, { status: 403 });
     }
 
@@ -124,6 +131,12 @@ export async function PATCH(
 
     const today = new Date().toISOString().slice(0, 10);
     const wasStarted = !!project.programme_started_at;
+    if (!wasStarted && !canStart) {
+      return NextResponse.json({ error: "Not permitted to start the programme" }, { status: 403 });
+    }
+    if (wasStarted && !canJump) {
+      return NextResponse.json({ error: "Not permitted to jump to another phase" }, { status: 403 });
+    }
 
     // Chat follow-up to task 244: backdates against the skip-compressed start day (an earlier
     // skipped phase's days never happened for this project, so they shouldn't count as
@@ -196,15 +209,17 @@ export async function PATCH(
           ? "bypassed"
           : "planned";
 
+    // Writes use the service role: programme-phase RLS (migration 160) only lets admin/marketing write, and a
+    // blocked RLS update fails silently (0 rows). Access was decided above by `programme.jump_phase`.
     // Others first, target last: a partial unique index allows only one `active` programme phase per project.
     const others = existingPhases.filter((p) => p.id !== target.id && p.status !== "completed");
     const otherResults = await Promise.all(
       others.map((p) => {
         const status = nextStatus(p);
-        return supabase.from("project_phases").update(status === "planned" ? { status, actual_start_date: null } : { status }).eq("id", p.id);
+        return adminClient.from("project_phases").update(status === "planned" ? { status, actual_start_date: null } : { status }).eq("id", p.id).eq("project_id", projectId);
       })
     );
-    const targetResult = otherResults.find((r) => r.error) ? null : await supabase.from("project_phases").update({ status: "active", actual_start_date: today }).eq("id", target.id);
+    const targetResult = otherResults.find((r) => r.error) ? null : await adminClient.from("project_phases").update({ status: "active", actual_start_date: today }).eq("id", target.id).eq("project_id", projectId);
     const failed = otherResults.find((r) => r.error) ?? targetResult;
     if (failed?.error) {
       console.error("PATCH /api/projects/[projectId]/programme/phase update error:", failed.error);
@@ -214,7 +229,7 @@ export async function PATCH(
       { phase_id: target.id, is_manual_override: true, override_note: note },
       ...others.filter((p) => nextStatus(p) === "planned").map((p) => ({ phase_id: p.id, is_manual_override: false, override_note: null })),
     ];
-    const { error: stateError } = await supabase.from("phase_programme_state").upsert(stateRows, { onConflict: "phase_id" });
+    const { error: stateError } = await adminClient.from("phase_programme_state").upsert(stateRows, { onConflict: "phase_id" });
     if (stateError) {
       console.error("PATCH /api/projects/[projectId]/programme/phase state error:", stateError);
       return NextResponse.json({ error: "Failed to update programme phase" }, { status: 500 });
