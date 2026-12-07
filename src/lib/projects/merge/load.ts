@@ -2,6 +2,7 @@
 // Task 430 renames tasks.milestone_id/tasklist_id → phase_id/deliverable_id: change COLS.* in one place.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ProjectData, TaskRow } from "./plan";
+import type { ProgrammeIndex } from "./programme";
 
 export type Db = SupabaseClient;
 
@@ -42,6 +43,26 @@ async function loadTasks(db: Db, id: string): Promise<TaskRow[]> {
 const all = <T>(db: Db, table: string, cols: string, id: string, col = "project_id") =>
   fetchAll<T>((from, to) => db.from(table).select(cols).eq(col, id).order("id").range(from, to));
 
+// Task 570: merge containers come from the real tables, never the `milestones`/`tasklists` compat views — the views expose programme
+// phases/deliverables as ordinary rows and cannot be filtered on `source`. Programme rows are loaded separately and never moved.
+const nonProgramme = <T>(db: Db, table: "project_phases" | "project_deliverables", cols: string, id: string) =>
+  fetchAll<T>((from, to) => db.from(table).select(cols).eq("project_id", id).neq("source", "programme").order("id").range(from, to));
+
+/** The programme rows' identities, used only to re-point tasks. A read failure degrades to "no programme", like the old count did. */
+async function loadProgrammeIndex(db: Db, id: string): Promise<ProgrammeIndex> {
+  const rows = <T>(table: "project_phases" | "project_deliverables", cols: string) =>
+    fetchAll<T>((from, to) => db.from(table).select(cols).eq("project_id", id).eq("source", "programme").order("id").range(from, to));
+  try {
+    const [phases, deliverables] = await Promise.all([
+      rows<ProgrammeIndex["phases"][number]>("project_phases", "id,phase_number"),
+      rows<ProgrammeIndex["deliverables"][number]>("project_deliverables", "id,phase_id,deliverable_key,name"),
+    ]);
+    return { phases, deliverables };
+  } catch {
+    return { phases: [], deliverables: [] };
+  }
+}
+
 const count = async (db: Db, table: string, id: string) => {
   const { count: n, error } = await db.from(table).select("id", { count: "exact", head: true }).eq("project_id", id);
   return error ? 0 : n ?? 0;
@@ -52,8 +73,8 @@ export async function loadProject(db: Db, id: string): Promise<ProjectData | nul
   if (!p) return null;
   const [tasks, tasklists, milestones, tickets, folders, files, logs, members, noteCount, timers, programme] = await Promise.all([
     loadTasks(db, id),
-    all<ProjectData["tasklists"][number]>(db, "tasklists", "id,name", id),
-    all<ProjectData["milestones"][number]>(db, "milestones", "id,name,status", id),
+    nonProgramme<ProjectData["tasklists"][number]>(db, "project_deliverables", "id,name", id),
+    nonProgramme<ProjectData["milestones"][number]>(db, "project_phases", "id,name,status", id),
     all<ProjectData["tickets"][number]>(db, "tickets", "id,title,status", id),
     all<ProjectData["folders"][number]>(db, "customer_asset_folders", "id,name,parent_folder_id,phase_number", id),
     all<ProjectData["files"][number]>(db, "customer_assets", "id,label,type,folder_id,file_size", id),
@@ -61,12 +82,12 @@ export async function loadProject(db: Db, id: string): Promise<ProjectData | nul
     all<{ user_id: string }>(db, "project_members", "user_id", id),
     count(db, "notes", id),
     count(db, "active_timers", id),
-    count(db, "customer_phases", id),
+    loadProgrammeIndex(db, id),
   ]);
   return {
     id, name: p.name as string, customerId: p.customer_id as string,
     tasks, tasklists, milestones, tickets, folders, files, logs,
     memberIds: members.map((m) => m.user_id), noteCount,
-    runningTimers: Array(timers).fill("timer"), hasProgramme: programme > 0,
+    runningTimers: Array(timers).fill("timer"), hasProgramme: programme.phases.length > 0, programme,
   };
 }

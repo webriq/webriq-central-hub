@@ -2,6 +2,7 @@ import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { touchProjectForTask } from "@/lib/projects/touch-project";
+import { deleteCommentAttachments } from "@/lib/attachments/delete-comment-attachments";
 
 // PATCH/DELETE /api/v2/tasks/[taskId]/comments/[commentId] — task 411. Task Detail's Comments
 // tab previously had neither (task 206 Decision #6). Edit is author-only (admins may delete
@@ -89,10 +90,12 @@ export async function DELETE(_req: NextRequest, { params }: RouteParams) {
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
   if (comment.author_id !== user.id && !isAdmin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
-  const { error } = await supabase.from("task_comments").delete().eq("id", commentId);
+  const { data: deleted, error } = await supabase.from("task_comments").delete().eq("id", commentId).select("id");
   if (error) {
     console.error("[api/v2/tasks/[id]/comments/[id]] delete failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
+  // Task 561 — remove the comment's files only once the row is really gone (RLS can delete 0 rows silently).
+  if (deleted?.length) await deleteCommentAttachments(commentId);
   return NextResponse.json({ ok: true });
 }

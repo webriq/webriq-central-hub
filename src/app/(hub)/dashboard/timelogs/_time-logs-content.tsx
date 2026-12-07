@@ -8,6 +8,8 @@ import { TimeLogsTable } from "./_time-logs-table";
 import { TimeLogEntryModal } from "./_time-log-entry-modal";
 import { SearchableSelect } from "./_searchable-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { usePermissions } from "@/components/permissions-provider";
+import { can } from "@/lib/permissions/can";
 import { exportTimeLogsToPdf } from "./_export-pdf";
 import {
   defaultPeriod, periodToRange,
@@ -18,9 +20,10 @@ import {
 // filter, Export PDF, Add Time Log) + fetch-on-filter-change + the table. `role`/`currentUserId`
 // come from the server-component `page.tsx` guard (mirrors `portfolio-tracker/page.tsx`'s
 // pattern), so this component never re-derives auth itself.
-const VIEW_ALL_ROLES = ["admin", "super_admin", "pm", "hr"];
 
 export function TimeLogsContent({ role, currentUserId }: { role: string | null; currentUserId: string }) {
+  // Task 509d — `timelogs.view_all` (defaults admin/super_admin/pm/hr) replaces the hard-coded view-all role list.
+  const viewAll = can(usePermissions(role), "timelogs.view_all") === "all";
   // Task 360 — `?new=1` opens the Add modal straight away, so the developer dashboard's
   // "Log time" button can deep-link into it. Lazily initialized: the param only ever seeds the
   // first render, and the same role gate the Add button uses (`canAdd`) applies.
@@ -29,7 +32,7 @@ export function TimeLogsContent({ role, currentUserId }: { role: string | null; 
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [projectFilter, setProjectFilter] = useState("");
   const [entries, setEntries] = useState<TimeLogEntry[]>([]);
-  const [grouped, setGrouped] = useState(role ? VIEW_ALL_ROLES.includes(role) : false);
+  const [grouped, setGrouped] = useState(viewAll);
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [modal, setModal] = useState<"add" | TimeLogEntry | null>(() =>
     searchParams.get("new") === "1" && !!role && role !== "client" && role !== "marketing" ? "add" : null
@@ -42,7 +45,7 @@ export function TimeLogsContent({ role, currentUserId }: { role: string | null; 
   // Task 227 — same "view every employee" role group task 226 already established
   // (`time_logs_manager_read`); the User filter is only meaningful for roles that see more than
   // just their own entries.
-  const canFilterByUser = !!role && VIEW_ALL_ROLES.includes(role);
+  const canFilterByUser = viewAll;
 
   const employeeOptions = useMemo(() => {
     const seen = new Map<string, string>();

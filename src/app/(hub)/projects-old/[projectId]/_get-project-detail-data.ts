@@ -1,3 +1,4 @@
+import { loadTaskHours } from "@/lib/tasks/hours-totals";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { isProjectVisibleToCurrentUser } from "../_project-access";
@@ -36,7 +37,7 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
   const { data: claimsData } = await supabase.auth.getClaims();
   const currentUserId = (claimsData?.claims?.sub as string | undefined) ?? "";
 
-  const [milestonesRes, tasklistsRes, tasksRes, issuesRes, customerRes, profilesRes, timeLogsRes] = await Promise.all([
+  const [milestonesRes, tasklistsRes, tasksRes, issuesRes, customerRes, profilesRes] = await Promise.all([
     supabase
       .from("milestones")
       .select("*")
@@ -60,7 +61,6 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
     // profiles' own RLS (profiles_read_own) only lets a caller read their own row —
     // adminClient bypasses that for this read-only display lookup (assignee/member names).
     adminClient.from("profiles").select("id, full_name, avatar_url, role").in("role", ["developer", "pm", "admin", "super_admin"]).order("full_name", { ascending: true }),
-    supabase.from("time_logs").select("task_id, hours").eq("project_id", project.id),
   ]);
 
   const profilesById: Record<string, { full_name: string; avatar_url: string | null }> = {};
@@ -68,10 +68,9 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
     profilesById[p.id] = { full_name: p.full_name ?? "", avatar_url: p.avatar_url ?? null };
   }
 
-  const hoursById: Record<string, number> = {};
-  for (const row of (timeLogsRes.data ?? [])) {
-    if (row.task_id) hoursById[row.task_id] = (hoursById[row.task_id] ?? 0) + row.hours;
-  }
+  // Task 509d — per-task totals through task_hours_totals() (a developer reads only their own and assigned rows after 211).
+  const { hours: hoursById, error: hoursError } = await loadTaskHours(supabase, (tasksRes.data ?? []).map((t) => t.id));
+  if (hoursError) console.warn("[project-detail] hours totals unavailable:", hoursError);
 
   // Task 209 — derived from allMembers (already fetched above), no extra query.
   const currentUserRole = (profilesRes.data ?? []).find((p) => p.id === currentUserId)?.role ?? null;

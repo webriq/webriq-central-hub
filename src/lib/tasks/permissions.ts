@@ -14,6 +14,11 @@ export type TaskEditPermission = {
   canStartTimer: boolean;
   // Task 469 — assignees may break a task into subtasks even though its details are read-only to them.
   canAddSubtask: boolean;
+  // Task 509d — delete / move / assign are their own keys now (they used to ride on canEditDetails). Independent of the
+  // edit tier, so an admin can narrow one without the others.
+  canDelete: boolean;
+  canMove: boolean;
+  canAssign: boolean;
 };
 
 const FULL_EDIT: TaskEditPermission = {
@@ -22,6 +27,9 @@ const FULL_EDIT: TaskEditPermission = {
   allowedStatusValues: "all",
   canStartTimer: false,
   canAddSubtask: true,
+  canDelete: false,
+  canMove: false,
+  canAssign: false,
 };
 
 const READ_ONLY: TaskEditPermission = {
@@ -30,6 +38,9 @@ const READ_ONLY: TaskEditPermission = {
   allowedStatusValues: [],
   canStartTimer: false,
   canAddSubtask: false,
+  canDelete: false,
+  canMove: false,
+  canAssign: false,
 };
 
 /**
@@ -52,12 +63,19 @@ export function getTaskEditPermission(
   // /api/v2/timer/start 403s every non-developer role — not configurable (a locked rule).
   const canStartTimer = role === "developer" && isAssignee;
 
-  if (allows(can(perms, "tasks.edit"), { own: task.created_by === userId })) {
-    return { ...FULL_EDIT, canStartTimer };
+  const own = { own: task.created_by === userId };
+  const keyed = {
+    canDelete: allows(can(perms, "tasks.delete"), own),
+    canMove: allows(can(perms, "tasks.move"), own),
+    canAssign: allows(can(perms, "tasks.assign"), own),
+  };
+
+  if (allows(can(perms, "tasks.edit"), own)) {
+    return { ...FULL_EDIT, canStartTimer, ...keyed };
   }
   if (allows(can(perms, "tasks.assignee_status"), { own: isAssignee })) {
     const statuses = statusesOf(perms, "tasks.assignee_status") as TaskStatus[];
-    return { canEditDetails: false, canChangeStatus: statuses.length > 0, allowedStatusValues: statuses, canStartTimer, canAddSubtask: true };
+    return { canEditDetails: false, canChangeStatus: statuses.length > 0, allowedStatusValues: statuses, canStartTimer, canAddSubtask: true, ...keyed };
   }
-  return { ...READ_ONLY, canStartTimer };
+  return { ...READ_ONLY, canStartTimer, ...keyed };
 }

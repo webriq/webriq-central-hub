@@ -6,7 +6,7 @@ import { INBOX_ID_RE, requireInboxStaff } from "@/lib/desk/inbox-staff-gate";
 // Task 489 — shared body of DELETE /api/desk/tickets/[ticketId] (soft delete) and POST .../restore. Admin/super_admin/pm
 // only (`requireInboxStaff`), adminClient for the write. Both directions are idempotent.
 export async function setThreadDeleted(ticketId: string, deleted: boolean): Promise<NextResponse> {
-  const gate = await requireInboxStaff();
+  const gate = await requireInboxStaff("desk.delete_restore");
   if (gate instanceof NextResponse) return gate;
 
   if (!INBOX_ID_RE.test(ticketId)) return NextResponse.json({ error: "Invalid ticket id" }, { status: 400 });

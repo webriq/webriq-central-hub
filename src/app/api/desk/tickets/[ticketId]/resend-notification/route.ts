@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { deskCan } from "@/lib/desk/permissions";
 import { notifyCustomerTicketCreated } from "@/lib/desk/customer-view-access";
 
 // Task 380 — manual resend of task 379's "ticket created" customer email. Same staff-only
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (!["admin", "super_admin", "pm"].includes(profile?.role ?? "")) {
+  if (!(await deskCan(profile?.role, "desk.reply"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

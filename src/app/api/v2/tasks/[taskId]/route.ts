@@ -39,18 +39,19 @@ export async function PATCH(
   // Task 476 — a Test User acts as pm on a test project (D4).
   const profile = await asTestRole(profileRow, user.id, { projectId: existingTask.project_id });
   const perm = getTaskEditPermission(profile?.role, user.id, existingTask, await loadPermissions(profile?.role));
-  if (!perm.canChangeStatus && !perm.canEditDetails) {
+  if (!perm.canChangeStatus && !perm.canEditDetails && !perm.canAssign) {
     return NextResponse.json({ error: "You don't have permission to edit this task" }, { status: 403 });
   }
 
   const body = await req.json().catch(() => ({}));
 
-  if (!perm.canEditDetails) {
-    const submittedFields = Object.keys(body);
-    const disallowed = submittedFields.filter((f) => !ASSIGNEE_ALLOWED_FIELDS.has(f));
-    if (disallowed.length > 0) {
-      return NextResponse.json({ error: `Not permitted to edit: ${disallowed.join(", ")}` }, { status: 403 });
-    }
+  // Task 509d — `assignees` is its own key (`tasks.assign`), independent of the edit tier: the edit tier no longer
+  // covers it, and a role with only `tasks.assign` may set just that field (plus what a status-only assignee may).
+  const disallowed = Object.keys(body).filter((f) =>
+    f === "assignees" ? !perm.canAssign : !perm.canEditDetails && !ASSIGNEE_ALLOWED_FIELDS.has(f)
+  );
+  if (disallowed.length > 0) {
+    return NextResponse.json({ error: `Not permitted to edit: ${disallowed.join(", ")}` }, { status: 403 });
   }
 
   const patch: TaskUpdate = { updated_at: new Date().toISOString() };
@@ -73,22 +74,22 @@ export async function PATCH(
         ? body.estimate_hours
         : null;
     }
-    if ("assignees" in body) {
-      patch.assignees = Array.isArray(body.assignees) ? body.assignees : null;
-      // Task 287 — reassigning a task grants each new assignee persistent project access
-      // (project_members), so it survives the task being unassigned/deleted later.
-      if (patch.assignees && patch.assignees.length > 0) {
-        void Promise.all(
-          patch.assignees.map((assigneeId) => addProjectMember(existingTask.project_id, assigneeId, user.id))
-        ).catch((err) => console.error("[api/v2/tasks/[id]] project_members sync failed:", err));
-      }
-    }
     if ("labels" in body) patch.labels = Array.isArray(body.labels) ? body.labels : null;
     if (typeof body.priority === "string") {
       if (!(VALID_PRIORITY as readonly string[]).includes(body.priority)) {
         return NextResponse.json({ error: "invalid priority" }, { status: 400 });
       }
       patch.priority = body.priority as (typeof VALID_PRIORITY)[number];
+    }
+  }
+  if ("assignees" in body) {
+    patch.assignees = Array.isArray(body.assignees) ? body.assignees : null;
+    // Task 287 — reassigning a task grants each new assignee persistent project access
+    // (project_members), so it survives the task being unassigned/deleted later.
+    if (patch.assignees && patch.assignees.length > 0) {
+      void Promise.all(
+        patch.assignees.map((assigneeId) => addProjectMember(existingTask.project_id, assigneeId, user.id))
+      ).catch((err) => console.error("[api/v2/tasks/[id]] project_members sync failed:", err));
     }
   }
   if (typeof body.position === "number") patch.position = body.position;
@@ -121,7 +122,9 @@ export async function PATCH(
   return NextResponse.json(data);
 }
 
-// DELETE /api/v2/tasks/[taskId]  — delete (PM/Admin or the task's creator via RLS; migration 111; cascades subtasks)
+// DELETE /api/v2/tasks/[taskId]  — delete (cascades subtasks). Task 509d: `tasks.delete` (defaults: pm all, developer
+// own = tasks they created; migration 111 is the RLS backstop). The old route had no API check, so a row RLS filtered out
+// deleted nothing and still answered {ok:true}; now the key is checked first and a zero-row delete is a 403.
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ taskId: string }> }
@@ -131,10 +134,25 @@ export async function DELETE(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { error } = await supabase.from("tasks").delete().eq("id", taskId);
+  const [{ data: existingTask }, { data: profileRow }] = await Promise.all([
+    supabase.from("tasks").select("created_by, assignees, project_id").eq("id", taskId).maybeSingle(),
+    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+  ]);
+  if (!existingTask) return NextResponse.json({ error: "Task not found" }, { status: 404 });
+
+  const profile = await asTestRole(profileRow, user.id, { projectId: existingTask.project_id });
+  const perm = getTaskEditPermission(profile?.role, user.id, existingTask, await loadPermissions(profile?.role));
+  if (!perm.canDelete) {
+    return NextResponse.json({ error: "You don't have permission to delete this task" }, { status: 403 });
+  }
+
+  const { data: deleted, error } = await supabase.from("tasks").delete().eq("id", taskId).select("id");
   if (error) {
     console.error("[api/v2/tasks/[id]] delete failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+  if (!deleted || deleted.length === 0) {
+    return NextResponse.json({ error: "Task not found or not permitted" }, { status: 403 });
   }
   return NextResponse.json({ ok: true });
 }

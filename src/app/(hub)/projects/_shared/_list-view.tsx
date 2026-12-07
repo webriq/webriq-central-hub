@@ -22,12 +22,12 @@ import { ListEmptyState, useStickyHeader } from "./_tasks/_list-chrome";
 import { groupStripe } from "./_tasks/_tree-colors";
 import type { useTaskMoves } from "./_tasks/_use-task-moves";
 import { usePermissions } from "@/components/permissions-provider";
+import { hasPermission } from "@/lib/permissions/can";
 
 // Task 470 — sort types/helpers, the row and the table chrome live in shared modules.
 // Task 487 — Phase › Group › Task tree, drag-and-drop moves, row menu; tree/move logic in `_tasks/`.
 export type { SortKey, SortDir } from "@/lib/tasks/task-sort";
 
-const ARRANGERS = ["admin", "super_admin", "pm"]; // may reorder lists and phases (tasklists_pm_write RLS)
 
 export default function ListView(p: {
   tasks: Task[];
@@ -67,8 +67,9 @@ export default function ListView(p: {
 
   const perms = usePermissions(currentUserRole);
   const permOf = (t: Task) => getTaskEditPermission(currentUserRole, currentUserId, t, perms);
-  const canArrange = ARRANGERS.includes(currentUserRole ?? "");
-  const anywhereFor = (t: Task) => permOf(t).canEditDetails && !moves.crossDisabled;
+  // Task 509d — reordering lists / phases rides on the keys the API and RLS enforce (it was a hard-coded admin/super_admin/pm list).
+  const canArrange = { group: hasPermission(perms, "projects.manage_tasklists"), phase: hasPermission(perms, "projects.manage_milestones") };
+  const anywhereFor = (t: Task) => permOf(t).canMove && !moves.crossDisabled;
 
   const children = useMemo(() => childrenMap(tasks), [tasks]);
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
@@ -79,7 +80,7 @@ export default function ListView(p: {
   );
   const groups = useMemo(() => phases.flatMap((ph) => ph.groups), [phases]);
   const ctx: TaskCtx<Task> = { byId, children, groups, phases, groupOf };
-  const sel = useListSelection(tasks, groupOf, (t) => permOf(t).canEditDetails);
+  const sel = useListSelection(tasks, groupOf, (t) => permOf(t).canDelete);
 
   // Pre-expand root tasks that have children so subtasks are visible by default (matches Zoho behavior).
   const [expandedRows, setExpandedRows] = useState<Set<string>>(
@@ -140,14 +141,14 @@ export default function ListView(p: {
             onHoursLogged={p.onHoursLogged} gridClass={TASK_GRID} onAddSubtask={addSub}
             compact={p.compact} dropId={`task:${t.id}`} drop={zone === "into" ? null : zone}
             dragging={d.draggingTask === t.id}
-            handle={(perm.canEditDetails || perm.canChangeStatus) && (
+            handle={(perm.canEditDetails || perm.canChangeStatus || perm.canMove || perm.canDelete) && (
               <DragHandle dragId={dragId("task", t.id)} label={`Move ${title}`} active={d.kbd.movingId === t.id} onKeyDown={(e) => d.kbd.onKeyDown(t.id, e)} />
             )}
             menu={
               <TaskRowMenu
                 href={p.getHref(t)} title={title} onAddSubtask={addSub}
                 onMove={anywhereFor(t) ? () => setMoving(t) : undefined}
-                onDelete={perm.canEditDetails ? () => p.onBulkDelete([t.id]) : undefined}
+                onDelete={perm.canDelete ? () => p.onBulkDelete([t.id]) : undefined}
               />
             }
           />
@@ -180,7 +181,7 @@ export default function ListView(p: {
                         key={g.id} id={g.id} name={g.name} count={g.tasks.length} stripe={groupStripe(i)}
                         collapsed={collapsed.has(g.id)} onToggle={() => p.onToggleCollapse(g.id)}
                         check={sel.checkFor([g.id])} compact={p.compact} drop={d.zoneOf("group", g.id)}
-                        handle={canArrange && g.id !== NO_LIST && <DragHandle dragId={dragId("group", g.id)} label={`Move list ${decodeHtmlEntities(g.name)}`} />}
+                        handle={canArrange.group && g.id !== NO_LIST && <DragHandle dragId={dragId("group", g.id)} label={`Move list ${decodeHtmlEntities(g.name)}`} />}
                         onAddTask={p.onAddTask && g.id !== NO_LIST ? () => p.onAddTask!(g.id) : undefined}
                       >
                         {g.tasks.length > 0 ? renderRows(g.tasks) : null}
@@ -193,7 +194,7 @@ export default function ListView(p: {
                     collapsed={collapsed.has(phaseKey(ph.key))} onToggle={() => p.onToggleCollapse(phaseKey(ph.key))}
                     check={sel.checkFor(ph.groups.map((g) => g.id))} compact={p.compact}
                     dropId={`phase:${ph.key}`} drop={d.zoneOf("phase", ph.key)}
-                    handle={canArrange && ph.milestone && <DragHandle dragId={dragId("phase", ph.key)} label={`Move phase ${decodeHtmlEntities(ph.milestone.name)}`} />}
+                    handle={canArrange.phase && ph.milestone && <DragHandle dragId={dragId("phase", ph.key)} label={`Move phase ${decodeHtmlEntities(ph.milestone.name)}`} />}
                   >
                     {body}
                   </PhaseSection>

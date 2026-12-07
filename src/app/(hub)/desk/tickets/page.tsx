@@ -6,6 +6,7 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import FiledIssuesIndex, { type PaginationMeta, type FiledIssueListItem } from "./_filed-issues-index";
 import { parseStatusFilterParam, ALL_STATUS_VALUES } from "./_status-filter";
 import { applyListFilters, hasListFilters, parseListFilters, toDateKey, type ListFilterQuery } from "@/lib/list-filters/params";
+import { deskCan } from "@/lib/desk/permissions";
 
 // Desk > Tickets (task 363) — a cross-project listing of `tickets` rows, either filed from an
 // Inbox (Desk) message via the "File a Ticket" action (task 333, linked by the
@@ -89,7 +90,7 @@ export default async function DeskFiledIssuesPage({
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   const role = profile?.role ?? null;
 
-  if (role !== "admin" && role !== "super_admin" && role !== "pm") redirect(V2_ROUTES.DASHBOARD);
+  if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
 
   const params = await searchParams;
   const page = Math.max(1, parseInt(params.page ?? "1", 10));

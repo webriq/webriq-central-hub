@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { V2_ROUTES } from "@/config/constants";
+import { deskCan } from "@/lib/desk/permissions";
 import ContactsIndex, {
   type PaginationMeta,
   type ContactListItem,
@@ -62,7 +63,7 @@ export default async function DeskContactsPage({
   const userId = claims.claims.sub as string;
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   const role = profile?.role ?? null;
-  if (role !== "admin" && role !== "super_admin" && role !== "pm") redirect(V2_ROUTES.DASHBOARD);
+  if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
 
   const params = await searchParams;
   const tab: DeskDirectoryTab = params.tab === "accounts" ? "accounts" : "contacts";

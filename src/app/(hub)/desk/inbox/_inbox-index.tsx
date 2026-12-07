@@ -50,6 +50,8 @@ export default function InboxIndex({
   paginationMeta,
   deletedSupported,
   initialUnread,
+  canSetStatus,
+  canReply,
 }: {
   tickets: TicketListItem[];
   paginationMeta: PaginationMeta;
@@ -57,6 +59,9 @@ export default function InboxIndex({
   deletedSupported: boolean;
   // Task 490 — server-rendered unread thread count; the live hook replaces it once loaded.
   initialUnread: UnreadCount;
+  // Task 509c — `desk.set_status` / `desk.reply`.
+  canSetStatus: boolean;
+  canReply: boolean;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -343,6 +348,8 @@ export default function InboxIndex({
             onUpdateStatus={updateTicketStatus}
             sendingId={sendingId}
             onSendNotification={sendNotification}
+            canSetStatus={canSetStatus}
+            canReply={canReply}
           />
         )}
       </div>

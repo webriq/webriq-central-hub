@@ -124,8 +124,8 @@ for (const def of (PERMISSIONS as readonly PermissionDef[]).filter((p) => p.ceil
   assert.ok(rank[def.ceiling![r]] >= rank[def.defaults[r]], `ceiling >= default: ${def.key} ${r}`);
   assert.ok(def.scopes.includes(def.ceiling![r]), `ceiling is a scope of the key: ${def.key} ${r}`);
 }
-// Keys outside projects.* are untouched: still narrow-only.
-assert.match(validateCell("tasks.edit", "developer", "all", null, true)!, /Can't widen/);
+// Keys outside projects.* are untouched: still narrow-only (tasks.* got ceilings in 509d PR 2; tickets.* is still narrow-only).
+assert.match(validateCell("tickets.edit", "developer", "all", null, true)!, /Can't widen/);
 assert.equal(allows(can(defaultPermissions("pm"), "projects.set_owner"), { own: false }), false);
 
 console.log(`509a projects permissions: all checks passed (${cells} equivalence cells, ${seeded.length} + ${seeded201.length} seed rows)`);
