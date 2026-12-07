@@ -1,4 +1,4 @@
--- Migration 208: Desk inbox RLS on my_permission() (task 509c)
+-- Migration 211: Desk inbox RLS on my_permission() (task 509c)
 --
 -- What it does
 --  1. Seeds role_permissions for the five `desk.*` catalog keys (25 rows = catalog defaults: pm `all`, everyone else
@@ -69,15 +69,15 @@ begin;
 do $$
 begin
   if to_regclass('public.role_permissions') is null or to_regprocedure('public.my_permission(text)') is null then
-    raise exception 'Migration 208 needs migration 196 (role_permissions, my_permission) applied first';
+    raise exception 'Migration 211 needs migration 196 (role_permissions, my_permission) applied first';
   end if;
   if to_regclass('public.inbox') is null or to_regclass('public.inbox_messages') is null then
-    raise exception 'Migration 208: inbox / inbox_messages missing (migration 147)';
+    raise exception 'Migration 211: inbox / inbox_messages missing (migration 147)';
   end if;
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'inbox' and column_name = 'deleted_at')
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'inbox' and column_name = 'seen_at')
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'inbox_messages' and column_name = 'deleted_at') then
-    raise exception 'Migration 208 needs migrations 185, 186 and 190 (inbox / inbox_messages soft delete and unread columns) applied first';
+    raise exception 'Migration 211 needs migrations 185, 186 and 190 (inbox / inbox_messages soft delete and unread columns) applied first';
   end if;
 end $$;
 
@@ -118,7 +118,7 @@ alter table public.role_permissions enable trigger role_permissions_log;
 do $$
 begin
   if (select count(*) from public.role_permissions where action like 'desk.%') < 25 then
-    raise exception 'Migration 208: desk.* seed rows missing';
+    raise exception 'Migration 211: desk.* seed rows missing';
   end if;
 end $$;
 

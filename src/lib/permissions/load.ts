@@ -35,7 +35,7 @@ export async function loadPermissions(role: string | null | undefined, client?: 
   return client ? fetchPermissions(client, role) : loadWithSession(role);
 }
 
-// Whether an area's RLS migration is applied (task 509a: projects = 201; task 509b: customers = 203; task 509c: desk = 208). Each creates
+// Whether an area's RLS migration is applied (task 509a: projects = 201; task 509b: customers = 203; task 509c: desk = 211). Each creates
 // `<area>_rls_converted()` as a marker. Until then Settings may not widen that area's `rlsGated` keys, because the
 // old RLS would reject the widened role's writes. A success is cached per area for 5 minutes (so a rollback is
 // noticed without a restart); any failure (not applied, network) answers false = narrow-only, is never cached,

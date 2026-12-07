@@ -68,7 +68,7 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
     profilesById[p.id] = { full_name: p.full_name ?? "", avatar_url: p.avatar_url ?? null };
   }
 
-  // Task 509d — per-task totals through task_hours_totals() (a developer reads only their own and assigned rows after 211).
+  // Task 509d — per-task totals through task_hours_totals() (a developer reads only their own and assigned rows after 214).
   const { hours: hoursById, error: hoursError } = await loadTaskHours(supabase, (tasksRes.data ?? []).map((t) => t.id));
   if (hoursError) console.warn("[project-detail] hours totals unavailable:", hoursError);
 

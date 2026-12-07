@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Task 569 — applies migration 209 on a throwaway local Postgres (loopback TCP, no unix socket) with minimal stand-in tables
+# Task 569 — applies migration 212 on a throwaway local Postgres (loopback TCP, no unix socket) with minimal stand-in tables
 # (projects, project_phases, customer_phases + migration 109's old function/trigger) and checks:
 #   the last programme phase completing flips onboarding_status to 'completed' and reopening flips it back; non-programme rows and
 #   non-last phases don't; deleting the last phase re-derives; the backfill fixes drifted rows and writes nothing when already right;
@@ -7,7 +7,7 @@
 #   `authenticated` writer's phase update still fires the recompute; the verbatim rollback restores 109's behaviour.
 # Usage: bash _docs/task/569-onboarding-status.sql-check.sh <fresh-scratch-dir>   (needs Postgres 17 at /opt/homebrew/opt/postgresql@17)
 set -euo pipefail
-S=${1:?scratch dir}; B=/opt/homebrew/opt/postgresql@17/bin; D="$(cd "$(dirname "$0")/../.." && pwd)"; M="$D/supabase/migrations/209_onboarding_status_from_project_phases.sql"
+S=${1:?scratch dir}; B=/opt/homebrew/opt/postgresql@17/bin; D="$(cd "$(dirname "$0")/../.." && pwd)"; M="$D/supabase/migrations/212_onboarding_status_from_project_phases.sql"
 PORT=54569
 trap '$B/pg_ctl -D "$S/pg569" -m fast stop >/dev/null 2>&1 || true' EXIT
 $B/initdb -D "$S/pg569" -U "$(whoami)" >/dev/null
@@ -57,16 +57,16 @@ insert into project_phases (project_id, source, phase_number, position, status)
  select '00000000-0000-0000-0000-00000000000a','programme', n, n, case when n=1 then 'active' else 'planned' end from generate_series(1,5) n;
 insert into project_phases (project_id, source, phase_number, position, status) values
  ('00000000-0000-0000-0000-00000000000e','programme',1,1,'active'), ('00000000-0000-0000-0000-00000000000e','manual',null,99,'completed');
--- legacy customer_phases for A says "completed" (the old, dead source): after 209 it must NOT matter
+-- legacy customer_phases for A says "completed" (the old, dead source): after 212 it must NOT matter
 insert into customer_phases (project_id, status, sort_order) values ('00000000-0000-0000-0000-00000000000a','completed',5);
 SQL
 S_() { P -c "select onboarding_status from projects where id='00000000-0000-0000-0000-00000000000$1'"; }
 # drifted state before the migration: A recomputed from the stale customer_phases row
 P -c "select recompute_onboarding_status('00000000-0000-0000-0000-00000000000a')"
-ok "before 209: stale customer_phases drives A to completed (the bug)" "$(S_ a)" "completed"
+ok "before 212: stale customer_phases drives A to completed (the bug)" "$(S_ a)" "completed"
 
 P -f "$M" >/dev/null
-ok "209 backfill: A re-derived from project_phases, last phase still planned" "$(S_ a)" "in_progress"
+ok "212 backfill: A re-derived from project_phases, last phase still planned" "$(S_ a)" "in_progress"
 ok "backfill: B (no programme rows) in_progress" "$(S_ b)" "in_progress"
 ok "backfill: C draft" "$(S_ c)" "draft"
 ok "backfill: D scheduled" "$(S_ d)" "scheduled"
@@ -74,7 +74,7 @@ ok "backfill: target_handover_at for D = scheduled + 14d" "$(P -c "select (targe
 
 # idempotent + no-op writes: xmin must not change when nothing differs
 X1=$(P -c "select xmin::text from projects where name='C'"); P -f "$M" >/dev/null; X2=$(P -c "select xmin::text from projects where name='C'")
-ok "re-applying 209 writes nothing for an already-correct project (xmin unchanged)" "$X1" "$X2"
+ok "re-applying 212 writes nothing for an already-correct project (xmin unchanged)" "$X1" "$X2"
 
 A=00000000-0000-0000-0000-00000000000a
 # complete phases 1-4 (not last): must stay in_progress
