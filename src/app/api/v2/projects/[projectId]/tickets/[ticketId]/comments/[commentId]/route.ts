@@ -2,6 +2,7 @@ import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { touchProject } from "@/lib/projects/touch-project";
+import { deleteCommentAttachments } from "@/lib/attachments/delete-comment-attachments";
 
 // DELETE /api/v2/projects/[projectId]/tickets/[ticketId]/comments/[commentId] — task 236. No
 // task-side twin exists to copy verbatim: task_comments_delete RLS (migration 048) has shipped
@@ -99,11 +100,13 @@ export async function DELETE(
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const { error } = await supabase.from("ticket_comments").delete().eq("id", commentId);
+  const { data: deleted, error } = await supabase.from("ticket_comments").delete().eq("id", commentId).select("id");
   if (error) {
     console.error("[api/v2/projects/[id]/tickets/[id]/comments/[id]] delete failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
+  // Task 561 — remove the comment's files only once the row is really gone (RLS can delete 0 rows silently).
+  if (deleted?.length) await deleteCommentAttachments(commentId);
 
   return NextResponse.json({ ok: true });
 }
