@@ -1,0 +1,38 @@
+// Task 524 — pure helpers for GET /api/performance/escalations: R19 row limiting, R15 test rows, counts and the "no recipients" markers.
+import { RISK_LEVELS, type RiskLevel } from "@/lib/scorecard/escalation";
+import type { Rule } from "./plan";
+
+export type RiskRowBase = { projectId: string | null; isTest: boolean; level: RiskLevel };
+
+/**
+ * Test rows (R15) are returned only to Test Users and are not even counted for anyone else. Of the rest, a row whose project the viewer cannot
+ * open (R19; `filter` null = unrestricted, tickets have no project and always show) is dropped and only counted in `hidden_count`.
+ */
+export function visibleRows<T extends RiskRowBase>(rows: readonly T[], filter: Set<string> | null, viewerIsTest: boolean): { rows: T[]; hidden_count: number } {
+  const candidates = rows.filter((r) => viewerIsTest || !r.isTest);
+  const kept = candidates.filter((r) => filter === null || r.projectId === null || filter.has(r.projectId));
+  return { rows: kept, hidden_count: candidates.length - kept.length };
+}
+
+export function countsByLevel(rows: readonly { level: RiskLevel }[]): Record<RiskLevel, number> {
+  const counts = Object.fromEntries(RISK_LEVELS.map((l) => [l, 0])) as Record<RiskLevel, number>;
+  for (const r of rows) counts[r.level]++;
+  return counts;
+}
+
+/**
+ * Level × item type that can never reach anybody, whatever the item: the rule is missing or off, or has no named people and only roles that
+ * cannot resolve for the type. A ticket has no project, so assigned_pm and project_owner_pm reach nobody; its `assignees` is the thread's staff
+ * authors (per item), so a rule with `assignees` is only "possible". A task can resolve every role.
+ */
+export function neverReaches(rule: Rule | undefined, type: "task" | "inbox"): boolean {
+  if (!rule || !rule.is_active) return true;
+  if (rule.recipient_profile_ids.length > 0) return false;
+  const usable = type === "inbox" ? rule.recipient_roles.filter((r) => r !== "assigned_pm" && r !== "project_owner_pm") : rule.recipient_roles;
+  return usable.length === 0;
+}
+
+/** In-app and email are both off: a rule that reaches people over no channel tells nobody either. */
+export function noChannels(rule: Rule | undefined): boolean {
+  return !rule || rule.channels.length === 0;
+}

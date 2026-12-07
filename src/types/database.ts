@@ -2365,6 +2365,8 @@ export interface Database {
           assignees: string[] | null;
           due_date: string | null;
           baseline_due_date: string | null; // task 512 (migration 219)
+          risk_level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null; // task 524 (migration 228)
+          risk_raised_at: string | null;
           start_date: string | null;
           due_time: string | null;
           start_time: string | null;
@@ -2403,6 +2405,8 @@ export interface Database {
           assignees?: string[] | null;
           due_date?: string | null;
           baseline_due_date?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
           start_date?: string | null;
           due_time?: string | null;
           start_time?: string | null;
@@ -2441,6 +2445,8 @@ export interface Database {
           assignees?: string[] | null;
           due_date?: string | null;
           baseline_due_date?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
           start_date?: string | null;
           due_time?: string | null;
           start_time?: string | null;
@@ -3023,6 +3029,8 @@ export interface Database {
           requester_profile_id: string | null;
           sla_due_at: string | null;
           first_response_at: string | null;
+          risk_level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null; // task 524 (migration 228)
+          risk_raised_at: string | null;
           hold_reason: string | null;
           hold_note: string | null;
           hold_since: string | null;
@@ -3066,6 +3074,8 @@ export interface Database {
           requester_profile_id?: string | null;
           sla_due_at?: string | null;
           first_response_at?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
           hold_reason?: string | null;
           hold_note?: string | null;
           hold_since?: string | null;
@@ -3109,6 +3119,8 @@ export interface Database {
           requester_profile_id?: string | null;
           sla_due_at?: string | null;
           first_response_at?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
           hold_reason?: string | null;
           hold_note?: string | null;
           hold_since?: string | null;
@@ -4839,6 +4851,45 @@ export interface Database {
           reviewer_id?: string | null;
           reviewed_at?: string | null;
           created_at?: string;
+        };
+        Relationships: [];
+      };
+      escalation_rules: {
+        Row: {
+          level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands"; recipient_roles: string[]; recipient_profile_ids: string[]; channels: string[]; is_active: boolean;
+          updated_at: string; updated_by: string | null;
+        };
+        Insert: {
+          level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands"; recipient_roles?: string[]; recipient_profile_ids?: string[]; channels?: string[]; is_active?: boolean;
+          updated_at?: string; updated_by?: string | null;
+        };
+        Update: {
+          level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands"; recipient_roles?: string[]; recipient_profile_ids?: string[]; channels?: string[]; is_active?: boolean;
+          updated_at?: string; updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      escalation_settings: {
+        Row: { id: boolean; go_live_date: string | null; email_mode: "off" | "dry_run" | "live"; email_send_cap: number; updated_at: string; updated_by: string | null };
+        Insert: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; updated_at?: string; updated_by?: string | null };
+        Update: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; updated_at?: string; updated_by?: string | null };
+        Relationships: [];
+      };
+      escalation_log: {
+        Row: {
+          id: number; run_at: string; scope: "daily" | "allhands"; kind: "raise" | "digest" | "email" | "cap_exceeded" | "run";
+          entity_type: "task" | "inbox" | null; entity_id: string | null; old_level: string | null; new_level: string | null;
+          recipient_ids: string[]; channels: string[]; email_mode: string | null; dry_run: boolean; status: "ok" | "failed"; recipient_id: string | null; digest_day: string | null; detail: Json;
+        };
+        Insert: {
+          id?: number; run_at?: string; scope: "daily" | "allhands"; kind: "raise" | "digest" | "email" | "cap_exceeded" | "run";
+          entity_type?: "task" | "inbox" | null; entity_id?: string | null; old_level?: string | null; new_level?: string | null;
+          recipient_ids?: string[]; channels?: string[]; email_mode?: string | null; dry_run?: boolean; status?: "ok" | "failed"; recipient_id?: string | null; digest_day?: string | null; detail?: Json;
+        };
+        Update: {
+          id?: number; run_at?: string; scope?: "daily" | "allhands"; kind?: "raise" | "digest" | "email" | "cap_exceeded" | "run";
+          entity_type?: "task" | "inbox" | null; entity_id?: string | null; old_level?: string | null; new_level?: string | null;
+          recipient_ids?: string[]; channels?: string[]; email_mode?: string | null; dry_run?: boolean; status?: "ok" | "failed"; recipient_id?: string | null; digest_day?: string | null; detail?: Json;
         };
         Relationships: [];
       };

@@ -1,0 +1,45 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { adminClient } from "@/lib/supabase/admin";
+import { getSettingsViewer } from "@/lib/test-data";
+import { validateRulePatch, validateSettingsPatch } from "@/lib/escalation/validate";
+
+// Task 524 — Settings › Escalation: PATCH { rule: {level, recipient_roles?, recipient_profile_ids?, channels?, is_active?} } or
+// { settings: {go_live_date?, email_mode?, email_send_cap?} }. admin / super_admin only; written with the session client so RLS
+// (migration 228: admin write) is the second gate. Named people must be existing staff (not clients).
+const MISSING = new Set(["42P01", "PGRST205"]);
+const NOT_APPLIED = "Migration 228 (escalation) is not applied yet.";
+
+export async function PATCH(req: NextRequest) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await getSettingsViewer(user.id)).isAdmin) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const body = (await req.json().catch(() => null)) as { rule?: unknown; settings?: unknown } | null;
+  if (!body || (body.rule === undefined) === (body.settings === undefined)) return NextResponse.json({ error: "Send either rule or settings" }, { status: 400 });
+  const stamp = { updated_at: new Date().toISOString(), updated_by: user.id };
+
+  if (body.rule !== undefined) {
+    const v = validateRulePatch(body.rule);
+    if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+    const { level, ...patch } = v.value;
+    if (patch.recipient_profile_ids?.length) {
+      const { data, error } = await adminClient.from("profiles").select("id, role").in("id", patch.recipient_profile_ids);
+      if (error) return NextResponse.json({ error: "Could not check the named people" }, { status: 500 });
+      const ok = new Set((data ?? []).filter((p) => p.role !== "client").map((p) => p.id));
+      if (patch.recipient_profile_ids.some((id) => !ok.has(id))) return NextResponse.json({ error: "Named people must be existing staff" }, { status: 400 });
+    }
+    const { data, error } = await supabase.from("escalation_rules").update({ ...patch, ...stamp }).eq("level", level).select("level");
+    if (error) return NextResponse.json({ error: MISSING.has(error.code) ? NOT_APPLIED : error.message }, { status: MISSING.has(error.code) ? 503 : 500 });
+    if (!data?.length) return NextResponse.json({ error: "Rule not found" }, { status: 404 });
+    return NextResponse.json({ ok: true });
+  }
+
+  const v = validateSettingsPatch(body.settings);
+  if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  const { data, error } = await supabase.from("escalation_settings").update({ ...v.value, ...stamp }).eq("id", true).select("id");
+  if (error) return NextResponse.json({ error: MISSING.has(error.code) ? NOT_APPLIED : error.message }, { status: MISSING.has(error.code) ? 503 : 500 });
+  if (!data?.length) return NextResponse.json({ error: "Settings row not found" }, { status: 404 });
+  return NextResponse.json({ ok: true });
+}
