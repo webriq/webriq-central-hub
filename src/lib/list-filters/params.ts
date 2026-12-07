@@ -165,6 +165,15 @@ export function assigneeOrFilter(values: string[], opts: { scalarColumn?: string
 /** Statuses that mean "done" for Overdue — both spellings, per the Dev Dashboard precedent. */
 export const CLOSED_STATUSES = ["closed", "Closed"] as const;
 
+/**
+ * Task 524 — statuses at or past QA: an escalation risk level clears (and none is raised) once a task reaches one of them. Lower-case,
+ * compared case-insensitively. The doc names ready_for_qa, for_client_approval and closed; the statuses in between (testing_completed,
+ * ready_to_merge, post_live_qa) sit past QA, and done / cancelled are the legacy finished states. One list, easy to change.
+ */
+export const RISK_CLEARED_STATUSES = [
+  "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed", "done", "cancelled",
+] as const;
+
 // Structural subset of Supabase's filter builder — same approach as `applyTicketFilters`.
 export interface ListFilterQuery<Q> {
   gte(column: string, value: string): Q;
