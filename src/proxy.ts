@@ -62,7 +62,12 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   // "/.well-known/" (task 488): MCP OAuth discovery documents must be reachable with no
   // session — gating them redirected every new connector setup to /auth/login.
-  const nonHubPrefixes = ["/auth/", "/api/", "/callback", "/onboarding", "/.well-known/"];
+  // "/onboard/" and "/tickets/" (task 567): the customer-facing `(public)` pages — the onboarding
+  // form (`/onboard/[customerId]`) and the password-gated ticket view (`/tickets/[ticketId]`) — are
+  // opened by customers with no Hub session. The trailing slashes keep look-alikes such as
+  // "/ticketsx" gated; no `(hub)` page starts with either prefix (hub tickets live under /desk and
+  // /projects; the staff onboarding page is /customers/onboard).
+  const nonHubPrefixes = ["/auth/", "/api/", "/callback", "/onboarding", "/onboard/", "/tickets/", "/.well-known/"];
   // "/offline" (task 522): the PWA precaches this fallback at install time, usually while signed
   // out on /auth/login. Gating it cached the login page as the offline page. It is a static page
   // with no data. The exact match is deliberate (not a prefix), so "/offline-x" stays gated.
