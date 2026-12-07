@@ -4572,6 +4572,45 @@ export interface Database {
         Update: { priority?: "low" | "normal" | "high" | "critical"; hours?: number; updated_at?: string };
         Relationships: [];
       };
+      sla_policies: {
+        Row: {
+          severity: "low" | "normal" | "high" | "critical";
+          response_value: number;
+          response_unit: "window_minutes" | "business_days";
+          resolution_value: number;
+          resolution_unit: "window_minutes" | "business_days";
+          window_start: string;
+          window_end: string;
+          timezone: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          severity: "low" | "normal" | "high" | "critical";
+          response_value: number;
+          response_unit: "window_minutes" | "business_days";
+          resolution_value: number;
+          resolution_unit: "window_minutes" | "business_days";
+          window_start?: string;
+          window_end?: string;
+          timezone?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          severity?: "low" | "normal" | "high" | "critical";
+          response_value?: number;
+          response_unit?: "window_minutes" | "business_days";
+          resolution_value?: number;
+          resolution_unit?: "window_minutes" | "business_days";
+          window_start?: string;
+          window_end?: string;
+          timezone?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       validation_logs: {
         Row: {
           id: string;

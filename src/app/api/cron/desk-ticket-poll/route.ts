@@ -341,7 +341,7 @@ async function processTicket(
         requester_email: requesterEmail,
         sla_due_at: ticket.dueDate ?? null,
         resolved_at: ticket.closedTime ?? null,
-        first_response_at: ticket.customerResponseTime ?? null,
+        // first_response_at is deliberately not written here: first response comes from Hub replies only (task 513, D13).
         source_meta: {
           ticketNumber: ticket.ticketNumber ?? null,
           status: ticket.status ?? null,
