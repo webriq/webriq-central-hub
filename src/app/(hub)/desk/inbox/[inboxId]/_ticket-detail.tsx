@@ -69,6 +69,8 @@ export type TicketDetailData = {
   duplicateOf: DuplicateOf | null; // task 441/443
   // Task 497 — per-message soft delete; false until migration 190 is applied (Delete is hidden then).
   messageDeleteSupported: boolean;
+  // Task 509c — what this viewer's role may do (`desk.*` keys); the API enforces them, the UI stops offering the control.
+  abilities: { reply: boolean; setStatus: boolean; addNote: boolean; deleteRestore: boolean };
   deletedAt: string | null;
   deletedByName: string | null;
   unreadCount: number; // task 490
@@ -210,7 +212,7 @@ export default function TicketDetail({
 
   // Task 489 — restore of a deleted thread (banner). Task 497 replaced the thread Delete with per-message Delete;
   // StackShift-direct threads mirror a ticket in the StackShift app, so their messages can't be deleted.
-  const canDeleteMessages = ticket.messageDeleteSupported && ticket.channel !== "stackshift";
+  const canDeleteMessages = ticket.messageDeleteSupported && ticket.channel !== "stackshift" && ticket.abilities.deleteRestore;
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -442,7 +444,7 @@ export default function TicketDetail({
                   <select
                     value={status}
                     onChange={(e) => handleStatusChange(e.target.value as TicketDetailData["status"])}
-                    disabled={statusSaving}
+                    disabled={statusSaving || !ticket.abilities.setStatus}
                     className="w-full h-8 px-2 rounded-[8px] border border-[#E2E7F2] bg-white text-[12px] text-[#3A4565] outline-none focus:border-[#007BFF] disabled:opacity-60 cursor-pointer"
                   >
                     {STATUS_OPTIONS.map((s) => (
@@ -517,7 +519,7 @@ export default function TicketDetail({
                 </div>
                 <div className="flex items-center gap-2">
                   {deleteError && <span className="text-[11px] text-[#C0392B]">{deleteError}</span>}
-                  <button
+                  {ticket.abilities.deleteRestore && <button
                     type="button"
                     onClick={handleRestore}
                     disabled={deleteBusy}
@@ -525,7 +527,7 @@ export default function TicketDetail({
                   >
                     {deleteBusy ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
                     Restore
-                  </button>
+                  </button>}
                 </div>
               </div>
             )}
@@ -596,7 +598,7 @@ export default function TicketDetail({
 
                 {!attachmentsOpen && (
                   <div className="ml-auto flex items-center gap-2 py-1.5">
-                    {(convView === "conversations" || convView === "threads") && (
+                    {ticket.abilities.reply && (convView === "conversations" || convView === "threads") && (
                       <button
                         onClick={() => setComposerMode("reply")}
                         aria-label="Reply to the customer"
@@ -610,7 +612,7 @@ export default function TicketDetail({
                         <Reply size={13} /> Reply
                       </button>
                     )}
-                    {(convView === "conversations" || convView === "comments") && (
+                    {ticket.abilities.addNote && (convView === "conversations" || convView === "comments") && (
                       <button
                         onClick={() => setComposerMode("comment")}
                         aria-label="Add an internal comment"

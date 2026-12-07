@@ -46,11 +46,16 @@ export function InboxTable({
   onUpdateStatus,
   sendingId,
   onSendNotification,
+  canSetStatus,
+  canReply,
 }: {
   tickets: TicketListItem[];
   onUpdateStatus: (ticketId: string, status: TicketStatus) => void;
   sendingId: string | null;
   onSendNotification: (ticketId: string) => void;
+  // Task 509c — `desk.set_status` / `desk.reply`; the API enforces them, these only stop offering the control.
+  canSetStatus: boolean;
+  canReply: boolean;
 }) {
   return (
     <div className="rounded-[14px] border border-[#E2E7F2] bg-white overflow-hidden">
@@ -119,6 +124,7 @@ export function InboxTable({
           <select
             value={t.status}
             onChange={(e) => onUpdateStatus(t.ticketId, e.target.value as TicketStatus)}
+            disabled={!canSetStatus}
             className="text-[11px] font-semibold rounded-full px-2.5 py-0.5 outline-none cursor-pointer appearance-none w-fit truncate max-md:min-h-11 max-md:px-3"
             style={{ color: STATUS_STYLE[t.status].text, background: STATUS_STYLE[t.status].bg }}
           >
@@ -157,12 +163,12 @@ export function InboxTable({
                 <button
                   type="button"
                   onClick={() => {
-                    if (t.hasRequesterEmail && sendingId !== t.ticketId) onSendNotification(t.ticketId);
+                    if (canReply && t.hasRequesterEmail && sendingId !== t.ticketId) onSendNotification(t.ticketId);
                   }}
-                  aria-disabled={!t.hasRequesterEmail || sendingId === t.ticketId}
+                  aria-disabled={!canReply || !t.hasRequesterEmail || sendingId === t.ticketId}
                   aria-label="Send ticket notification email"
                   className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer max-xl:order-7 max-xl:ml-auto max-md:size-11 ${
-                    t.hasRequesterEmail
+                    canReply && t.hasRequesterEmail
                       ? "text-[#5F6A88] hover:bg-[#F0F7FF] hover:text-[#007BFF]"
                       : "text-[#5F6A88]/40 cursor-not-allowed"
                   }`}

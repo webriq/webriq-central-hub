@@ -16,8 +16,8 @@ export type Scope = (typeof SCOPES)[number];
 export type PermissionParams = { statuses: string[] };
 
 /** Areas whose RLS moved onto `my_permission()`, each with a marker function (`<area>_rls_converted()`) and its migration. */
-export type RlsArea = "projects" | "customers";
-export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203 };
+export type RlsArea = "projects" | "customers" | "desk";
+export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 208 };
 
 export type PermissionDef = {
   key: string;
@@ -101,6 +101,22 @@ export const PERMISSIONS = [
     scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all") },
   { key: "customers.manage_assets", area: "Customers", label: "Add and upload customer assets (who can see an asset stays per-asset)",
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
+
+  // ── Desk (task 509c). Defaults = the pre-509 admin/super_admin/pm lists (Inbox pages, ticket actions). All five keys are
+  // enforced by RLS too (migration 208), so they widen only once it is applied. Only `developer` may be widened to: the pages also read
+  // contacts, accounts, desk_agents and attachments (+ the ticket-attachments bucket), whose staff-read RLS is admin/pm/developer, so marketing / hr
+  // would see an empty Desk. `client` stays none (client isolation).
+  // The StackShift operator routes and pages (outbox replay, parity sign-off, step-down) stay hard-coded admin-only. ──
+  { key: "desk.view_inbox", area: "Desk", label: "View the Desk Inbox, ticket threads, contacts and accounts",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.reply", area: "Desk", label: "Reply to a customer and resend the notification",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.set_status", area: "Desk", label: "Change a Desk ticket's status",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.add_note", area: "Desk", label: "Add internal notes to a Desk ticket",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.delete_restore", area: "Desk", label: "Delete and restore Desk tickets and messages",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
 
   // ── Tickets (src/lib/tickets/permissions.ts) ──
   { key: "tickets.edit", area: "Tickets", label: "Edit ticket details and set any status", own: "tickets they created",

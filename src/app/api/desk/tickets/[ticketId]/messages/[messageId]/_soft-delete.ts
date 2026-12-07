@@ -4,9 +4,9 @@ import { isMissingDeletedColumn, MESSAGE_DELETE_UNAVAILABLE_MESSAGE } from "@/li
 import { INBOX_ID_RE, requireInboxStaff } from "@/lib/desk/inbox-staff-gate";
 
 // Task 497 — shared body of DELETE /api/desk/tickets/[ticketId]/messages/[messageId] (soft delete) and POST .../restore.
-// Admin/super_admin/pm only (`requireInboxStaff`), adminClient for the write. Both directions are idempotent.
+// Needs `desk.delete_restore` (`requireInboxStaff`; default admin/super_admin/pm), adminClient for the write. Both directions are idempotent.
 export async function setMessageDeleted(ticketId: string, messageId: string, deleted: boolean): Promise<NextResponse> {
-  const gate = await requireInboxStaff();
+  const gate = await requireInboxStaff("desk.delete_restore");
   if (gate instanceof NextResponse) return gate;
 
   if (!INBOX_ID_RE.test(ticketId) || !INBOX_ID_RE.test(messageId)) {

@@ -9,6 +9,7 @@ import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { countUnreadThreads, isMissingUnreadColumn, NOT_ARCHIVED_OR } from "@/lib/desk/inbox-unread";
 import { resolveContactName, type ContactRow } from "./_resolve";
 import { parseDuplicateOf } from "./_duplicate";
+import { deskCan, loadDeskAbilities } from "@/lib/desk/permissions";
 
 // Desk > Inbox (task 309, renamed from "Tickets" then "Mailbox" by task 363) — activates the
 // sidebar's "Desk" nav item. Mirrors `customers/page.tsx`'s exact searchParams-driven
@@ -98,7 +99,8 @@ export default async function DeskInboxPage({
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   const role = profile?.role ?? null;
 
-  if (role !== "admin" && role !== "super_admin" && role !== "pm") redirect(V2_ROUTES.DASHBOARD);
+  if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
+  const abilities = await loadDeskAbilities(role);
 
   const params = await searchParams;
   const page = Math.max(1, parseInt(params.page ?? "1", 10));
@@ -245,6 +247,8 @@ export default async function DeskInboxPage({
       paginationMeta={paginationMeta}
       deletedSupported={ticketsRes.deletedSupported}
       initialUnread={initialUnread}
+      canSetStatus={abilities.setStatus}
+      canReply={abilities.reply}
     />
   );
 }

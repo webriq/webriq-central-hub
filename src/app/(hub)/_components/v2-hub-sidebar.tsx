@@ -245,7 +245,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
   const selfStatus = useSelfOnlineStatus();
   const installHint = useInstallPrompt();
   // Task 490 — live count of Desk Inbox threads with new customer messages, for the roles that can open the Inbox.
-  const inboxUnread = useInboxUnreadCount(["admin", "super_admin", "pm"].includes(userRole ?? ""));
+  const inboxUnread = useInboxUnreadCount(can(perms, "desk.view_inbox") !== "none");
   const badgeFor = (href: string) => (href === V2_ROUTES.DESK_INBOX ? inboxUnread.count : 0);
   const formatBadge = (n: number) => (n > 99 ? "99+" : String(n));
 

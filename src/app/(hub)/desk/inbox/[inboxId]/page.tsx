@@ -7,6 +7,7 @@ import { V2_ROUTES } from "@/config/constants";
 import TicketDetail, { type TicketDetailData } from "./_ticket-detail";
 import type { MessageItem } from "./_conversation-thread";
 import { parseDuplicateOf } from "../_duplicate";
+import { deskCan, loadDeskAbilities } from "@/lib/desk/permissions";
 import {
   resolveContactName,
   resolveOwnerName,
@@ -100,7 +101,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const userId = claims.claims.sub as string;
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   const role = profile?.role ?? null;
-  if (role !== "admin" && role !== "super_admin" && role !== "pm") redirect(V2_ROUTES.DASHBOARD);
+  if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
+  const abilities = await loadDeskAbilities(role);
 
   const { data: ticketData, error } = await supabase
     .from("inbox")
@@ -285,6 +287,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     deletedAt: deletedRow?.deleted_at ?? null,
     deletedByName,
     unreadCount: unreadRow?.unread_count ?? 0,
+    abilities,
   };
 
   const messages: MessageItem[] = messageRows.map((m, idx) => {
