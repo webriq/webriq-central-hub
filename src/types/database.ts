@@ -427,6 +427,23 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Task 511 (migration 217): filled by triggers only (SECURITY DEFINER log_status_event); no client writes.
+      status_events: {
+        Row: {
+          id: number;
+          entity_type: "task" | "inbox" | "ticket" | "project_phase" | "project_deliverable";
+          entity_id: string;
+          from_status: string | null;
+          to_status: string | null;
+          reason: string | null;
+          note: string | null;
+          actor_id: string | null;
+          at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       role_permissions_history: {
         Row: {
           id: string;
