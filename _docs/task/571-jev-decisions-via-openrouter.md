@@ -1,4 +1,4 @@
-# 569: Jev decision model via OpenRouter: client, `scoring` layer, dry-run trial
+# 571: Jev decision model via OpenRouter: client, `scoring` layer, dry-run trial
 
 **Created:** 2026-12-07
 **Priority:** MEDIUM
@@ -140,7 +140,7 @@ The dry run changes nothing, sends no notifications and feeds no score. It only 
 |------|--------|---------|
 | `src/lib/ai/jev.ts` | Create | J1 client |
 | `src/lib/ai/jev-questions.ts` | Create | J4 question sets + J5 `buildScoringState` |
-| `_docs/task/569-jev.check.ts` | Create | assert-based check: response parsing (noul/choice/score/refusal), PII stripping, 2,000-char cap |
+| `_docs/task/571-jev.check.ts` | Create | assert-based check: response parsing (noul/choice/score/refusal), PII stripping, 2,000-char cap |
 | `src/app/api/cron/jev-trial/route.ts` | Create | J6 |
 | `src/lib/ai/logger.ts` | Modify | optional `costUsd` |
 | `src/types/hub.ts` | Modify | two layers in `OrchestrationLayer` |
@@ -149,7 +149,7 @@ The dry run changes nothing, sends no notifications and feeds no score. It only 
 No Haiku code path: no `generateObject` call, no second layer.
 | `supabase/migrations/NNN_jev_scoring_layer.sql` | Create | J2 + J7 view + pg_cron |
 | `env.example` | Modify | `OPENROUTER_API_KEY` replaces `JEV_API_KEY` |
-| `_docs/plan/task-automation-and-jev-ai-2026-12-04.md` | Modify | §6.4: OpenRouter chosen, link to 569 |
+| `_docs/plan/task-automation-and-jev-ai-2026-12-04.md` | Modify | §6.4: OpenRouter chosen, link to 571 |
 
 ## Code Context
 
@@ -176,7 +176,7 @@ Drop and re-add `llm_config_orchestration_layer_check` and `llm_invocation_logs_
 
 1. Migration J2 (+ view, table, pg_cron). Look up the provider constraint name first.
 2. `hub.ts` layers, `logger.ts` `costUsd`, `model-config.ts` provider cast.
-3. `jev.ts` client, then `jev-questions.ts`, then `_docs/task/569-jev.check.ts` (`npx tsx`).
+3. `jev.ts` client, then `jev-questions.ts`, then `_docs/task/571-jev.check.ts` (`npx tsx`).
 4. Cron route.
 5. `env.example`, plan §6.4.
 6. One manual call with the real key on a **test** item (A2) before anything else runs.
@@ -187,7 +187,7 @@ Drop and re-add `llm_config_orchestration_layer_check` and `llm_invocation_logs_
 |---|---|---|---|
 | A1 | `npx tsc --noEmit` | 0 errors | pre-merge |
 | A2 | `curl -s https://openrouter.ai/api/alpha/decisions -H "Authorization: Bearer $OPENROUTER_API_KEY" -H 'content-type: application/json' -d '{"model":"typesafe/jev-1.14","provider":{"zdr":true},"questions":{"t":{"type":"noul","instructions":"Is this text about a bug?"}},"state":{"text":"The checkout page is blank."}}'` | 200 with `answers.t.type = "noul"`. **If it errors because no ZDR endpoint exists → stop, go to D1** | pre-merge (manual, needs the key) |
-| A3 | `npx tsx _docs/task/569-jev.check.ts` | all asserts pass (parsing of all 4 answer types, refusal → null field, email/phone stripped, 2,000-char cap) | pre-merge |
+| A3 | `npx tsx _docs/task/571-jev.check.ts` | all asserts pass (parsing of all 4 answer types, refusal → null field, email/phone stripped, 2,000-char cap) | pre-merge |
 | A4 | `POST /api/cron/jev-trial` without secret/session | 401 | pre-merge (local) |
 | A5 | `POST /api/cron/jev-trial` with secret, on real items (D1) | 200 `{ scored, errors }`; `ai_scoring_results` has 1 row per item; re-run the same day adds 0 rows | post-apply |
 | A6 | `select orchestration_layer, model_used, cost_usd from llm_invocation_logs where orchestration_layer = 'scoring' order by created_at desc limit 10` | Jev rows have `cost_usd > 0` (from `usage.cost`) | post-apply |
@@ -199,7 +199,7 @@ Drop and re-add `llm_config_orchestration_layer_check` and `llm_invocation_logs_
 
 ```bash
 npx tsc --noEmit
-npx tsx _docs/task/569-jev.check.ts
+npx tsx _docs/task/571-jev.check.ts
 pnpm build   # uses --webpack
 ```
 

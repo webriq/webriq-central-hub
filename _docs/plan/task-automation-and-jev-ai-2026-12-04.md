@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-04
 **Status:** PLAN, for the measurements meeting on 2026-12-05. Nothing is assigned.
-**Update 2026-12-07:** Jev route = OpenRouter (§6.4); the integration and trial are planned as task 569.
+**Update 2026-12-07:** Jev route = OpenRouter (§6.4); the integration and trial are planned as task 571.
 **Asked by:** Allen: "check jev ai... we can automate the task like status, almost overdue and etc", with https://jev-ai.pro/.
 **Related:** `_docs/plan/measurements-audit-2026-12-04.md`, `_docs/plan/measurements-vs-team-performance-2026-12-04.md`, Brandon's `_docs/plan/team-performance/` (on main; task 524 is the escalation ladder).
 
@@ -82,7 +82,7 @@ AI never changes a status or sends a customer message on its own. Every call is 
    - **Key added 2026-12-04:** `JEV_API_KEY` is in the shared `.env`. Its prefix is `sk_jev-ai_`, so it is a **jev-ai.pro** key: the third-party reseller route.
    - **Key check:** `GET /api/v1/models` returns 200. `/credits` shows 20 free runs and 0 paid tokens. These are free calls and no task data was sent.
    - `env.example` has a `JEV_API_KEY=` placeholder (done). **Still needed:** add the key to Vercel's env for production.
-   - ~~**Integration on hold** until Allen confirms jev-ai.pro as the route despite the privacy notes in section 4.~~ **Superseded 2026-12-07:** the route is OpenRouter (6.4), and the integration is task 569.
+   - ~~**Integration on hold** until Allen confirms jev-ai.pro as the route despite the privacy notes in section 4.~~ **Superseded 2026-12-07:** the route is OpenRouter (6.4), and the integration is task 571.
 
    Proposed scope:
    - **Role:** the classifier for the AI-assisted layer (2b): "looks stuck?", suggested status, and ticket/email severity triage. The rules in 2a stay rule-based; Jev scores, people and rules act.
@@ -126,23 +126,23 @@ AI never changes a status or sends a customer message on its own. Every call is 
 4. **Phase 3 — suggestions UI (J8)** + "looks stuck" in the PM digest. Auto-apply only case by case later (decision 3).
 The rule-based escalation (section 2a, Brandon's 524) is built separately and doesn't wait for Jev.
 
-### 6.4 Route: **RESOLVED 2026-12-07 (Brandon): OpenRouter.** Built as task 569 (`_docs/task/569-jev-decisions-via-openrouter.md`).
+### 6.4 Route: **RESOLVED 2026-12-07 (Brandon): OpenRouter.** Built as task 571 (`_docs/task/571-jev-decisions-via-openrouter.md`).
 | Route | Status | Notes |
 |---|---|---|
 | **OpenRouter (chosen)** | Verified 2026-12-07 | `typesafe/jev-1.14` (also `jev-1.13`, alias `~typesafe/jev-latest`) is on `POST https://openrouter.ai/api/alpha/decisions`: the same typed questions (`noul`/`choice`/`score`) and probabilities as the native API. $0.042/M input, output free, 262k context. The response carries `usage.cost`. `provider: { zdr: true }` limits routing to Zero Data Retention endpoints. **Alpha: the shape may change.** These models only show in `/api/v1/models?output_modalities=all`, not the default list. Key: `OPENROUTER_API_KEY`. |
 | OpenRouter `typesafe/jev-router` | Not used | A different product: a chat router that picks other models, at a variable price. Not the decision model. |
-| jev-ai.pro | **Retired** | Third-party reseller; unnamed controller, no retention/training statement. Its `JEV_API_KEY` (`sk_jev-ai_…`) is no longer used; remove it from `.env` / Vercel (569 operator step 5). |
+| jev-ai.pro | **Retired** | Third-party reseller; unnamed controller, no retention/training statement. Its `JEV_API_KEY` (`sk_jev-ai_…`) is no longer used; remove it from `.env` / Vercel (571 operator step 5). |
 | TypeSafe direct (docs.typesafe.ai) | Not checked | Not needed while OpenRouter works. |
 
-Differences from 6.2 (decided in 569):
+Differences from 6.2 (decided in 571):
 - **J2:** the provider is `'openrouter'`, and the provider check is widened.
 - **No Haiku in the trial (Brandon, 2026-12-07):** J6 scores with Jev only, and J7 drops the Jev-vs-Haiku agreement column. Accuracy is judged against what the PMs did, once 511 `status_events` is applied. The "Haiku fallback if Jev errors" guardrail (5a) is dropped too: a failed Jev call is just logged and skipped.
 - **J3:** cost comes from OpenRouter's `usage.cost` (a new optional `costUsd` on `logLLMInvocation`) instead of an `LLM_PRICING` entry.
 - **Jev is called through its own client** (`askJev`), which reads `getModelConfig("scoring")`, not `getModel()`.
-- **Phase 1 data (D1 in 569, Brandon 2026-12-07):** real task titles/comments **and** ticket subjects/first messages, with contact details stripped and `zdr: true` enforced. This replaces "test data first, customer emails stay out" in 6.3. **Allen's sign-off is still to confirm** (section 7).
+- **Phase 1 data (D1 in 571, Brandon 2026-12-07):** real task titles/comments **and** ticket subjects/first messages, with contact details stripped and `zdr: true` enforced. This replaces "test data first, customer emails stay out" in 6.3. **Allen's sign-off is still to confirm** (section 7).
 
 ### 6.5 What Jev does (added 2026-12-07, Jev only, no Haiku)
-- **Trial (569):**
+- **Trial (571):**
   - Every morning, Jev answers fixed questions about open tasks due within 7 days: blocked? (yes/no), miss risk (score) and suggested status (choice).
   - It answers questions about new inbox tickets too: severity (choice) and needs a human now? (yes/no).
   - The answers are stored only. Nobody sees them, nothing changes and no one is notified.
@@ -150,7 +150,7 @@ Differences from 6.2 (decided in 569):
   - yes/no: the probability of *yes* (0.87 = 87% likely);
   - choice: the chosen option + its confidence + a probability for every option;
   - score: the position on the scale + a probability per step.
-- **Cut-off:** suggestions (J8) will show only above a confidence cut-off (default 0.8, 569 D6). The trial reports how many answers clear 0.6/0.7/0.8/0.9, so the cut-off can be picked from data.
+- **Cut-off:** suggestions (J8) will show only above a confidence cut-off (default 0.8, 571 D6). The trial reports how many answers clear 0.6/0.7/0.8/0.9, so the cut-off can be picked from data.
 - **Accuracy:** with no Haiku yardstick, Jev is checked against what the PMs actually did (needs 511 `status_events`) or a PM's hand check of a sample.
 - **After the trial (J8, only if it passes):**
   - suggested-status chips with Accept/Dismiss;
@@ -165,15 +165,15 @@ Differences from 6.2 (decided in 569):
 - [x] **Route decision** (6.4): OpenRouter (Brandon, 2026-12-07). The jev-ai.pro key is retired.
 - [ ] **OpenRouter key** with a spending limit (e.g. $5).
 - [ ] **Budget:** small. At about 200 items/day of about 1k tokens, Jev costs about $0.01/day, so a 2-week trial is about $0.15 in total.
-- [ ] **Data rule sign-off:** Brandon chose real tasks + tickets, with contact details stripped and ZDR enforced (569 D1). **Allen to confirm.**
+- [ ] **Data rule sign-off:** Brandon chose real tasks + tickets, with contact details stripped and ZDR enforced (571 D1). **Allen to confirm.**
 - [ ] **Who judges the trial:** which PM(s) mark "was Jev right?" for the report.
 - [ ] Decisions still open from 5a: old-overdue cutoff (2), auto-status cases (3). (CliQ is dropped: notifications are in-app plus email, with assignable recipients.)
 
 ### Technical
-- [ ] `OPENROUTER_API_KEY` in `.env.local` **and in Vercel env** before anything runs in production. `env.example` swaps `JEV_API_KEY` for it (569).
+- [ ] `OPENROUTER_API_KEY` in `.env.local` **and in Vercel env** before anything runs in production. `env.example` swaps `JEV_API_KEY` for it (571).
 - [ ] Migration for the `scoring` layer + `ai_scoring_results` table (needs Allen's OK to apply).
 - [ ] Vault/pg_cron entry for the trial cron (same pattern as other crons, secret from Vault).
-- [x] ~~Jev price in `LLM_PRICING`~~: replaced by OpenRouter's `usage.cost` (569).
+- [x] ~~Jev price in `LLM_PRICING`~~: replaced by OpenRouter's `usage.cost` (571).
 - [ ] `_docs/context/` note for the new layer once built.
 
 ### Already in place
