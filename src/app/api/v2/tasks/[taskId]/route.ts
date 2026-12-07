@@ -8,6 +8,8 @@ import { touchProject } from "@/lib/projects/touch-project";
 import { loadPermissions } from "@/lib/permissions/load";
 import { parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
+import { FOR_CLIENT_APPROVAL, parseAcceptance } from "@/lib/scorecard/acceptance";
+import { applyStatus } from "@/lib/scorecard/acceptance-rpc";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_PRIORITY = ["low", "normal", "high", "critical"] as const;
@@ -33,7 +35,7 @@ export async function PATCH(
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const [{ data: existingTask }, { data: profileRow }] = await Promise.all([
-    supabase.from("tasks").select("created_by, assignees, project_id").eq("id", taskId).maybeSingle(),
+    supabase.from("tasks").select("created_by, assignees, project_id, status").eq("id", taskId).maybeSingle(),
     supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
   ]);
   if (!existingTask) return NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -115,6 +117,19 @@ export async function PATCH(
     patch.status = body.status as (typeof VALID_STATUS)[number];
   }
 
+  // Task 523 — leaving for_client_approval goes through set_status_with_acceptance() (status + the client's outcome in one
+  // transaction). Whether a pm / admin MUST give the outcome is ACCEPTANCE_OUTCOME_REQUIRED (src/lib/scorecard/acceptance.ts).
+  // Every other status change stays in the plain update below.
+  let statusSaved = false;
+  if (patch.status && existingTask.status === FOR_CLIENT_APPROVAL && patch.status !== FOR_CLIENT_APPROVAL) {
+    const acc = parseAcceptance(body.acceptance);
+    if (!acc.ok) return NextResponse.json({ error: acc.error }, { status: 400 });
+    const applied = await applyStatus(supabase, "task", taskId, patch.status, existingTask.status, acc.value, profile?.role, "tasks");
+    if (!applied.ok) return NextResponse.json(applied.body, { status: applied.status });
+    delete patch.status;
+    statusSaved = true;
+  }
+
   const { data, error } = await supabase
     .from("tasks")
     .update(patch)
@@ -124,10 +139,11 @@ export async function PATCH(
 
   if (error || !data) {
     if (error) console.error("[api/v2/tasks/[id]] patch failed:", error.message);
-    if (dueDateSaved) {
-      // The date and its reason are already saved together (one transaction); name what was not.
+    if (dueDateSaved || statusSaved) {
+      // The date (with its reason) and the status (with the client's outcome) are already saved in their own transactions; name what was not.
       const notSaved = Object.keys(patch).filter((k) => k !== "updated_at");
-      return NextResponse.json({ error: "Due date saved, but the other fields were not", saved: ["due_date"], not_saved: notSaved }, { status: 500 });
+      const saved = [...(dueDateSaved ? ["due_date"] : []), ...(statusSaved ? ["status"] : [])];
+      return NextResponse.json({ error: `${saved.includes("due_date") ? "Due date" : "Status"} saved, but the other fields were not`, saved, not_saved: notSaved }, { status: 500 });
     }
     return NextResponse.json({ error: error?.message ?? "Task not found or not permitted" }, { status: 403 });
   }

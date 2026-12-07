@@ -467,6 +467,32 @@ export interface Database {
         Update: Record<string, never>;
         Relationships: [];
       };
+      // Task 523 (migration 223): inserts go through set_status_with_acceptance() or the outcomes POST; no update or delete.
+      acceptance_reviews: {
+        Row: {
+          id: string;
+          entity_type: "task" | "ticket";
+          entity_id: string;
+          exit_event_id: number;
+          submission_no: number;
+          outcome: "accepted" | "accepted_minor" | "major_correction" | "new_request";
+          return_reason: "not_as_instructed" | "client_changed" | "new_scope" | null;
+          note: string | null;
+          recorded_by: string | null;
+          recorded_at: string;
+        };
+        Insert: {
+          exit_event_id: number;
+          outcome: "accepted" | "accepted_minor" | "major_correction" | "new_request";
+          return_reason?: "not_as_instructed" | "client_changed" | "new_scope" | null;
+          note?: string | null;
+          recorded_by?: string | null;
+          entity_type?: "task" | "ticket";
+          entity_id?: string;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       role_permissions_history: {
         Row: {
           id: string;
@@ -5112,6 +5138,10 @@ export interface Database {
       // Task 512 — migration 219.
       set_due_date: {
         Args: { p_entity_type: string; p_entity_id: string; p_due_date: string | null; p_reason?: string | null; p_note?: string | null; p_linked_task_id?: string | null; p_require_reason?: boolean };
+        Returns: Json;
+      };
+      set_status_with_acceptance: {
+        Args: { p_entity_type: string; p_entity_id: string; p_status: string; p_outcome?: string | null; p_return_reason?: string | null; p_note?: string | null; p_require_outcome?: boolean };
         Returns: Json;
       };
       correct_baseline: {
