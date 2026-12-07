@@ -707,7 +707,7 @@ function Row({
         allMembers={allMembers}
         profilesById={profilesById}
         onUpdate={onUpdate}
-        readOnly={!perm.canEditDetails}
+        readOnly={!perm.canAssign}
       />
 
       {/* Due date */}

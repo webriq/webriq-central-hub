@@ -263,7 +263,7 @@ export default function TaskDetailClient({
           </div>
           <div className="flex items-center gap-1 shrink-0 mt-1">
             <CopyLinkButton className="p-2 rounded-full text-[#5F6A88] hover:text-[#007BFF] hover:bg-[#E5F1FF] cursor-pointer transition-colors" />
-            {perm.canEditDetails && (
+            {perm.canDelete && (
               <Tooltip>
                 <TooltipTrigger render={
                   <button
@@ -343,7 +343,7 @@ export default function TaskDetailClient({
                   <select
                     value={milestoneId}
                     onChange={(e) => void changePhase(e.target.value)}
-                    disabled={!perm.canEditDetails || isSubtask || movingPhase}
+                    disabled={!perm.canMove || isSubtask || movingPhase}
                     aria-busy={movingPhase}
                     className={`${inputClass} bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
                   >

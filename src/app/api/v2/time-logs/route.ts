@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { touchProject } from "@/lib/projects/touch-project";
+import { can } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 
 // GET /api/v2/time-logs?from=&to=&project_id= — cross-project time-log list for the dedicated
 // Time Logs page (task 226). Distinct from `api/v2/tasks/[taskId]/time-logs` (tasks 214/215),
@@ -19,7 +21,8 @@ import { touchProject } from "@/lib/projects/touch-project";
 // GET extended to resolve ticket titles/display_id alongside task ones, and
 // to surface `project_public_id`/`task_display_id`/`issue_display_id`/`entry_kind`/`log_title` so
 // the table's inline editors and detail-link icon (Requirement 15) don't need a second fetch.
-const VIEW_ALL_ROLES = ["admin", "super_admin", "pm", "hr"];
+// Task 509d — who may see every employee's entries is the `timelogs.view_all` key (defaults admin/super_admin/pm/hr); every other
+// role sees its own entries. Narrow-only until the time_logs RLS follows (PR 2, migration 210).
 const PAGE = 1000;
 
 type TimeLogRow = {
@@ -80,7 +83,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "from and to are required" }, { status: 400 });
   }
 
-  const viewAll = VIEW_ALL_ROLES.includes(role);
+  const viewAll = can(await loadPermissions(role), "timelogs.view_all") === "all";
 
   // .range() loop — a wide, view-all Range filter can exceed PostgREST's 1000-row default cap
   // (see CLAUDE.md's pagination rule; zoho-import/timelogs/route.ts is the canonical precedent).

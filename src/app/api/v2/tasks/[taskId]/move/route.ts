@@ -4,7 +4,8 @@ import { adminClient } from "@/lib/supabase/admin";
 import { asTestRole } from "@/lib/test-data";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { touchProject } from "@/lib/projects/touch-project";
-import { LIST_CREATE_ROLES, resolvePhaseTasklist } from "@/lib/tasks/phase-tasklist";
+import { resolvePhaseTasklist } from "@/lib/tasks/phase-tasklist";
+import { hasPermission } from "@/lib/permissions/can";
 import type { Database } from "@/types/database";
 import { loadPermissions } from "@/lib/permissions/load";
 
@@ -18,8 +19,8 @@ const idOrNull = (v: unknown): string | null | undefined =>
 
 // POST /api/v2/tasks/[taskId]/move — task 487. Moves a task and its subtree to another list / parent / slot.
 // Body: { tasklist_id, parent_task_id, before_id, after_id } (before/after = siblings right before/after the slot).
-// Editors (getTaskEditPermission.canEditDetails) may move anywhere; status-only assignees may only reorder
-// among siblings. The write runs through move_task (migration 184) with adminClient — a documented exception:
+// Task 509d: `tasks.move` (getTaskEditPermission.canMove; defaults = the old edit tier) may move anywhere;
+// status-only assignees (tasks.assignee_status) may only reorder among siblings. The write runs through move_task (migration 184) with adminClient — a documented exception:
 // it rewrites a whole subtree the caller may not hold RLS update rights on, and the RPC is service-role-only.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ taskId: string }> }) {
   const { taskId } = await params;
@@ -48,12 +49,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tas
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
   const profile = await asTestRole(profileRow, user.id, { projectId: task.project_id });
-  const perm = getTaskEditPermission(profile?.role, user.id, task, await loadPermissions(profile?.role));
+  const perms = await loadPermissions(profile?.role);
+  const perm = getTaskEditPermission(profile?.role, user.id, task, perms);
 
   let createdList: Tasklist | null = null;
   if (byPhase) {
-    if (!perm.canEditDetails) return NextResponse.json({ error: "You can only reorder this task within its list" }, { status: 403 });
-    const canCreateList = !!profile?.role && LIST_CREATE_ROLES.includes(profile.role);
+    if (!perm.canMove) return NextResponse.json({ error: "You can only reorder this task within its list" }, { status: 403 });
+    // Task 509d — creating a phase's first list = `projects.manage_tasklists` (it replaced LIST_CREATE_ROLES; tasklists RLS, migration 201).
+    const canCreateList = hasPermission(perms, "projects.manage_tasklists");
     const target = await resolvePhaseTasklist(supabase, task.project_id, milestoneId ?? null, canCreateList);
     if ("error" in target) return NextResponse.json({ error: target.error }, { status: target.status });
     // Already a top-level task in that list → nothing to do (don't shuffle it to the end).
@@ -63,7 +66,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tas
   }
 
   const sameSlot = tasklistId === task.tasklist_id && parentId === task.parent_task_id;
-  if (!perm.canEditDetails && !(perm.canChangeStatus && sameSlot)) {
+  if (!perm.canMove && !(perm.canChangeStatus && sameSlot)) {
     return NextResponse.json({ error: sameSlot ? "You don't have permission to move this task" : "You can only reorder this task within its list" }, { status: 403 });
   }
 

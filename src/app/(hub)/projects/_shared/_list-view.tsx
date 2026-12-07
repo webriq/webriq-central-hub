@@ -68,7 +68,7 @@ export default function ListView(p: {
   const perms = usePermissions(currentUserRole);
   const permOf = (t: Task) => getTaskEditPermission(currentUserRole, currentUserId, t, perms);
   const canArrange = ARRANGERS.includes(currentUserRole ?? "");
-  const anywhereFor = (t: Task) => permOf(t).canEditDetails && !moves.crossDisabled;
+  const anywhereFor = (t: Task) => permOf(t).canMove && !moves.crossDisabled;
 
   const children = useMemo(() => childrenMap(tasks), [tasks]);
   const byId = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);
@@ -79,7 +79,7 @@ export default function ListView(p: {
   );
   const groups = useMemo(() => phases.flatMap((ph) => ph.groups), [phases]);
   const ctx: TaskCtx<Task> = { byId, children, groups, phases, groupOf };
-  const sel = useListSelection(tasks, groupOf, (t) => permOf(t).canEditDetails);
+  const sel = useListSelection(tasks, groupOf, (t) => permOf(t).canDelete);
 
   // Pre-expand root tasks that have children so subtasks are visible by default (matches Zoho behavior).
   const [expandedRows, setExpandedRows] = useState<Set<string>>(
@@ -140,14 +140,14 @@ export default function ListView(p: {
             onHoursLogged={p.onHoursLogged} gridClass={TASK_GRID} onAddSubtask={addSub}
             compact={p.compact} dropId={`task:${t.id}`} drop={zone === "into" ? null : zone}
             dragging={d.draggingTask === t.id}
-            handle={(perm.canEditDetails || perm.canChangeStatus) && (
+            handle={(perm.canEditDetails || perm.canChangeStatus || perm.canMove || perm.canDelete) && (
               <DragHandle dragId={dragId("task", t.id)} label={`Move ${title}`} active={d.kbd.movingId === t.id} onKeyDown={(e) => d.kbd.onKeyDown(t.id, e)} />
             )}
             menu={
               <TaskRowMenu
                 href={p.getHref(t)} title={title} onAddSubtask={addSub}
                 onMove={anywhereFor(t) ? () => setMoving(t) : undefined}
-                onDelete={perm.canEditDetails ? () => p.onBulkDelete([t.id]) : undefined}
+                onDelete={perm.canDelete ? () => p.onBulkDelete([t.id]) : undefined}
               />
             }
           />

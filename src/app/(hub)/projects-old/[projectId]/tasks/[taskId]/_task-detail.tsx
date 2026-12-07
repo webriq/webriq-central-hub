@@ -182,7 +182,7 @@ export default function TaskDetailClient({
               className="font-heading text-[22px] font-bold text-[#0B1533] tracking-[-0.02em] outline-none resize-none leading-snug w-full border-0 focus:bg-[#F4F6FB] rounded-lg px-2 -mx-2 transition-colors read-only:focus:bg-transparent"
             />
           </div>
-          {perm.canEditDetails && (
+          {perm.canDelete && (
             <button
               onClick={() => void handleDelete()}
               className="p-2 rounded-full text-[#5F6A88] hover:text-[#C0392B] hover:bg-[#FDE8E6] cursor-pointer shrink-0 mt-1 transition-colors"

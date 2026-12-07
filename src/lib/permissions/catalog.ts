@@ -58,6 +58,18 @@ export const PERMISSIONS = [
     scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
   { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses) and add subtasks", own: "tasks assigned to them",
     scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
+  // Task 509d PR 1 — delete, move and assign used to hang off the edit tier (`tasks.edit`). Defaults = that tier, narrow-only
+  // until PR 2's RLS (migration 210) honours a wider grant.
+  { key: "tasks.delete", area: "Tasks", label: "Delete tasks (and their subtasks)", own: "tasks they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+  { key: "tasks.move", area: "Tasks", label: "Move tasks to another list, phase or parent (assignees may still reorder within a list)", own: "tasks they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+  { key: "tasks.assign", area: "Tasks", label: "Change who a task is assigned to", own: "tasks they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+
+  // ── Time logs (task 509d). `all` = every entry in the Time Logs page; narrower = the user's own entries. ──
+  { key: "timelogs.view_all", area: "Time logs", label: "See everyone's time logs (Time Logs page and export)", own: "their own entries",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", hr: "all", developer: "own" }) },
 
   // ── Projects (task 509a). Defaults = the pre-509 hard-coded role lists. A widening ceiling applies per key;
   // keys with `rlsGated` also need migration 201 (RLS on projects / project phases / deliverables). ──
