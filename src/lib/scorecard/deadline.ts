@@ -62,14 +62,17 @@ export function isExcused(row: Pick<DeadlineChangeRow, "reason" | "decision" | "
 }
 
 /**
- * The committed date: the baseline, moved by the newest excused extension (never earlier than the baseline).
+ * The committed date: the baseline, moved by excused extensions applied IN ORDER (516 fixtures "two-excused-extensions-chain" and
+ * "second-extension-after-moved-deadline"): each extension must have its reason logged on or before the committed date in force when it
+ * was recorded, i.e. the baseline for the first and the already-moved date for the next. Never earlier than the baseline.
  * `internal`, unapproved, rejected, acknowledged, late-logged and baseline_correction rows never move it.
  */
 export function committedDate(baseline: string | null, rows: DeadlineChangeRow[]): string | null {
   if (!baseline) return null;
-  const excused = rows
-    .filter((r) => isExcused(r, baseline) && r.new_date)
-    .sort((a, b) => (a.recorded_at < b.recorded_at ? 1 : -1));
-  const latest = excused[0]?.new_date ?? null;
-  return latest && latest > baseline ? latest : baseline;
+  let current = baseline;
+  const ordered = [...rows].sort((a, b) => (a.recorded_at < b.recorded_at ? -1 : a.recorded_at > b.recorded_at ? 1 : 0));
+  for (const r of ordered) {
+    if (r.new_date && r.new_date > current && isExcused(r, current)) current = r.new_date;
+  }
+  return current;
 }
