@@ -4,7 +4,13 @@ import { loadDecisions, type Decisions } from "./decisions";
 import { loadHolidaySet } from "./measures/data";
 import { loadTicketFacts } from "./measures/inbox-facts";
 import { loadOnTime } from "./measures/ontime";
+import { loadProcess } from "./measures/process";
 import { loadSla } from "./measures/sla";
+import { loadFirstPass } from "./measures/firstpass";
+import { loadRework } from "./measures/rework";
+import { loadImprove } from "./measures/improve";
+import { loadFrozenQuarter } from "./snapshot-data";
+import { MeasureUnavailable } from "./paginate";
 import type { MeasureResult } from "./measures/types";
 import { quarterPhase, type MeasureKey, type Period, type QuarterPhase } from "./score";
 
@@ -28,11 +34,19 @@ export type Scorecard = {
   decisions: Decisions;
 };
 
-/** The measures that have a loader. 523 (firstpass, rework), 525 (process) and 529 (improve) register here; until then they are "not measured yet". */
+/** The measures that have a loader. 525 (process) registers here; until then it is "not measured yet". firstpass / rework (523) and improve
+ *  were registered by task 529. */
 const LOADERS: Partial<Record<MeasureKey, (period: Period, now: Date, facts: ReturnType<typeof loadTicketFacts>) => Promise<MeasureResult>>> = {
   ontime: (p, now, facts) => loadOnTime(p, now, facts),
   sla: (p, now, facts) => loadSla(p, now, facts),
+  firstpass: (p) => loadFirstPass(p),
+  rework: (p) => loadRework(p),
+  improve: (p) => loadImprove(p),
+  process: (p, now) => loadProcess(p, now),
 };
+
+/** Task 529 — the measures that have a loader (a freeze waits while any of them is unavailable). */
+export const REGISTERED_MEASURES = Object.keys(LOADERS) as MeasureKey[];
 
 async function compute(periodKey: string, kind: Period["kind"], start: string, end: string, label: string, newQuarterDay: boolean): Promise<Scorecard> {
   const now = new Date();
@@ -50,18 +64,46 @@ async function compute(periodKey: string, kind: Period["kind"], start: string, e
   return { computed_at: now.toISOString(), period, phase: quarterPhase(period, now, [...holidays]), results, decisions: await loadDecisions() };
 }
 
-const cached = unstable_cache(compute, ["scorecard-v1"], { revalidate: SCORECARD_CACHE_SECONDS, tags: ["scorecard"] });
+// v2: firstpass / rework / improve registered (task 529), so cached v1 entries without them are not reused.
+const cached = unstable_cache(compute, ["scorecard-v2"], { revalidate: SCORECARD_CACHE_SECONDS, tags: ["scorecard"] });
+
+/** Task 529 — the same computation WITHOUT the 5-minute cache, for the snapshot cron (it must store fresh numbers). */
+export function computeScorecard(period: Period): Promise<Scorecard> {
+  return compute(period.key, period.kind, period.start, period.end, period.label, period.newQuarterDay);
+}
 
 /**
- * The scorecard for a period. A FROZEN quarter (phase `final`, D15) is never recomputed: it comes from 529's snapshot rows, which do not
- * exist yet, so it returns null and the route answers 404 "snapshot not available". The current period, the trial month and a quarter
- * still inside its provisional window are computed live.
+ * The scorecard for a period. A FROZEN quarter (phase `final`, D15) is never recomputed: it is served from its frozen snapshot rows
+ * (task 529; numbers only, no item lists), or null while the freeze has not run yet (the route answers 404 "snapshot not available").
+ * The current period, the trial month and a quarter still inside its provisional window are computed live.
  */
 export async function getScorecard(period: Period, now: Date = new Date()): Promise<Scorecard | null> {
   if (period.kind === "none") return null;
   if (period.kind === "quarter" && manilaDate(now.toISOString()) > period.end) {
     const phase = quarterPhase(period, now);
-    if (phase.phase === "final") return null; // 529: read the frozen snapshot here
+    if (phase.phase === "final") {
+      const frozen = await frozenScorecard(period, now);
+      if (frozen) return frozen;
+      // No frozen rows yet. With hr_holidays the D15 window can still be open (a holiday in it moves the freeze later): stay live then.
+      const holidays = await loadHolidaySet(period.start, manilaDate(now.toISOString())).catch(() => new Set<string>());
+      if (quarterPhase(period, now, [...holidays]).phase === "final") return null;
+    }
   }
   return cached(period.key, period.kind, period.start, period.end, period.label, period.newQuarterDay);
+}
+
+/** Task 529 — a final quarter from its frozen rows: each measured measure as { good, total } (items are not kept), phase `final`. */
+async function frozenScorecard(period: Period, now: Date): Promise<Scorecard | null> {
+  const frozen = await loadFrozenQuarter(period.key).catch((e) => {
+    if (e instanceof MeasureUnavailable) return null; // migration 227 not applied
+    throw e;
+  });
+  if (!frozen) return null;
+  const results: Scorecard["results"] = {};
+  for (const r of frozen.rows) {
+    if (r.measure === "team") continue;
+    results[r.measure] = { good: Number(r.good ?? 0), total: Number(r.total ?? 0), items: [], attention: [] };
+  }
+  const holidays = await loadHolidaySet(period.start, manilaDate(now.toISOString())).catch(() => new Set<string>());
+  return { computed_at: frozen.frozen_at, period, phase: quarterPhase(period, now, [...holidays]), results, decisions: await loadDecisions() };
 }
