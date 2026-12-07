@@ -6,6 +6,9 @@ import { toast } from "sonner";
 import { Pencil, Trash2, Plus, Check, X, Loader2, Flag } from "lucide-react";
 import { type Milestone, type Task, formatDueDate, decodeHtmlEntities } from "@/app/(hub)/projects-old/_pm-shared";
 import { cn } from "@/lib/utils";
+import { DateChangeDialog } from "@/components/reason-dialog/date-change-dialog";
+import { loadDeadlineFacts, type DateChangeValue } from "@/lib/scorecard/date-change-client";
+import { committedOrBaseline, dateMove, needsReason } from "@/lib/scorecard/date-change-gate";
 import MilestoneFormRow, {
   EMPTY_MILESTONE_DRAFT,
   draftFromMilestone,
@@ -63,6 +66,8 @@ export default function MilestonePanel({
   // Synchronous guard — Enter + a quick click on ✓ would both pass the `saving` state check
   // before React re-renders, producing duplicate POSTs.
   const savingRef = useRef(false);
+  // Task 514 — a later or cleared due date on a milestone with a baseline asks for a reason before the edit is saved.
+  const [dateAsk, setDateAsk] = useState<{ id: string; from: string | null; to: string | null; committed: string | null; owns: boolean } | null>(null);
 
   // O(n) task count — avoids filter-per-milestone O(n*m)
   const countMap = useMemo(() => {
@@ -123,23 +128,47 @@ export default function MilestonePanel({
     setConfirmDeleteId(null);
   }
 
+  async function sendEdit(id: string, dc: DateChangeValue | null): Promise<string | null> {
+    try {
+      const res = await fetch(`/api/v2/milestones/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...draftToPayload(editDraft), ...(dc ? { date_change: dc } : {}) }),
+      });
+      if (res.ok) {
+        onUpsert(await res.json());
+        setEditingId(null);
+        return null;
+      }
+      const body = await res.json().catch(() => null);
+      if (res.status === 422 && body?.error === "date_change_required" && !dc) {
+        const from = milestones.find((m) => m.id === id)?.due_date ?? null;
+        setDateAsk({ id, from, to: editDraft.dueDate || null, committed: body.committed_date ?? null, owns: false });
+        return null;
+      }
+      return typeof body?.error === "string" ? body.error : "Could not save milestone.";
+    } catch {
+      return "Network error — changes not saved.";
+    }
+  }
+
   function saveEdit(id: string) {
     const invalid = validateMilestoneDraft(editDraft);
     if (invalid) return setEditError(invalid);
     return withSaving(async () => {
       setEditError(null);
-      try {
-        const res = await fetch(`/api/v2/milestones/${id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(draftToPayload(editDraft)),
-        });
-        if (!res.ok) return setEditError(await errorMessage(res, "Could not save milestone."));
-        onUpsert(await res.json());
-        setEditingId(null);
-      } catch {
-        setEditError("Network error — changes not saved.");
+      const from = milestones.find((m) => m.id === id)?.due_date?.slice(0, 10) ?? null;
+      const to = editDraft.dueDate || null;
+      const move = dateMove(from ?? "", to);
+      if (move === "later" || move === "cleared") {
+        const f = await loadDeadlineFacts("project_phase", id);
+        if (f && needsReason(move, f.baseline)) {
+          setDateAsk({ id, from, to, committed: committedOrBaseline(f.committed, f.baseline), owns: f.viewerOwnsProject });
+          return;
+        }
       }
+      const err = await sendEdit(id, null);
+      if (err) setEditError(err);
     });
   }
 
@@ -335,6 +364,21 @@ export default function MilestonePanel({
           </tbody>
         </table>
       )}
+      <DateChangeDialog
+        open={dateAsk !== null}
+        label={dateAsk ? (milestones.find((m) => m.id === dateAsk.id)?.name ?? "Milestone") : ""}
+        from={dateAsk?.from ?? null}
+        to={dateAsk?.to ?? null}
+        committed={dateAsk?.committed ?? null}
+        ownsProject={!!dateAsk?.owns}
+        onConfirm={async (dc) => {
+          if (!dateAsk) return null;
+          const err = await sendEdit(dateAsk.id, dc);
+          if (!err) setDateAsk(null);
+          return err;
+        }}
+        onClose={() => setDateAsk(null)}
+      />
     </div>
   );
 }

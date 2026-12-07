@@ -35,8 +35,8 @@ export default function DeliverableCard({
   canEditSchedule: boolean;
   phaseDayStart: number;
   phaseDayEnd: number;
-  // Resolves false when the save failed (the parent has already reverted its local state).
-  onScheduleChange?: (dayStart: number, dayEnd: number) => Promise<boolean> | void;
+  // Resolves false when the save failed, "cancelled" when the person cancelled the reason dialog (the parent has already reverted its local state in both).
+  onScheduleChange?: (dayStart: number, dayEnd: number) => Promise<boolean | "cancelled"> | void;
   // Task 422: schedule health (marker + accessible text) and filter dimming.
   health: Health;
   dimmed: boolean;
@@ -50,7 +50,9 @@ export default function DeliverableCard({
 
   async function commit({ dayStart, dayEnd }: { dayStart: number; dayEnd: number }) {
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    const ok = (await onScheduleChange?.(dayStart, dayEnd)) !== false;
+    const result = await onScheduleChange?.(dayStart, dayEnd);
+    if (result === "cancelled") return setNotice(null); // a deliberate cancel in the reason dialog: reverted quietly, no error chip
+    const ok = result !== false;
     const range = formatDeliverableDateRange(startDate, dayStart, dayEnd);
     setNotice(ok ? { text: `${d.name} moved to ${range}`, error: false } : { text: `Couldn't save ${d.name} — reverted to its previous dates`, error: true });
     noticeTimerRef.current = setTimeout(() => setNotice(null), 5000);

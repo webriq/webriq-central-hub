@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, Loader2 } from "lucide-react";
 import {
@@ -289,16 +291,19 @@ export default function TicketDetailClient({
                 </Meta>
 
                 <Meta label="Due date">
-                  <input
-                    type="date"
+                  <DueDateInput
+                    entity="ticket"
+                    entityId={ticket.id}
+                    label={`${ticket.display_id ?? ticket.prefix ?? "Ticket"} · ${title}`}
                     value={dueDate}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setDueDate(next);
-                      void saveField({ due_date: next || null });
-                    }}
                     disabled={!perm.canEditDetails}
                     className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                    showCorrection
+                    onSave={async (next, dc) => {
+                      const r = await patchDueDate(`/api/v2/tickets/${ticket.id}`, next, dc);
+                      if (r === null) setDueDate(next ?? "");
+                      return r;
+                    }}
                   />
                 </Meta>
 

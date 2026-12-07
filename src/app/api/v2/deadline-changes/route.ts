@@ -24,14 +24,24 @@ export async function GET(req: NextRequest) {
   const type = entityType as EntityType;
 
   let baseline: string | null = null;
+  let projectId: string | null = null;
   if (type !== "project_deliverable") {
-    const { data, error } = await supabase.from(BASELINE_TABLE[type]).select("baseline_due_date").eq("id", entityId).maybeSingle();
+    const { data, error } = await supabase.from(BASELINE_TABLE[type]).select("baseline_due_date, project_id").eq("id", entityId).maybeSingle();
     if (error) {
       if (error.code === "42703" || error.code === "42P01") return NextResponse.json({ baseline_due_date: null, committed_date: null, items: [], unavailable: true });
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
     baseline = (data as { baseline_due_date?: string | null } | null)?.baseline_due_date ?? null;
+    projectId = (data as { project_id?: string | null } | null)?.project_id ?? null;
   }
+  // Task 514 (additive) — the reason dialog tells a project owner they can't approve their own change (D5), and shows
+  // "Correct original date" to admin / PM only. The owner flag is read with the session client, so RLS applies.
+  let viewerOwnsProject = false;
+  if (projectId) {
+    const { data: own } = await supabase.from("project_members").select("project_id").eq("project_id", projectId).eq("user_id", user.id).eq("is_owner", true).maybeSingle();
+    viewerOwnsProject = !!own;
+  }
+  const canCorrectBaseline = ["admin", "super_admin", "pm"].includes(profile?.role ?? "");
 
   const { data: items, error } = await supabase
     .from("deadline_changes")
@@ -43,5 +53,12 @@ export async function GET(req: NextRequest) {
     if (error.code === "42703" || error.code === "42P01") return NextResponse.json({ baseline_due_date: null, committed_date: null, items: [], unavailable: true });
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
-  return NextResponse.json({ baseline_due_date: baseline, committed_date: committedDate(baseline, (items ?? []) as DeadlineChangeRow[]), items: items ?? [] });
+  return NextResponse.json({
+    baseline_due_date: baseline,
+    committed_date: committedDate(baseline, (items ?? []) as DeadlineChangeRow[]),
+    items: items ?? [],
+    project_id: projectId,
+    viewer_owns_project: viewerOwnsProject,
+    can_correct_baseline: canCorrectBaseline,
+  });
 }

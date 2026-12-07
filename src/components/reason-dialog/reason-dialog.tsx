@@ -21,6 +21,8 @@ export type ReasonOption<K extends string = string> = {
   description: string;
   /** Note rule: required notes need `noteMin` trimmed characters. */
   noteRequired: boolean;
+  /** Heading shown above the first option of a run of options with the same group (e.g. "Can be excused"). */
+  group?: string;
 };
 
 export type ReasonDialogProps<K extends string = string> = {
@@ -37,9 +39,15 @@ export type ReasonDialogProps<K extends string = string> = {
   noteMin: number;
   /** Non-dismissable line above the reasons (icon + text, not colour only). */
   warning?: ReactNode;
-  /** Line above the buttons (e.g. "The pause starts now. It can't be backdated."). */
-  footerNote?: ReactNode;
-  confirmLabel: string;
+  /** Rendered under the note (a generic slot for an extra field, e.g. a linked task). */
+  extraField?: (reason: K | null) => ReactNode;
+  /** Note-only mode (no reason list): the reason is this fixed value and only the note is asked (e.g. a baseline correction). */
+  noteOnlyReason?: K;
+  /** Line above the buttons (e.g. "The pause starts now. It can't be backdated."); a function sees the chosen reason. */
+  footerNote?: ReactNode | ((reason: K | null) => ReactNode);
+  /** A function sees the chosen reason (e.g. "Submit for approval" vs "Record change"). */
+  confirmLabel: string | ((reason: K | null) => string);
+
   isDark?: boolean;
   /** Returns an error message to show inline (keeping the input), or null once saved. */
   onConfirm: (value: { reason: K; note: string }) => Promise<string | null>;
@@ -54,7 +62,7 @@ export function ReasonDialog<K extends string = string>(props: ReasonDialogProps
 
 function ReasonDialogBody<K extends string>({
   title, subject, options, initialReason = null, initialNote = "", noteLabel, notePlaceholder, noteMin, warning, footerNote,
-  confirmLabel, isDark = false, onConfirm, onClose,
+  extraField, noteOnlyReason, confirmLabel, isDark = false, onConfirm, onClose,
 }: ReasonDialogProps<K>) {
   const [reason, setReason] = useState<K | null>(initialReason);
   const [note, setNote] = useState(initialNote);
@@ -77,7 +85,7 @@ function ReasonDialogBody<K extends string>({
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const radios = panelRef.current?.querySelectorAll<HTMLInputElement>("input[type=radio]");
-    (panelRef.current?.querySelector<HTMLInputElement>("input[type=radio]:checked") ?? radios?.[0])?.focus();
+    (panelRef.current?.querySelector<HTMLInputElement>("input[type=radio]:checked") ?? radios?.[0] ?? panelRef.current?.querySelector<HTMLElement>("textarea"))?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !savingRef.current) onCloseRef.current();
       if (e.key === "Tab" && panelRef.current) {
@@ -96,17 +104,21 @@ function ReasonDialogBody<K extends string>({
   }, []);
 
   const chosen = options.find((o) => o.value === reason) ?? null;
+  const footerNode = typeof footerNote === "function" ? footerNote(reason) : footerNote;
+  const confirmText = typeof confirmLabel === "function" ? confirmLabel(reason) : confirmLabel;
   const noteLen = note.trim().length;
-  const valid = !!chosen && (!chosen.noteRequired || noteLen >= noteMin);
+  const noteRequired = noteOnlyReason ? true : !!chosen?.noteRequired;
+  const valid = noteOnlyReason ? noteLen >= noteMin : !!chosen && (!chosen.noteRequired || noteLen >= noteMin);
 
   async function submit() {
-    if (!valid || !chosen || savingRef.current) return;
+    const picked = noteOnlyReason ?? chosen?.value;
+    if (!valid || picked === undefined || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     setError(null);
     let err: string | null = null;
     try {
-      err = await onConfirm({ reason: chosen.value, note: note.trim() });
+      err = await onConfirm({ reason: picked, note: note.trim() });
     } catch (e) {
       err = e instanceof Error ? e.message : "Something went wrong. Try again.";
     }
@@ -141,7 +153,7 @@ function ReasonDialogBody<K extends string>({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={footerNote ? `${descId} ${footId}` : descId}
+        aria-describedby={footerNode ? `${descId} ${footId}` : descId}
         className={cn(
           "flex max-h-[92vh] w-full flex-col border shadow-[0_8px_24px_rgba(7,17,51,0.18)] max-[559px]:rounded-t-[14px] min-[560px]:max-w-[520px] min-[560px]:rounded-[14px]",
           panel
@@ -176,14 +188,17 @@ function ReasonDialogBody<K extends string>({
             )}
           </div>
 
+          {!noteOnlyReason && (
           <fieldset className="mt-3 min-w-0 border-0 p-0">
             <legend className={cn("mb-2 text-[11px] font-bold uppercase tracking-[0.08em]", muted)}>Reason</legend>
             <div className="space-y-2">
-              {options.map((o) => {
+              {options.map((o, i) => {
                 const on = o.value === reason;
+                const heading = o.group && o.group !== options[i - 1]?.group ? o.group : null;
                 return (
+                  <div key={o.value}>
+                  {heading && <div className={cn("mb-1 mt-1 text-[11px] font-semibold", muted)}>{heading}</div>}
                   <label
-                    key={o.value}
                     className={cn(
                       "flex min-h-11 cursor-pointer items-start gap-2.5 rounded-[10px] border px-3 py-2.5 transition-colors focus-within:outline-2 focus-within:outline-[#007BFF]",
                       on ? optionOn : optionIdle
@@ -206,10 +221,12 @@ function ReasonDialogBody<K extends string>({
                       <span className={cn("block text-[12px]", muted)}>{o.description}</span>
                     </span>
                   </label>
+                  </div>
                 );
               })}
             </div>
           </fieldset>
+          )}
 
           <div className="mt-4">
             <label htmlFor={noteId} className={cn("mb-1 block text-[12px] font-semibold", heading)}>
@@ -229,11 +246,12 @@ function ReasonDialogBody<K extends string>({
               aria-describedby={error ? errId : undefined}
               className={cn("w-full resize-y rounded-[10px] border px-3 py-2 text-[13px] outline-none disabled:opacity-60", field)}
             />
-            {chosen?.noteRequired && noteLen < noteMin && (
+            {noteRequired && noteLen < noteMin && (
               <div className={cn("mt-1 text-[11px]", muted)}>
                 {noteLen === 0 ? `At least ${noteMin} characters.` : `${noteMin - noteLen} more character${noteMin - noteLen === 1 ? "" : "s"} needed.`}
               </div>
             )}
+            {extraField?.(reason)}
             {error && (
               <div id={errId} role="alert" className={cn("mt-1.5 text-[12px] font-medium", errText)}>
                 {error}
@@ -241,7 +259,7 @@ function ReasonDialogBody<K extends string>({
             )}
           </div>
 
-          {footerNote && <div id={footId} className={cn("mt-4 text-[12px]", muted)}>{footerNote}</div>}
+          {footerNode && <div id={footId} className={cn("mt-4 text-[12px]", muted)}>{footerNode}</div>}
         </div>
 
         <div className={cn("flex gap-2 border-t px-5 py-3 max-[559px]:flex-col-reverse min-[560px]:items-center min-[560px]:justify-end", rule)}>
@@ -260,7 +278,7 @@ function ReasonDialogBody<K extends string>({
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-[#007BFF] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[#0063D6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#007BFF] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
-            {confirmLabel}
+            {confirmText}
           </button>
         </div>
       </div>

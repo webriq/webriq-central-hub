@@ -37,7 +37,10 @@ import { useGanttScroll } from "./_use-gantt-scroll";
 import { useTimelineFilters } from "./_use-timeline-filters";
 import { countStackshift, ownerOptions } from "./_timeline-stats";
 import { LABEL_WIDTH } from "./_gantt-shared";
-import { currentDisplayDay, phaseAtDisplayDay } from "@/lib/programme/calendar";
+import { asDisplayDay, currentDisplayDay, displayDayToYmd, phaseAtDisplayDay } from "@/lib/programme/calendar";
+import { DateChangeDialog } from "@/components/reason-dialog/date-change-dialog";
+import { isKickoffConfirmed } from "@/lib/programme/kickoff-confirmed";
+import type { DateChangeValue } from "@/lib/scorecard/date-change-client";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
 
 // Re-exported so existing importers (progress cards) keep importing from here.
@@ -233,6 +236,12 @@ export default function OnboardingDetail({
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Task 514 (D14): a later deliverable end date after the kickoff is confirmed asks for a reason (server 422 date_change_required).
+  // The card's promise stays pending while the dialog is open: true = saved, false = cancelled (reverted).
+  const [scheduleAsk, setScheduleAsk] = useState<{
+    phaseNumber: number; deliverableKey: string; dayStart: number; dayEnd: number; name: string; fromDay: number | null;
+    committed: string | null; resolve: (ok: boolean | "cancelled") => void; previous: ProgrammeDeliverableRow[];
+  } | null>(null);
   const [programmeStartedAt, setProgrammeStartedAt] = useState<string | null>(null);
   // Task 239 — StackShift I's configurable programme length; defaults to 120 until the fetch
   // below resolves, matching every project's DB default.
@@ -543,8 +552,9 @@ export default function OnboardingDetail({
 
   // Task 429 (decision D-B): rows store display-scale days, which is exactly what the drag UI works in — no conversion either way.
   // Task 421: resolves false on failure (after reverting) so the card can show its own inline error.
-  const handleScheduleChange = async (phaseNumber: number, deliverableKey: string, dayStart: number, dayEnd: number): Promise<boolean> => {
+  const handleScheduleChange = async (phaseNumber: number, deliverableKey: string, dayStart: number, dayEnd: number): Promise<boolean | "cancelled"> => {
     const previous = deliverables;
+    const row = previous.find((d) => d.phase_number === phaseNumber && d.deliverable_key === deliverableKey);
     setDeliverables((prev) =>
       prev.map((d) =>
         d.phase_number === phaseNumber && d.deliverable_key === deliverableKey
@@ -552,19 +562,63 @@ export default function OnboardingDetail({
           : d
       )
     );
-    try {
+    const send = async (dc: DateChangeValue | null) => {
       const res = await fetch(`/api/projects/${project.id}/programme/deliverables/${deliverableKey}/schedule`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phase_number: phaseNumber, day_start: dayStart, day_end: dayEnd }),
+        body: JSON.stringify({ phase_number: phaseNumber, day_start: dayStart, day_end: dayEnd, ...(dc ? { date_change: dc } : {}) }),
       });
-      if (!res.ok) throw new Error();
-      return true;
+      const body = (await res.json().catch(() => ({}))) as { error?: string; committed_date?: string | null };
+      return { res, body };
+    };
+    const ask = (committed: string | null) =>
+      new Promise<boolean | "cancelled">((resolve) =>
+        setScheduleAsk({
+          phaseNumber, deliverableKey, dayStart, dayEnd, name: row?.name ?? deliverableKey, fromDay: row?.day_end ?? null,
+          committed, resolve, previous,
+        })
+      );
+    try {
+      // A later end date on a confirmed programme asks for the reason first (the server's 422 stays as the fallback).
+      if (row?.day_end != null && dayEnd > row.day_end && (await isKickoffConfirmed(project.id))) return await ask(null);
+      const { res, body } = await send(null);
+      if (res.ok) return true;
+      if (res.status === 422 && body.error === "date_change_required") return await ask(body.committed_date ?? null);
+      throw new Error();
     } catch {
       setDeliverables(previous);
       setError("Failed to save the schedule change — reverted.");
       return false;
     }
+  };
+
+  const confirmScheduleReason = async (dc: DateChangeValue): Promise<string | null> => {
+    const ask = scheduleAsk;
+    if (!ask) return null;
+    try {
+      const res = await fetch(`/api/projects/${project.id}/programme/deliverables/${ask.deliverableKey}/schedule`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phase_number: ask.phaseNumber, day_start: ask.dayStart, day_end: ask.dayEnd, date_change: dc }),
+      });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        return body.error && body.error !== "date_change_required" ? body.error : "Couldn't save the schedule change.";
+      }
+      setScheduleAsk(null);
+      ask.resolve(true);
+      return null;
+    } catch {
+      return "Network error. Try again.";
+    }
+  };
+
+  const cancelScheduleReason = () => {
+    const ask = scheduleAsk;
+    if (!ask) return;
+    setScheduleAsk(null);
+    setDeliverables(ask.previous);
+    ask.resolve("cancelled");
   };
 
   // Task 160: whether Phase 1 is still the DB's active phase — computed from `phases` directly
@@ -983,6 +1037,19 @@ export default function OnboardingDetail({
       </button>
 
       <StatusSummaryDrawer open={summaryOpen} onClose={() => setSummaryOpen(false)} projectUuid={project.id} />
+
+      <DateChangeDialog
+        open={scheduleAsk !== null}
+        title="Why is the deliverable moving?"
+        label={scheduleAsk?.name ?? ""}
+        from={scheduleAsk?.fromDay != null ? displayDayToYmd(programmeStartedAt, asDisplayDay(scheduleAsk.fromDay)) : null}
+        to={scheduleAsk ? displayDayToYmd(programmeStartedAt, asDisplayDay(scheduleAsk.dayEnd)) : null}
+        detail="This moves 1 deliverable end date."
+        committed={scheduleAsk?.committed ?? null}
+        ownsProject={false}
+        onConfirm={confirmScheduleReason}
+        onClose={cancelScheduleReason}
+      />
     </>
   );
 }
