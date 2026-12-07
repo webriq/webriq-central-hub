@@ -163,7 +163,8 @@ export type TypeCardState = {
   startPhase: number;
 };
 
-export function initTypeCardState(classification: Classification): TypeCardState {
+// `canStartProgramme` = the `programme.start` role permission; without it a new card can only be a Draft.
+export function initTypeCardState(classification: Classification, canStartProgramme = true): TypeCardState {
   const isStackShiftI = classification === "StackShift I";
   const isStackShiftII = classification === "StackShift II";
   return {
@@ -176,7 +177,7 @@ export function initTypeCardState(classification: Classification): TypeCardState
     durationDays: 120,
     useDefaultPhases: true,
     phasePlan: isStackShiftI || isStackShiftII ? defaultPhasePlanDraft() : emptyPhasePlanDraft(),
-    startMode: "now",
+    startMode: canStartProgramme ? "now" : "draft",
     scheduledStartAt: "",
     startPhase: 1,
   };

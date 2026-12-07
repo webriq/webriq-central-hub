@@ -34,7 +34,10 @@ interface GenericPhaseViewProps {
   initialMilestones: Milestone[];
   tasklists: Tasklist[];
   tasks: Task[];
-  canManagePhases: boolean;
+  // `programme.start` role permission — gates the not-started screen's Start action.
+  canStartProgramme: boolean;
+  // `programme.jump_phase` role permission — gates the Jump to phase menu.
+  canJumpToPhase: boolean;
   // Task 433: roles that may add a deliverable to a phase from the Timeline (admin/super_admin/marketing/pm).
   canAddDeliverable: boolean;
 }
@@ -51,7 +54,7 @@ interface GenericPhaseViewProps {
 // chips stay here as their own card (this generic-engine branch never moved that content to
 // Overview the way StackShift did — task 281/282's explicit, still-current scope decision).
 export default function GenericPhaseView({
-  project, projectUrlKey, initialMilestones, tasklists: initialTasklists, tasks: initialTasks, canManagePhases, canAddDeliverable,
+  project, projectUrlKey, initialMilestones, tasklists: initialTasklists, tasks: initialTasks, canStartProgramme, canJumpToPhase, canAddDeliverable,
 }: GenericPhaseViewProps) {
   const [milestones, setMilestones] = useState<Milestone[]>(initialMilestones);
   // Task 422: tasklists/tasks are live state (seeded from SSR props) so Realtime edits land without a reload.
@@ -118,7 +121,7 @@ export default function GenericPhaseView({
         name={project.name}
         companyName={project.company_name}
         scheduledStartAt={project.scheduled_onboarding_start_at}
-        canManagePhases={canManagePhases}
+        canStartProgramme={canStartProgramme}
         starting={starting}
         startError={startError}
         onStart={handleStart}
@@ -176,7 +179,7 @@ export default function GenericPhaseView({
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E5F1FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#007BFF]">
             {activeMilestone ? activeMilestone.name : "No active phase"}
           </span>
-          {canManagePhases && (
+          {canJumpToPhase && (
             <GenericJumpToPhaseMenu open={jumpOpen} setOpen={setJumpOpen} milestones={milestones} onJump={handleJump} jumping={jumping} />
           )}
         </div>

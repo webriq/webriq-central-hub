@@ -27,7 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
 import { usePermissions } from "@/components/permissions-provider";
-import { hasPermission } from "@/lib/permissions/can";
+import { can, hasPermission } from "@/lib/permissions/can";
 import { type Classification, deriveProjectSuffixMulti } from "@/config/customer-phases";
 import TypeConfigCard from "./_type-config-card";
 import PhasesStep from "./_phases-step";
@@ -410,9 +410,9 @@ function SuccessScreen({
 // ─── Main wizard ──────────────────────────────────────────────────────────────
 
 export default function NewProjectWizard({ role }: { role: string | null }) {
-  // Mirrors _onboarding-detail.tsx's canManagePhases exactly — jumping straight to a later
-  // phase is an admin/super_admin/marketing action there too, deliberately excluding pm.
-  const canManagePhases = role !== "pm" && role !== "developer";
+  // `programme.start` role permission (pm + marketing by default): without it only Draft is offered, and the
+  // later-phase picker is hidden. The create and phase routes enforce the same check.
+  const canStartProgramme = can(usePermissions(role), "programme.start") === "all";
   const router = useRouter();
   // Task 509b — creating a company needs customers.create (pm / admin by default); marketing may only pick an existing one.
   const canCreateCompany = hasPermission(usePermissions(role), "customers.create");
@@ -476,7 +476,7 @@ export default function NewProjectWizard({ role }: { role: string | null }) {
       });
     } else {
       setSelectedTypes((prev) => [...prev, c]);
-      setCardsByType((cards) => ({ ...cards, [c]: initTypeCardState(c) }));
+      setCardsByType((cards) => ({ ...cards, [c]: initTypeCardState(c, canStartProgramme) }));
     }
     setClassificationError("");
   }
@@ -714,7 +714,7 @@ export default function NewProjectWizard({ role }: { role: string | null }) {
       // auto-start cron seeds the right phase once the scheduled time arrives. Only meaningful
       // for a card on the customer_phases engine — the API rejects start_phase for any other
       // classification's programme_duration_days/phase_plan pairing anyway.
-      start_phase: mode === "save_scheduled" && canManagePhases && usesCustomerPhasesEngine ? card.startPhase : undefined,
+      start_phase: mode === "save_scheduled" && canStartProgramme && usesCustomerPhasesEngine ? card.startPhase : undefined,
       // After the first call in a multi-type submission resolves the customer, every subsequent
       // call reuses it — mirrors how `companyMode === "existing"` already works for a single
       // project today, just generalized to N calls.
@@ -1134,7 +1134,7 @@ export default function NewProjectWizard({ role }: { role: string | null }) {
                       cardsByType={cardsByType}
                       onChangeCard={updateCard}
                       getDisplayName={displayedNameForCard}
-                      canManagePhases={canManagePhases}
+                      canStartProgramme={canStartProgramme}
                       scheduleMin={scheduleMin}
                       scheduleMax={scheduleMax}
                     />
@@ -1176,7 +1176,7 @@ export default function NewProjectWizard({ role }: { role: string | null }) {
                               ? card.scheduledStartAt
                                 ? `Scheduled ${new Date(card.scheduledStartAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
                                 : "Scheduled — pick a date"
-                              : usesFixedPhases && canManagePhases && card.startPhase !== 1
+                              : usesFixedPhases && canStartProgramme && card.startPhase !== 1
                                 ? `Starts now at Phase ${card.startPhase}`
                                 : "Starts immediately";
                         return (

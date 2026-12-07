@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
-import { LayoutGrid } from "lucide-react";
+import { useEffect, type ReactNode } from "react";
 import { useLastTab } from "./_use-last-tab";
 import type { ProjectsTabId } from "./_classification-tabs";
+import { PanelFrame } from "./_nav-panel/_panel-parts";
+import { PROJECTS_PAGE_CLASS, PROJECTS_PANEL_PAGE_CLASS, ProjectsTitle } from "./_projects-title";
 
 // Shared header for the /projects/<slug> (task 473) and /projects/legacy listing routes (task 279; simplified
 // again in a task 361 follow-up). Classification switching now happens via seven sidebar links
@@ -18,11 +19,14 @@ import type { ProjectsTabId } from "./_classification-tabs";
 // before that retirement had this page permanently stuck dark with no way to switch back. Matches
 // the PM dashboard's existing "fixed-light" precedent for the v2.0 redesign.
 
+// Task 534 — optional nav panel (By product / By customer): `aside` sits left of the page on md+,
+// `chips` is its phone variant, shown under the title.
 export default function ListingShell({
-  activeTab, children,
+  activeTab, panel, children,
 }: {
   activeTab: ProjectsTabId;
-  children: React.ReactNode;
+  panel?: { aside: ReactNode; chips?: ReactNode };
+  children: ReactNode;
 }) {
   const { setLastTab } = useLastTab();
 
@@ -32,21 +36,17 @@ export default function ListingShell({
     setLastTab(activeTab);
   }, [activeTab, setLastTab]);
 
-  return (
-    <div className="min-h-full bg-[#F4F6FB]">
-      {/* No bottom padding here — each listing's own sticky header below (_v2-listing/
-          _onboarding-list.tsx, _legacy-listing/_projects-index.tsx) already opens with `pt-6`,
-          so adding `pb-*` here would double the gap between this title row and the description
-          line underneath it. */}
-      <div className="max-w-350 mx-auto px-8 pt-6">
-        <div className="flex items-center gap-2.5">
-          <LayoutGrid size={20} className="text-[#5F6A88]" />
-          <h1 className="font-heading text-[22px] font-bold tracking-[-0.02em] text-[#0B1533]">
-            Projects
-          </h1>
-        </div>
-      </div>
-
+  // Task 535 — with a panel the page is exactly <main>'s height on md+ and PanelFrame's right column
+  // scrolls, so the panel always reaches the bottom of the window and the page never overflows it.
+  return panel ? (
+    <div className={PROJECTS_PANEL_PAGE_CLASS}>
+      <PanelFrame aside={panel.aside} chips={panel.chips} header={<ProjectsTitle />}>
+        {children}
+      </PanelFrame>
+    </div>
+  ) : (
+    <div className={PROJECTS_PAGE_CLASS}>
+      <ProjectsTitle />
       <div>{children}</div>
     </div>
   );

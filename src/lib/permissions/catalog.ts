@@ -108,6 +108,12 @@ export const PERMISSIONS = [
   { key: "tickets.assignee_status", area: "Tickets", label: "Assignees change status (listed statuses)", own: "tickets assigned to them",
     scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
 
+  // ── Programme (src/app/api/projects/[projectId]/programme/{phase,generic-phase}/route.ts + the Timeline) ──
+  { key: "programme.start", area: "Programme", label: "Start a programme from the Timeline, or start/schedule it at a later phase",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+  { key: "programme.jump_phase", area: "Programme", label: "Jump a running programme to another phase (Timeline)",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+
   // ── MCP connector scopes (src/lib/mcp/scopes.ts) ──
   { key: "mcp.projects_read", area: "MCP connector", label: "View projects", scopes: ["all", "none"], defaults: only(MCP_DEV) },
   { key: "mcp.tasks_read", area: "MCP connector", label: "View open tasks", scopes: ["all", "none"], defaults: only(MCP_DEV) },

@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
   // turbopack: {} silences the webpack-config conflict warning in Next.js 16 dev mode.
   // @ducanh2912/next-pwa injects webpack config but PWA is disabled in dev — no conflict at runtime.
   turbopack: {},
+  // `pnpm build` already runs `tsc` (type-check) first and fails on errors; Next's second type-check
+  // pass ran the 8 GB Vercel build machine out of memory (SIGKILL at "Running TypeScript").
+  typescript: { ignoreBuildErrors: true },
   // Task 396 — `pdf-parse` (v2, wraps `pdfjs-dist`) resolves its worker script relative to its
   // own module at runtime. Bundling it (Next's default for Route Handler deps) rewrites those
   // module paths into `.next/.../chunks/...`, breaking the worker's own relative import and

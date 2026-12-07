@@ -48,7 +48,7 @@ export default function PhasesStep({
   cardsByType,
   onChangeCard,
   getDisplayName,
-  canManagePhases,
+  canStartProgramme,
   scheduleMin,
   scheduleMax,
 }: {
@@ -59,7 +59,7 @@ export default function PhasesStep({
   // + type-derived suffix, unless the PM typed their own) — reused here so each section's header
   // reads "ABC Company Test Website · StackShift I" instead of just the bare type.
   getDisplayName: (classification: Classification, card: TypeCardState) => string;
-  canManagePhases: boolean;
+  canStartProgramme: boolean;
   scheduleMin: Date;
   scheduleMax: Date;
 }) {
@@ -229,8 +229,9 @@ export default function PhasesStep({
                           key={m}
                           type="button"
                           onClick={() => onChangeCard(type, { ...card, startMode: m })}
+                          disabled={m !== "draft" && !canStartProgramme}
                           className={cn(
-                            "flex-1 cursor-pointer rounded-md border-none px-2 py-1.5 text-[11.5px] font-medium transition-colors",
+                            "flex-1 cursor-pointer rounded-md border-none px-2 py-1.5 text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-[#5F6A88]",
                             card.startMode === m ? "bg-white text-[#0B1533] shadow-sm" : "bg-transparent text-[#5F6A88] hover:text-[#0B1533]"
                           )}
                         >
@@ -238,6 +239,9 @@ export default function PhasesStep({
                         </button>
                       ))}
                     </div>
+                    {!canStartProgramme && (
+                      <span className="text-[10.5px] text-[#5F6A88]">Saved as a Draft — your role can&apos;t start programmes.</span>
+                    )}
                   </div>
                 </div>
 
@@ -263,7 +267,7 @@ export default function PhasesStep({
                   </div>
                 )}
 
-                {(isStackShiftI || (isStackShiftII && card.useDefaultPhases)) && canManagePhases && card.startMode !== "draft" && (
+                {(isStackShiftI || (isStackShiftII && card.useDefaultPhases)) && canStartProgramme && card.startMode !== "draft" && (
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor={`start-phase-${type}`} className="text-[13px] font-medium text-[#0B1533]">
                       Start at phase

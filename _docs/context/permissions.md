@@ -1,6 +1,6 @@
 # Configurable role permissions (task 508)
 
-Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 (task 508) covers task/ticket edit tiers, MCP connector scopes and sidebar links. Phase 2 (task 509) converts the rest area by area: **509a projects** (API + page keys, PR 1; RLS + widening, PR 2) is done; **509b customers** (keys, guards and UI, PR 1; RLS + widening, PR 2) is done; 509c desk, 509d tasks delete/move and 509e the rest follow. Checks not yet converted are still hard-coded.
+Admins change what a role may do in **Settings › Role permissions** without a deploy. Phase 1 (task 508) covers task/ticket edit tiers, MCP connector scopes and sidebar links. Task 536 adds `programme.start` (Timeline Start buttons and start-at-phase; New Project wizard "Now"/"Scheduled" — without it the wizard only saves Drafts and the create route 403s any other mode) and `programme.jump_phase` (Timeline "Jump to phase" on a running programme). Seed for both: migration 210. Both phase routes write with the service role after the check because programme-phase RLS is admin/marketing-only. Phase 2 (task 509) converts the rest area by area: **509a projects** (API + page keys, PR 1; RLS + widening, PR 2) is done; **509b customers** (keys, guards and UI, PR 1; RLS + widening, PR 2) is done; 509c desk, 509d tasks delete/move and 509e the rest follow. Checks not yet converted are still hard-coded.
 
 ## Pieces
 
