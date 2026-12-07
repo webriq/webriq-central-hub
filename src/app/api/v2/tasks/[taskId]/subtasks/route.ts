@@ -136,7 +136,7 @@ export async function POST(
   const missing = assignees.filter((id) => !parentAssignees.includes(id));
   if (missing.length > 0) {
     // Task 509d — written with the service role: the caller already passed canAddSubtask above, and an assignee-only
-    // developer (who may add subtasks) has no `tasks.assign` on the parent, which tasks_guard_update (migration 211) enforces.
+    // developer (who may add subtasks) has no `tasks.assign` on the parent, which tasks_guard_update (migration 214) enforces.
     const { data: updated, error: updErr } = await adminClient
       .from("tasks")
       .update({ assignees: [...parentAssignees, ...missing] })

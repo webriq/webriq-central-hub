@@ -1,8 +1,8 @@
--- Migration 211: tasks write RLS and time_logs read RLS on my_permission() (task 509d, PR 2)
+-- Migration 214: tasks write RLS and time_logs read RLS on my_permission() (task 509d, PR 2)
 --
 -- What it does
 --  1. Seeds role_permissions for `tasks.delete`, `tasks.move`, `tasks.assign` and `timelogs.view_all` (20 rows = catalog
---     defaults, the same rows as migration 210, so 210 and 211 apply in either order). SQL my_permission() answers
+--     defaults, the same rows as migration 213, so 213 and 214 apply in either order). SQL my_permission() answers
 --     'none' for a missing row, so without the seed the policies below would lock every non-admin out. Idempotent
 --     (on conflict do nothing); the history trigger is off for the seed. `tasks.edit` / `tasks.assignee_status` are seeded by 196.
 --  2. `tasks` writes: replaces tasks_pm_write (FOR ALL, admin/super_admin/pm, 048), tasks_developer_update (092) and
@@ -79,7 +79,7 @@
 --   ('pm', 'tasks.assignee_status', 'none', '{"statuses":["in_progress","ready_for_qa"]}'::jsonb), ('developer', 'tasks.assignee_status', 'own', '{"statuses":["in_progress","ready_for_qa"]}'::jsonb),
 --   ('marketing', 'tasks.assignee_status', 'none', '{"statuses":["in_progress","ready_for_qa"]}'::jsonb), ('hr', 'tasks.assignee_status', 'none', '{"statuses":["in_progress","ready_for_qa"]}'::jsonb),
 --   ('client', 'tasks.assignee_status', 'none', '{"statuses":["in_progress","ready_for_qa"]}'::jsonb);
--- then re-apply migration 210 (restores its 20 default rows). Clearing the rows also drops any widened cell, which the
+-- then re-apply migration 213 (restores its 20 default rows). Clearing the rows also drops any widened cell, which the
 -- old RLS would reject. The history trigger logs the deletes and inserts; that is fine.
 -- ────────────────────────────────────────────────────────────────────────────
 
@@ -88,16 +88,16 @@ begin;
 do $$
 begin
   if to_regclass('public.role_permissions') is null or to_regprocedure('public.my_permission(text)') is null then
-    raise exception 'Migration 211 needs migration 196 (role_permissions, my_permission) applied first';
+    raise exception 'Migration 214 needs migration 196 (role_permissions, my_permission) applied first';
   end if;
   if to_regprocedure('public.get_my_is_test_user()') is null or to_regprocedure('public.is_test_project(uuid)') is null then
-    raise exception 'Migration 211 needs migration 181 (get_my_is_test_user, is_test_project) applied first';
+    raise exception 'Migration 214 needs migration 181 (get_my_is_test_user, is_test_project) applied first';
   end if;
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'tickets' and column_name = 'assignees') then
-    raise exception 'Migration 211 needs migration 132 (tickets.assignees) applied first';
+    raise exception 'Migration 214 needs migration 132 (tickets.assignees) applied first';
   end if;
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'time_logs' and column_name = 'issue_id') then
-    raise exception 'Migration 211 needs migration 053 (time_logs.issue_id) applied first';
+    raise exception 'Migration 214 needs migration 053 (time_logs.issue_id) applied first';
   end if;
 end $$;
 
@@ -134,7 +134,7 @@ do $$
 begin
   if (select count(*) from public.role_permissions where action in ('tasks.delete', 'tasks.move', 'tasks.assign', 'timelogs.view_all')) < 20
      or (select count(*) from public.role_permissions where action in ('tasks.edit', 'tasks.assignee_status')) < 10 then
-    raise exception 'Migration 211: tasks.* / timelogs.* seed rows missing';
+    raise exception 'Migration 214: tasks.* / timelogs.* seed rows missing';
   end if;
 end $$;
 

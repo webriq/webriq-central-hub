@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Task 509d PR 2 — RLS matrix for migration 211 (tasks write RLS + time_logs read RLS + task_hours_totals) on a throwaway local
-# Postgres 17 (loopback TCP, no unix socket) built from the REAL migration chain (supabase/migrations/001-210 in order; the few
+# Task 509d PR 2 — RLS matrix for migration 214 (tasks write RLS + time_logs read RLS + task_hours_totals) on a throwaway local
+# Postgres 17 (loopback TCP, no unix socket) built from the REAL migration chain (supabase/migrations/001-213 in order; the few
 # migrations that need pg_cron / vector / supabase_vault fail and are skipped — none touch tasks, time_logs or the permissions tables).
-#   BEFORE 211 vs AFTER 211 (defaults): the ONLY differences are the developer's time-log reads on work they are not assigned to
+#   BEFORE 214 vs AFTER 214 (defaults): the ONLY differences are the developer's time-log reads on work they are not assigned to
 #   (allow -> deny); every tasks insert / update (per column) / delete cell, checklist row, test-project row and every other role's
 #   time-log read is identical. Then: settings cells (narrowed / widened / missing row / status list), per-column guard, bypass
 #   (service_role, postgres, anon), checklist + test-data locked rules, marker + grants, aggregate RPC parity with tasks RLS (rows a
-#   caller cannot read never appear), seed idempotent, verbatim rollback restores the BEFORE matrix, 211 raises without 196, and
-#   the apply order of 208 / 209 / 210 / 211 does not matter.
+#   caller cannot read never appear), seed idempotent, verbatim rollback restores the BEFORE matrix, 214 raises without 196, and
+#   the apply order of 211 / 212 / 213 / 214 does not matter.
 # Usage: bash _docs/task/509d-rls.sql-check.sh <fresh-scratch-dir>   (needs Postgres 17 at /opt/homebrew/opt/postgresql@17)
 # The scratch dir must be new/unique per run (nothing is deleted); the cluster is stopped on exit.
 set -uo pipefail
@@ -59,16 +59,16 @@ P -c "create database v1 template t195" >/dev/null; P -c "create database v2 tem
 DB=main; Q() { PD $DB "$@"; }
 for f in $(ls "$M"/*.sql | sort); do
   n=$(basename "$f" | cut -d_ -f1)
-  { [ "$n" -le 195 ] || [ "$n" -gt 210 ]; } && continue
+  { [ "$n" -le 195 ] || [ "$n" -gt 213 ]; } && continue
   Q -v ON_ERROR_STOP=1 -f "$f" >/dev/null 2>"$S/err-$n.txt" || skipped="$skipped $n"
 done
-echo "196-210 applied (skipped so far:$skipped)"
+echo "196-213 applied (skipped so far:$skipped)"
 for rel in tasks time_logs role_permissions tickets project_deliverables project_phases; do
   eq "real chain has $rel" "$(Q -c "select count(*) from pg_class where relname='$rel' and relkind='r'")" "1"
 done
 eq "196 applied (my_permission)" "$(Q -c "select count(*) from pg_proc where proname='my_permission'")" "1"
-eq "210 seed present (20 rows)" "$(Q -c "select count(*) from role_permissions where action in ('tasks.delete','tasks.move','tasks.assign','timelogs.view_all')")" "20"
-eq "old policies present before 211" "$(Q -c "select string_agg(policyname, ',' order by policyname) from pg_policies where tablename='tasks' and policyname in ('tasks_pm_write','tasks_developer_update','tasks_developer_delete')")" "tasks_developer_delete,tasks_developer_update,tasks_pm_write"
+eq "213 seed present (20 rows)" "$(Q -c "select count(*) from role_permissions where action in ('tasks.delete','tasks.move','tasks.assign','timelogs.view_all')")" "20"
+eq "old policies present before 214" "$(Q -c "select string_agg(policyname, ',' order by policyname) from pg_policies where tablename='tasks' and policyname in ('tasks_pm_write','tasks_developer_update','tasks_developer_delete')")" "tasks_developer_delete,tasks_developer_update,tasks_pm_write"
 eq "old time_logs policies present" "$(Q -c "select string_agg(policyname, ',' order by policyname) from pg_policies where tablename='time_logs' order by 1")" "time_logs_developer_read_all,time_logs_manager_read,time_logs_own"
 
 # ── 2. Fixtures (superuser) ──
@@ -205,8 +205,8 @@ eq "before: matrix cells" "$(wc -l < "$S/before.txt" | tr -d ' ')" "$(( $(echo "
 cell() { grep -F "$2=" "$1" | head -1 | sed 's/^[^=]*=//'; }  # file user/op -> result
 eq "before: developer reads every log (the drift)" "$(cell "$S/before.txt" dev3_unrelated/time_logs | tr ',' '\n' | wc -l | tr -d ' ')" "12"
 
-# ── 4. Apply 211 ──
-Q -v ON_ERROR_STOP=1 -f "$M/211_tasks_rls_my_permission.sql" >/dev/null 2>"$S/err-211.txt" && ok "211 applies on the real chain" || { bad "211 failed: $(cat "$S/err-211.txt")"; exit 1; }
+# ── 4. Apply 214 ──
+Q -v ON_ERROR_STOP=1 -f "$M/214_tasks_rls_my_permission.sql" >/dev/null 2>"$S/err-214.txt" && ok "214 applies on the real chain" || { bad "214 failed: $(cat "$S/err-214.txt")"; exit 1; }
 snapshot "$S/after.txt"
 changed() { join -t $'\t' <(sed 's/=/\t/' "$1" | sort -t $'\t' -k1,1) <(sed 's/=/\t/' "$2" | sort -t $'\t' -k1,1) | awk -F'\t' '$2 != $3 {print $1}' | sort | tr '\n' ' '; }
 DIFFS=$(changed "$S/before.txt" "$S/after.txt")
@@ -311,7 +311,7 @@ eq "task_hours_totals denied to anon" "$(Q -c "select t_val(null,'anon','select 
 for fn in "tasks_rls_converted()" "task_hours_totals(uuid[])" "is_time_log_assignee(uuid,uuid)" "my_assignee_statuses()" "task_key_scope_ok(text,uuid,uuid[])"; do
   eq "grants $fn: anon no, public no, authenticated yes, service_role yes" "$(Q -c "select has_function_privilege('anon','public.$fn','execute')::text || ',' || has_function_privilege('authenticated','public.$fn','execute')::text || ',' || has_function_privilege('service_role','public.$fn','execute')::text")" "false,true,true"
 done
-eq "no function in 211 is executable via PUBLIC" "$(Q -c "select count(*) from pg_proc p where p.proname in ('tasks_rls_converted','task_hours_totals','is_time_log_assignee','my_assignee_statuses','task_key_scope_ok','tasks_guard_update') and exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type='EXECUTE')")" "0"
+eq "no function in 214 is executable via PUBLIC" "$(Q -c "select count(*) from pg_proc p where p.proname in ('tasks_rls_converted','task_hours_totals','is_time_log_assignee','my_assignee_statuses','task_key_scope_ok','tasks_guard_update') and exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where a.grantee = 0 and a.privilege_type='EXECUTE')")" "0"
 
 # ── 9. Aggregate RPC: never reveals a task the caller cannot read ──
 Q -v ON_ERROR_STOP=1 >/dev/null <<SQL
@@ -336,7 +336,7 @@ eq "RPC: marketing sees the checklist task total only, not T3" "$(Q -c "select t
 
 # ── 10. Seed idempotent, history, re-apply ──
 HIST0=$(Q -c "select count(*) from role_permissions_history"); ROWS0=$(Q -c "select count(*) from role_permissions")
-Q -v ON_ERROR_STOP=1 -f "$M/211_tasks_rls_my_permission.sql" >/dev/null 2>&1 && ok "211 re-applies cleanly (idempotent)" || bad "211 re-apply failed"
+Q -v ON_ERROR_STOP=1 -f "$M/214_tasks_rls_my_permission.sql" >/dev/null 2>&1 && ok "214 re-applies cleanly (idempotent)" || bad "214 re-apply failed"
 eq "re-apply: no new role_permissions rows" "$(Q -c "select count(*) from role_permissions")" "$ROWS0"
 eq "re-apply: no history rows (history trigger off for the seed)" "$(Q -c "select count(*) from role_permissions_history")" "$HIST0"
 eq "role_permissions_log trigger is enabled again" "$(Q -c "select tgenabled from pg_trigger where tgname='role_permissions_log'")" "O"
@@ -346,29 +346,29 @@ eq "after: time_logs policies" "$(Q -c "select string_agg(policyname, ',' order 
 snapshot "$S/after2.txt"; eq "re-apply: matrix identical" "$(diff "$S/after.txt" "$S/after2.txt" | wc -l | tr -d ' ')" "0"
 
 # ── 11. Verbatim rollback restores the BEFORE matrix ──
-ROLLBACK_SQL=$(awk '/^-- ─── Rollback \(verbatim\)/{f=1;next} /^-- then re-apply/{f=0} f && /^-- /{sub(/^-- /,""); print}' "$M/211_tasks_rls_my_permission.sql" | grep -v '^───')
+ROLLBACK_SQL=$(awk '/^-- ─── Rollback \(verbatim\)/{f=1;next} /^-- then re-apply/{f=0} f && /^-- /{sub(/^-- /,""); print}' "$M/214_tasks_rls_my_permission.sql" | grep -v '^───')
 Q -v ON_ERROR_STOP=1 -c "begin;" -c "$ROLLBACK_SQL" -c "commit;" >/dev/null 2>"$S/err-rb.txt" && ok "rollback block runs" || bad "rollback block failed: $(cat "$S/err-rb.txt")"
-Q -v ON_ERROR_STOP=1 -f "$M/210_role_permissions_tasks_seed.sql" >/dev/null 2>&1 && ok "210 re-applies after the rollback" || bad "210 failed after rollback"
+Q -v ON_ERROR_STOP=1 -f "$M/213_role_permissions_tasks_seed.sql" >/dev/null 2>&1 && ok "213 re-applies after the rollback" || bad "213 failed after rollback"
 snapshot "$S/rolledback.txt"
 eq "rollback: matrix equals the BEFORE matrix (cells that differ)" "$(diff "$S/before.txt" "$S/rolledback.txt" | grep -c '^[<>]' | tr -d ' ')" "0"
 eq "rollback: guard trigger and new functions gone" "$(Q -c "select count(*) from pg_proc where proname in ('tasks_guard_update','task_hours_totals','is_time_log_assignee','task_key_scope_ok','my_assignee_statuses','tasks_rls_converted')")" "0"
 eq "rollback: tasks.edit / tasks.assignee_status rows back to the 196 defaults" "$(Q -c "select string_agg(role||':'||scope, ',' order by role) from role_permissions where action='tasks.edit'")" "client:none,developer:own,hr:none,marketing:none,pm:all"
-# and re-apply 211 once more so the later checks run on the converted state
-Q -v ON_ERROR_STOP=1 -f "$M/211_tasks_rls_my_permission.sql" >/dev/null 2>&1 && ok "211 applies again after a rollback" || bad "211 after rollback failed"
+# and re-apply 214 once more so the later checks run on the converted state
+Q -v ON_ERROR_STOP=1 -f "$M/214_tasks_rls_my_permission.sql" >/dev/null 2>&1 && ok "214 applies again after a rollback" || bad "214 after rollback failed"
 snapshot "$S/after3.txt"; eq "re-applied after rollback: matrix equals the AFTER matrix" "$(diff "$S/after.txt" "$S/after3.txt" | wc -l | tr -d ' ')" "0"
 
-# ── 12. 211 raises without 196 ──
-out=$(PD no196 -v ON_ERROR_STOP=1 -f "$M/211_tasks_rls_my_permission.sql" 2>&1 || true)
-if echo "$out" | grep -q "needs migration 196"; then ok "211 without 196 raises 'needs migration 196'"; else bad "211 without 196 did not raise: $out"; fi
+# ── 12. 214 raises without 196 ──
+out=$(PD no196 -v ON_ERROR_STOP=1 -f "$M/214_tasks_rls_my_permission.sql" 2>&1 || true)
+if echo "$out" | grep -q "needs migration 196"; then ok "214 without 196 raises 'needs migration 196'"; else bad "214 without 196 did not raise: $out"; fi
 
-# ── 13. Apply order of 208 / 209 / 210 / 211 does not matter ──
+# ── 13. Apply order of 211 / 212 / 213 / 214 does not matter ──
 snap_state() { PD "$1" -c "select (select count(*) from role_permissions) || '/' || (select count(*) from role_permissions where action in ('tasks.delete','tasks.move','tasks.assign','timelogs.view_all')) || '/' || (select string_agg(policyname, ',' order by policyname) from pg_policies where tablename in ('tasks','time_logs'))"; }
-apply_chain_to() { local db=$1; for f in $(ls "$M"/*.sql | sort); do n=$(basename "$f" | cut -d_ -f1); [ "$n" -gt 195 ] && [ "$n" -le 207 ] && PD "$db" -v ON_ERROR_STOP=1 -f "$f" >/dev/null 2>&1; done; }
+apply_chain_to() { local db=$1; for f in $(ls "$M"/*.sql | sort); do n=$(basename "$f" | cut -d_ -f1); [ "$n" -gt 195 ] && [ "$n" -le 210 ] && PD "$db" -v ON_ERROR_STOP=1 -f "$f" >/dev/null 2>&1; done; }
 apply_chain_to v1; apply_chain_to v2
-for n in 211 210 209 208; do PD v1 -v ON_ERROR_STOP=1 -f "$(ls "$M"/${n}_*.sql)" >/dev/null 2>"$S/err-v1-$n.txt" || bad "order 211,210,209,208: $n failed: $(cat "$S/err-v1-$n.txt")"; done
-for n in 208 211 209 210; do PD v2 -v ON_ERROR_STOP=1 -f "$(ls "$M"/${n}_*.sql)" >/dev/null 2>"$S/err-v2-$n.txt" || bad "order 208,211,209,210: $n failed: $(cat "$S/err-v2-$n.txt")"; done
-eq "order 211,210,209,208 == numeric order (rows / policies)" "$(snap_state v1)" "$(snap_state main)"
-eq "order 208,211,209,210 == numeric order (rows / policies)" "$(snap_state v2)" "$(snap_state main)"
+for n in 214 213 212 211; do PD v1 -v ON_ERROR_STOP=1 -f "$(ls "$M"/${n}_*.sql)" >/dev/null 2>"$S/err-v1-$n.txt" || bad "order 214,213,212,211: $n failed: $(cat "$S/err-v1-$n.txt")"; done
+for n in 211 214 212 213; do PD v2 -v ON_ERROR_STOP=1 -f "$(ls "$M"/${n}_*.sql)" >/dev/null 2>"$S/err-v2-$n.txt" || bad "order 211,214,212,213: $n failed: $(cat "$S/err-v2-$n.txt")"; done
+eq "order 214,213,212,211 == numeric order (rows / policies)" "$(snap_state v1)" "$(snap_state main)"
+eq "order 211,214,212,213 == numeric order (rows / policies)" "$(snap_state v2)" "$(snap_state main)"
 eq "after any order: tasks_update uses the key helpers" "$(PD v1 -c "select count(*) from pg_policies where policyname='tasks_update' and qual like '%task_key_scope_ok%'")" "1"
 
 echo

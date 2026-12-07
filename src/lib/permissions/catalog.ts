@@ -17,7 +17,7 @@ export type PermissionParams = { statuses: string[] };
 
 /** Areas whose RLS moved onto `my_permission()`, each with a marker function (`<area>_rls_converted()`) and its migration. */
 export type RlsArea = "projects" | "customers" | "desk" | "tasks";
-export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 208, tasks: 211 };
+export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 211, tasks: 214 };
 
 export type PermissionDef = {
   key: string;
@@ -54,7 +54,7 @@ const MCP_DEV = { pm: "all", developer: "all" } as const;
 
 export const PERMISSIONS = [
   // ── Tasks (src/lib/tasks/permissions.ts) ──
-  // Task 509d PR 2 — every tasks.* key is also enforced by RLS (migration 211: tasks_update + tasks_guard_update, tasks_delete), so
+  // Task 509d PR 2 — every tasks.* key is also enforced by RLS (migration 214: tasks_update + tasks_guard_update, tasks_delete), so
   // each widens only once it is applied (`rlsGated: "tasks"`). Only pm and developer may be widened to (tasks_staff_read lets nobody
   // else read a task); `tasks.assignee_status` has no `all` scope, its widest grant is `own` (assignee).
   { key: "tasks.edit", area: "Tasks", label: "Edit task details and set any status", own: "tasks they created",
@@ -70,7 +70,7 @@ export const PERMISSIONS = [
     scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
 
   // ── Time logs (task 509d). `all` = every entry; `own` = the user's own entries plus entries on tasks and tickets that list them
-  // as assignee (migration 211: time_logs_staff_read). Marketing and client stay refused by the time-log API. ──
+  // as assignee (migration 214: time_logs_staff_read). Marketing and client stay refused by the time-log API. ──
   { key: "timelogs.view_all", area: "Time logs", label: "See everyone's time logs (Time Logs page and export)", own: "their own entries and entries on work assigned to them",
     scopes: ["all", "own", "none"], defaults: only({ pm: "all", hr: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all", hr: "all" }), rlsGated: "tasks" },
 
@@ -118,7 +118,7 @@ export const PERMISSIONS = [
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
 
   // ── Desk (task 509c). Defaults = the pre-509 admin/super_admin/pm lists (Inbox pages, ticket actions). All five keys are
-  // enforced by RLS too (migration 208), so they widen only once it is applied. Only `developer` may be widened to: the pages also read
+  // enforced by RLS too (migration 211), so they widen only once it is applied. Only `developer` may be widened to: the pages also read
   // contacts, accounts, desk_agents and attachments (+ the ticket-attachments bucket), whose staff-read RLS is admin/pm/developer, so marketing / hr
   // would see an empty Desk. `client` stays none (client isolation).
   // The StackShift operator routes and pages (outbox replay, parity sign-off, step-down) stay hard-coded admin-only. ──

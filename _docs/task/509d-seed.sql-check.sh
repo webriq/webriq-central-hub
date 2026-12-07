@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Task 509d PR 1 — applies migrations 196 + 210 on a throwaway local Postgres (loopback TCP, no unix socket)
-# and checks: 210 applies twice, adds 20 rows (tasks.delete/move/assign + timelogs.view_all x 5 roles), writes no history,
+# Task 509d PR 1 — applies migrations 196 + 213 on a throwaway local Postgres (loopback TCP, no unix socket)
+# and checks: 213 applies twice, adds 20 rows (tasks.delete/move/assign + timelogs.view_all x 5 roles), writes no history,
 # leaves the history trigger working, and the seed values equal the catalog defaults.
 # Usage: bash _docs/task/509d-seed.sql-check.sh <fresh-scratch-dir>   (needs Postgres 17 at /opt/homebrew/opt/postgresql@17)
 # The scratch dir must be new per run (nothing is deleted); the cluster is stopped on exit.
@@ -22,10 +22,10 @@ grant usage on schema auth to authenticated;
 SQL
 P -f "$M/196_role_permissions.sql" >/dev/null 2>&1
 BASE=$(P -c 'select count(*) from role_permissions')
-P -f "$M/210_role_permissions_tasks_seed.sql" >/dev/null
-eq "210 adds 20 rows" "$(( $(P -c 'select count(*) from role_permissions') - BASE ))" 20
-P -f "$M/210_role_permissions_tasks_seed.sql" >/dev/null
-eq "210 is idempotent (still +20)" "$(( $(P -c 'select count(*) from role_permissions') - BASE ))" 20
+P -f "$M/213_role_permissions_tasks_seed.sql" >/dev/null
+eq "213 adds 20 rows" "$(( $(P -c 'select count(*) from role_permissions') - BASE ))" 20
+P -f "$M/213_role_permissions_tasks_seed.sql" >/dev/null
+eq "213 is idempotent (still +20)" "$(( $(P -c 'select count(*) from role_permissions') - BASE ))" 20
 eq "history rows after seed" "$(P -c 'select count(*) from role_permissions_history')" 0
 eq "pm tasks.delete" "$(P -c "select scope from role_permissions where role='pm' and action='tasks.delete'")" all
 eq "developer tasks.move" "$(P -c "select scope from role_permissions where role='developer' and action='tasks.move'")" own

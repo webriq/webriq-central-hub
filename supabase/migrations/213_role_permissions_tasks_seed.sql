@@ -1,4 +1,4 @@
--- Migration 210: seed the tasks delete/move/assign and time-log view-all permission keys (task 509d, PR 1)
+-- Migration 213: seed the tasks delete/move/assign and time-log view-all permission keys (task 509d, PR 1)
 --
 -- Adds one role_permissions row per (role, action) for `tasks.delete`, `tasks.move`, `tasks.assign` and
 -- `timelogs.view_all` (20 rows). Values = the catalog defaults (src/lib/permissions/catalog.ts) = the pre-509d
@@ -45,7 +45,7 @@ alter table public.role_permissions enable trigger role_permissions_log;
 do $$
 begin
   if (select count(*) from public.role_permissions where action in ('tasks.delete', 'tasks.move', 'tasks.assign', 'timelogs.view_all')) < 20 then
-    raise exception 'Migration 210: seed rows missing';
+    raise exception 'Migration 213: seed rows missing';
   end if;
 end $$;
 

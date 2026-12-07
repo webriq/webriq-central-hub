@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Task 509c — seed + per-role RLS matrix for migration 208 on a throwaway local Postgres (loopback TCP, no unix socket).
-# Stand-ins for the tables/policies 208 touches (verbatim from migrations 026, 048, 147, 185, 186, 190):
-#   before 208 vs after 208 (defaults): the ONLY change is developer allow -> deny on every staff operation;
+# Task 509c — seed + per-role RLS matrix for migration 211 on a throwaway local Postgres (loopback TCP, no unix socket).
+# Stand-ins for the tables/policies 211 touches (verbatim from migrations 026, 048, 147, 185, 186, 190):
+#   before 211 vs after 211 (defaults): the ONLY change is developer allow -> deny on every staff operation;
 #   admin / super_admin / pm unchanged, marketing / hr / client unchanged, client policies untouched;
 #   narrowed / widened / missing-row cells, per-column guards (status vs soft delete vs seen), service_role / postgres bypass,
-#   seed (25 rows, idempotent, no history, history trigger still logs), marker + grants, 208 without 196, rollback block.
+#   seed (25 rows, idempotent, no history, history trigger still logs), marker + grants, 211 without 196, rollback block.
 # Usage: bash _docs/task/509c-rls.sql-check.sh <fresh-scratch-dir>   (needs Postgres 17 at /opt/homebrew/opt/postgresql@17)
 # The scratch dir must be new/unique per run (nothing is deleted); the cluster is stopped on exit.
 set -uo pipefail
@@ -108,7 +108,7 @@ ROLES=(admin super_admin pm developer marketing hr client)
 matrix() { : > "$1"; for r in "${ROLES[@]}"; do for o in "${OPS[@]}"; do echo "$r|${o%%|*}|$(try "$r" "${o#*|}")" >> "$1"; done; done; }
 cell() { grep "^$2|$3|" "$1" | cut -d'|' -f3; }
 
-echo "== before 208 (old policies)"
+echo "== before 211 (old policies)"
 matrix "$S/m_before.txt"
 eq "before: developer reads the inbox (the drift)" "$(cell "$S/m_before.txt" developer inbox-select)" allow
 eq "before: developer replies (message insert)" "$(cell "$S/m_before.txt" developer msg-insert-public)" allow
@@ -116,19 +116,19 @@ eq "before: pm reads the inbox" "$(cell "$S/m_before.txt" pm inbox-select)" allo
 eq "before: marketing denied" "$(cell "$S/m_before.txt" marketing inbox-select)" deny
 eq "before: client reads own thread" "$(cell "$S/m_before.txt" client client-select-own)" allow
 
-echo "== apply 208"
-P -f "$M/208_desk_rls_my_permission.sql" >/dev/null 2>"$S/err208.txt" && ok "208 applies" || { bad "208 failed: $(head -3 "$S/err208.txt")"; exit 1; }
+echo "== apply 211"
+P -f "$M/211_desk_rls_my_permission.sql" >/dev/null 2>"$S/err208.txt" && ok "211 applies" || { bad "211 failed: $(head -3 "$S/err208.txt")"; exit 1; }
 eq "seed rows" "$(CNT)" 25
 eq "seed wrote no history" "$(P -c "select count(*) from role_permissions_history where action like 'desk.%'")" 0
 eq "pm seeded all" "$(P -c "select count(*) from role_permissions where role='pm' and action like 'desk.%' and scope='all'")" 5
 eq "non-pm seeded none" "$(P -c "select count(*) from role_permissions where role<>'pm' and action like 'desk.%' and scope='none'")" 20
 eq "history trigger still enabled" "$(P -c "select count(*) from pg_trigger where tgrelid='role_permissions'::regclass and tgenabled='O' and not tgisinternal")" 2
-P -f "$M/208_desk_rls_my_permission.sql" >/dev/null 2>&1 && ok "208 is idempotent (second run)" || bad "208 second run failed"
+P -f "$M/211_desk_rls_my_permission.sql" >/dev/null 2>&1 && ok "211 is idempotent (second run)" || bad "211 second run failed"
 eq "still 25 rows after re-run" "$(CNT)" 25
 eq "old *_staff_all policies are gone" "$(P -c "select count(*) from pg_policies where policyname in ('inbox_staff_all','inbox_messages_staff_all')")" 0
 eq "client policies untouched (4)" "$(P -c "select count(*) from pg_policies where policyname in ('inbox_client_read','inbox_client_insert','inbox_messages_client_read','inbox_messages_client_insert')")" 4
 
-echo "== after 208 (defaults): only developer changes, allow -> deny"
+echo "== after 211 (defaults): only developer changes, allow -> deny"
 matrix "$S/m_after.txt"
 sed -E 's/^developer\|([^|]*)\|.*/developer|\1|deny/' "$S/m_before.txt" > "$S/m_expected.txt"
 if diff "$S/m_expected.txt" "$S/m_after.txt" >/dev/null; then ok "after = before with developer denied everywhere"; else bad "unexpected matrix change"; diff "$S/m_expected.txt" "$S/m_after.txt" | head -20; fi
@@ -232,7 +232,7 @@ chk "no desk rows: admin still allowed" admin "$(OP inbox-select)" allow
 chk "no desk rows: super_admin still allowed" super_admin "$(OP inbox-update-status)" allow
 chk "no desk rows: pm denied (my_permission = none)" pm "$(OP inbox-select)" deny
 chk "no desk rows: client policies unaffected" client "$(OP client-select-own)" allow
-P -f "$M/208_desk_rls_my_permission.sql" >/dev/null 2>&1 && eq "re-applying 208 restores the 25 rows" "$(CNT)" 25
+P -f "$M/211_desk_rls_my_permission.sql" >/dev/null 2>&1 && eq "re-applying 211 restores the 25 rows" "$(CNT)" 25
 chk "pm allowed again" pm "$(OP inbox-select)" allow
 
 echo "== guard bypass: service_role / postgres"
@@ -245,19 +245,19 @@ eq "desk_rls_converted() as authenticated" "$(P -c "begin; set local role authen
 eq "desk_rls_converted() as anon is denied" "$(P -c "begin; set local role anon; select desk_rls_converted(); rollback;" 2>&1 | grep -c 'permission denied')" 1
 eq "desk_rls_converted() as service_role" "$(P -c "begin; set local role service_role; select desk_rls_converted(); rollback;" | grep -c '^t$')" 1
 
-echo "== 208 refuses to run without 196"
+echo "== 211 refuses to run without 196"
 $B/psql -h 127.0.0.1 -p $PORT -d postgres -qAt -c "create database nopre;" >/dev/null
 $B/psql -h 127.0.0.1 -p $PORT -d nopre -qAt -c "create table inbox (id int); create table inbox_messages (id int);" >/dev/null
-out=$($B/psql -h 127.0.0.1 -p $PORT -d nopre -v ON_ERROR_STOP=1 -qAt -f "$M/208_desk_rls_my_permission.sql" 2>&1 || true)
-echo "$out" | grep -q "needs migration 196" && ok "208 without 196 raises" || bad "208 without 196 did not raise: $out"
+out=$($B/psql -h 127.0.0.1 -p $PORT -d nopre -v ON_ERROR_STOP=1 -qAt -f "$M/211_desk_rls_my_permission.sql" 2>&1 || true)
+echo "$out" | grep -q "needs migration 196" && ok "211 without 196 raises" || bad "211 without 196 did not raise: $out"
 
-echo "== rollback block from the 208 header restores the old matrix"
-sed -n '/^-- ─── Rollback/,/^-- ──────/p' "$M/208_desk_rls_my_permission.sql" | grep -E '^-- ' | sed -e 's/^-- //' \
+echo "== rollback block from the 211 header restores the old matrix"
+sed -n '/^-- ─── Rollback/,/^-- ──────/p' "$M/211_desk_rls_my_permission.sql" | grep -E '^-- ' | sed -e 's/^-- //' \
   | grep -vE '^(─|then re-apply|cell, which|Rollback)' > "$S/rollback208.sql"
 P -f "$S/rollback208.sql" >/dev/null 2>"$S/errrb208.txt" && ok "rollback SQL runs" || bad "rollback failed: $(head -3 "$S/errrb208.txt")"
 eq "desk rows cleared" "$(CNT)" 0
 eq "marker dropped" "$(P -c "select count(*) from pg_proc where proname='desk_rls_converted'")" 0
 matrix "$S/m_rolled.txt"
-diff "$S/m_before.txt" "$S/m_rolled.txt" >/dev/null && ok "after rollback the matrix equals the pre-208 matrix" || { bad "rollback matrix differs"; diff "$S/m_before.txt" "$S/m_rolled.txt" | head; }
+diff "$S/m_before.txt" "$S/m_rolled.txt" >/dev/null && ok "after rollback the matrix equals the pre-211 matrix" || { bad "rollback matrix differs"; diff "$S/m_before.txt" "$S/m_rolled.txt" | head; }
 
 echo; [ $FAIL -eq 0 ] && echo "ALL PASS" || { echo "SOME FAILED"; exit 1; }

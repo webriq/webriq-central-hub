@@ -22,7 +22,7 @@ import { loadPermissions } from "@/lib/permissions/load";
 // to surface `project_public_id`/`task_display_id`/`issue_display_id`/`entry_kind`/`log_title` so
 // the table's inline editors and detail-link icon (Requirement 15) don't need a second fetch.
 // Task 509d — who may see every employee's entries is the `timelogs.view_all` key (defaults admin/super_admin/pm/hr); every other
-// role sees its own entries. Narrow-only until the time_logs RLS follows (PR 2, migration 210).
+// role sees its own entries. Narrow-only until the time_logs RLS follows (PR 2, migration 214).
 const PAGE = 1000;
 
 type TimeLogRow = {

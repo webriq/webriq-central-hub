@@ -1,4 +1,4 @@
-// Task 509c — no-regression check for the Desk permission keys (API, page and UI keys, migration 208 seed).
+// Task 509c — no-regression check for the Desk permission keys (API, page and UI keys, migration 211 seed).
 // Run: npx tsx _docs/task/509c-desk-permissions.check.ts
 // The old hard-coded role lists are copied VERBATIM from the code they replaced; the catalog defaults
 // must give the same answer for every role (including null and unknown) × key.
@@ -31,8 +31,8 @@ for (const role of ROLES) for (const key of KEYS) {
   cells++;
 }
 
-// ── Seed: migration 208 carries 25 rows = catalog defaults ──
-const sql = readFileSync("supabase/migrations/208_desk_rls_my_permission.sql", "utf8");
+// ── Seed: migration 211 carries 25 rows = catalog defaults ──
+const sql = readFileSync("supabase/migrations/211_desk_rls_my_permission.sql", "utf8");
 const block = sql.slice(sql.indexOf("insert into public.role_permissions"), sql.indexOf("on conflict (role, action) do nothing"));
 const seeded = [...block.matchAll(/\('(\w+)', '([a-z._]+)', '(\w+)', null\)/g)].map((m) => ({ role: m[1], action: m[2], scope: m[3] }));
 assert.equal(seeded.length, KEYS.length * CONFIG_ROLES.length);
@@ -54,9 +54,9 @@ assert.equal(hasPermission(mergePermissions("developer", [{ action: "desk.view_i
 const DEFS = PERMISSIONS as readonly { key: string; rlsGated?: string }[];
 for (const k of KEYS) {
   assert.equal(DEFS.find((p) => p.key === k)!.rlsGated, "desk", `${k} is gated on the desk area`);
-  assert.match(validateCell(k, "developer", "all", null)!, /until migration 208 is applied/, `${k}: widening waits for 208`);
-  assert.match(validateCell(k, "developer", "all", null, { projects: true, customers: true, desk: false })!, /until migration 208/, `${k}: other probes don't unlock desk`);
-  assert.equal(validateCell(k, "developer", "all", null, { desk: true }), null, `${k}: developer widening allowed once 208 is applied`);
+  assert.match(validateCell(k, "developer", "all", null)!, /until migration 211 is applied/, `${k}: widening waits for 211`);
+  assert.match(validateCell(k, "developer", "all", null, { projects: true, customers: true, desk: false })!, /until migration 211/, `${k}: other probes don't unlock desk`);
+  assert.equal(validateCell(k, "developer", "all", null, { desk: true }), null, `${k}: developer widening allowed once 211 is applied`);
   for (const r of ["marketing", "hr"]) assert.match(validateCell(k, r, "all", null, true)!, /beyond "none"/, `${k}: ${r} stays capped at none (contacts/accounts/attachments RLS)`);
   assert.equal(validateCell(k, "client", "all", null, true)?.includes("client") ?? true, true, `${k}: client not configurable`);
   assert.equal(validateCell(k, "pm", "none", null), null, `${k}: pm may be narrowed`);
@@ -67,7 +67,7 @@ for (const r of GRID_ROLES) for (const k of KEYS) {
 }
 const load = readFileSync("src/lib/permissions/load.ts", "utf8");
 assert.ok(load.includes("desk: 0") && load.includes('rlsConverted("desk"'), "probe covers the desk area");
-assert.ok(readFileSync("src/lib/permissions/catalog.ts", "utf8").includes("desk: 208"), "RLS_MIGRATION.desk = 208");
+assert.ok(readFileSync("src/lib/permissions/catalog.ts", "utf8").includes("desk: 211"), "RLS_MIGRATION.desk = 211");
 assert.ok(sql.includes("function public.desk_rls_converted()") && /revoke all on function public\.desk_rls_converted\(\) from public, anon;/.test(sql) && /grant execute on function public\.desk_rls_converted\(\) to authenticated, service_role;/.test(sql), "marker exists with the 564 grants");
 
 // ── Locked rules stay hard-coded: StackShift operator routes/pages are admin-only and keyless ──

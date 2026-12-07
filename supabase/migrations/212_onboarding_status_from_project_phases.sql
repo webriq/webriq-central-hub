@@ -1,4 +1,4 @@
--- Migration 209: projects.onboarding_status follows project_phases, not customer_phases (task 569)
+-- Migration 212: projects.onboarding_status follows project_phases, not customer_phases (task 569)
 --
 -- Migration 109's recompute_onboarding_status() derives projects.onboarding_status ('completed' when the LAST phase is
 -- completed) from customer_phases, and its trigger sits only on customer_phases. Since the task 429 cutover the app writes
