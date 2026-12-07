@@ -15,6 +15,8 @@ type TicketUpdate = Database["public"]["Tables"]["tickets"]["Update"];
 // Task 234 — fields an assignee-only developer (not the creator) may still touch: status.
 // Tickets have no `position` column (unlike tasks — no board drag-and-drop reordering here).
 const ASSIGNEE_ALLOWED_FIELDS = new Set(["status"]);
+// Task 509e — who a ticket is assigned to is its own key (`tickets.assign`), no longer part of the edit tier.
+const ASSIGN_FIELDS = new Set(["assignees", "assignee_id", "assignee_name", "assignee_email"]);
 
 // PATCH /api/v2/tickets/[ticketId]
 // Partial update — also the board drag-and-drop endpoint (status only, no position column on tickets).
@@ -41,18 +43,16 @@ export async function PATCH(
   // Task 476 — a Test User acts as pm on a test project (D4).
   const profile = await asTestRole(profileRow, user.id, { projectId: existingTicket.project_id });
   const perm = getTicketEditPermission(profile?.role, user.id, existingTicket, await loadPermissions(profile?.role));
-  if (!perm.canChangeStatus && !perm.canEditDetails) {
+  if (!perm.canChangeStatus && !perm.canEditDetails && !perm.canAssign) {
     return NextResponse.json({ error: "You don't have permission to edit this ticket" }, { status: 403 });
   }
 
   const body = await req.json().catch(() => ({}));
 
-  if (!perm.canEditDetails) {
-    const submittedFields = Object.keys(body);
-    const disallowed = submittedFields.filter((f) => !ASSIGNEE_ALLOWED_FIELDS.has(f));
-    if (disallowed.length > 0) {
-      return NextResponse.json({ error: `Not permitted to edit: ${disallowed.join(", ")}` }, { status: 403 });
-    }
+  // Each submitted field needs its own key: assignment fields `tickets.assign`, status the edit or assignee tier, the rest `tickets.edit`.
+  const disallowed = Object.keys(body).filter((f) => (ASSIGN_FIELDS.has(f) ? !perm.canAssign : !perm.canEditDetails && !ASSIGNEE_ALLOWED_FIELDS.has(f)));
+  if (disallowed.length > 0) {
+    return NextResponse.json({ error: `Not permitted to edit: ${disallowed.join(", ")}` }, { status: 403 });
   }
 
   const patch: TicketUpdate = { updated_at: new Date().toISOString() };
@@ -64,6 +64,14 @@ export async function PATCH(
     if ("due_time" in body) patch.due_time = body.due_time || null;
     if ("notes" in body) patch.notes = body.notes?.trim?.() || null;
     if ("flag" in body) patch.flag = body.flag?.trim?.() || null;
+    if ("severity" in body) {
+      if (body.severity !== null && !(VALID_SEVERITY as readonly string[]).includes(body.severity)) {
+        return NextResponse.json({ error: "invalid severity" }, { status: 400 });
+      }
+      patch.severity = body.severity;
+    }
+  }
+  if (perm.canAssign) {
     if ("assignee_name" in body) patch.assignee_name = body.assignee_name?.trim?.() || null;
     if ("assignee_email" in body) patch.assignee_email = body.assignee_email?.trim?.() || null;
     // Task 351 — multi-assignee (`tickets.assignees`). Prefer `assignees: []`; the scalar
@@ -88,12 +96,6 @@ export async function PATCH(
         void addProjectMember(existingTicket.project_id, patch.assignee_id, user.id)
           .catch((err) => console.error("[api/v2/tickets/[id]] project_members sync failed:", err));
       }
-    }
-    if ("severity" in body) {
-      if (body.severity !== null && !(VALID_SEVERITY as readonly string[]).includes(body.severity)) {
-        return NextResponse.json({ error: "invalid severity" }, { status: 400 });
-      }
-      patch.severity = body.severity;
     }
   }
   if (typeof body.status === "string") {
@@ -124,7 +126,7 @@ export async function PATCH(
   return NextResponse.json(data);
 }
 
-// DELETE /api/v2/tickets/[ticketId]  — delete (PM/Admin or the ticket's creator via RLS; migration 111)
+// DELETE /api/v2/tickets/[ticketId] — `tickets.delete` (pm all, developer own = creator by default); RLS (migration 216) is the second gate.
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ ticketId: string }> }
@@ -134,10 +136,25 @@ export async function DELETE(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { error } = await supabase.from("tickets").delete().eq("id", ticketId);
+  const [{ data: existingTicket }, { data: profileRow }] = await Promise.all([
+    supabase.from("tickets").select("created_by, assignee_id, assignees, project_id").eq("id", ticketId).maybeSingle(),
+    supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
+  ]);
+  if (!existingTicket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const profile = await asTestRole(profileRow, user.id, { projectId: existingTicket.project_id });
+  const perm = getTicketEditPermission(profile?.role, user.id, existingTicket, await loadPermissions(profile?.role));
+  if (!perm.canDelete) {
+    return NextResponse.json({ error: "You don't have permission to delete this ticket" }, { status: 403 });
+  }
+
+  const { data: deleted, error } = await supabase.from("tickets").delete().eq("id", ticketId).select("id");
   if (error) {
     console.error("[api/v2/tickets/[id]] delete failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+  if (!deleted || deleted.length === 0) {
+    return NextResponse.json({ error: "Ticket not found or not permitted" }, { status: 403 });
   }
   return NextResponse.json({ ok: true });
 }

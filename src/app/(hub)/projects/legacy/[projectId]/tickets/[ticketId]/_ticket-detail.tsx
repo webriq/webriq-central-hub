@@ -81,12 +81,9 @@ export default function TicketDetailClient({
   // timer access. Neither: fully read-only. Mirrors getTaskEditPermission's shape but is its own
   // function — see src/lib/tickets/permissions.ts for why.
   const perm = getTicketEditPermission(currentUserRole, currentUserId, ticket, perms);
-  // Task 285 — delete now follows the same tier as every other field (`canEditDetails`): the
-  // creator-developer or admin/pm/super_admin. Previously hardcoded to admin/pm/super_admin-only
-  // (Decision 4, task 234) because issues_pm_write RLS granted no developer delete policy at
-  // all, even for a creator — migration 111 (task 285) added `issues_developer_delete`, scoped
-  // to `created_by = auth.uid()`, closing that gap.
-  const canDelete = perm.canEditDetails;
+  // Task 285 / 509e — delete is its own key now (`tickets.delete`: pm all, creator-developer by default); it no longer rides on
+  // the edit tier. Who a ticket is assigned to is `tickets.assign`.
+  const canDelete = perm.canDelete;
 
   const [title, setTitle] = useState(() => decodeHtmlEntities(ticket.title));
   const [description, setDescription] = useState(ticket.description ?? "");
@@ -283,7 +280,7 @@ export default function TicketDetailClient({
                     nameById={Object.fromEntries(
                       assigneeProfiles.map((p) => [p.id, { full_name: p.full_name, avatar_url: p.avatar_url }])
                     )}
-                    editable={perm.canEditDetails}
+                    editable={perm.canAssign}
                     onChange={saveAssignees}
                   />
                 </Meta>

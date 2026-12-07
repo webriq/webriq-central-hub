@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { hoursRangeError, readDurationHours } from "@/lib/time-logs/duration-hours";
 import { canLogTime, roleCanLogTime } from "@/lib/time-logs/can-log-time";
 import { touchProject } from "@/lib/projects/touch-project";
+import { can } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 
 // Time Logs tab for the task detail page (task 214; task 215 adds start_time/end_time/timeline
 // and role-gated source visibility). `time_logs` already exists (migration 025); migration 094
@@ -26,7 +28,7 @@ function resolveOwnerName(
   return row.owner_name || row.owner_email || "Unknown";
 }
 
-const SOURCE_VISIBLE_ROLES = ["admin", "super_admin", "pm", "hr"];
+// Task 509e — who sees the entry source (timer / manual) is the `timelogs.view_source` key (pm and hr by default).
 
 // GET /api/v2/tasks/[taskId]/time-logs — every entry for the task, newest date first
 export async function GET(
@@ -76,7 +78,7 @@ export async function GET(
     const { data: task } = await supabase.from("tasks").select("assignees").eq("id", taskId).maybeSingle();
     canAdd = canLogTime(profile?.role, task?.assignees ?? [], user.id);
   }
-  const canSeeSource = !!profile?.role && SOURCE_VISIBLE_ROLES.includes(profile.role);
+  const canSeeSource = !!profile?.role && can(await loadPermissions(profile.role), "timelogs.view_source") === "all";
 
   return NextResponse.json({ entries, canAdd, canSeeSource });
 }

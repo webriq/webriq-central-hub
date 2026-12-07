@@ -4,6 +4,8 @@ import { hoursRangeError, readDurationHours } from "@/lib/time-logs/duration-hou
 import { ticketAssigneeIds } from "@/lib/tickets/permissions";
 import { canLogTime, roleCanLogTime } from "@/lib/time-logs/can-log-time";
 import { touchProject } from "@/lib/projects/touch-project";
+import { can } from "@/lib/permissions/can";
+import { loadPermissions } from "@/lib/permissions/load";
 
 // Time Logs tab for the ticket detail page (task 237) — adapted from
 // `api/v2/tasks/[taskId]/time-logs/route.ts` (task 214/215/226), swapping `task_id` for
@@ -26,7 +28,7 @@ function resolveOwnerName(
   return row.owner_name || row.owner_email || "Unknown";
 }
 
-const SOURCE_VISIBLE_ROLES = ["admin", "super_admin", "pm", "hr"];
+// Task 509e — who sees the entry source (timer / manual) is the `timelogs.view_source` key (pm and hr by default).
 
 // GET /api/v2/tickets/[ticketId]/time-logs — every entry for the ticket, newest date first
 export async function GET(
@@ -76,7 +78,7 @@ export async function GET(
     const { data: ticket } = await supabase.from("tickets").select("assignee_id, assignees").eq("id", ticketId).maybeSingle();
     canAdd = !!ticket && canLogTime(profile?.role, ticketAssigneeIds(ticket), user.id);
   }
-  const canSeeSource = !!profile?.role && SOURCE_VISIBLE_ROLES.includes(profile.role);
+  const canSeeSource = !!profile?.role && can(await loadPermissions(profile.role), "timelogs.view_source") === "all";
 
   return NextResponse.json({ entries, canAdd, canSeeSource });
 }

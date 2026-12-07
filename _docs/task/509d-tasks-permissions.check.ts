@@ -150,7 +150,7 @@ for (const f of ["src/app/(hub)/dashboard/timelogs/_time-logs-content.tsx", "src
 }
 // Locked / untouched in PR 1: marketing/client stay refused by the time-log API, source visibility stays hard-coded.
 assert.ok(/role === "client" \|\| role === "marketing"/.test(tl), "time-log API still refuses marketing/client");
-assert.ok(read("src/app/api/v2/tasks/[taskId]/time-logs/route.ts").includes("SOURCE_VISIBLE_ROLES"), "source visibility stays hard-coded (509e)");
+assert.ok(!read("src/app/api/v2/tasks/[taskId]/time-logs/route.ts").includes("SOURCE_VISIBLE_ROLES"), "source visibility moved to timelogs.view_source (509e)");
 
 // ── PR 2 wiring ──
 const hours = read("src/lib/tasks/hours-totals.ts");
