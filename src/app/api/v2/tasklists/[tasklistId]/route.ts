@@ -4,6 +4,7 @@ import { asTestRole } from "@/lib/test-data";
 import { hasPermission } from "@/lib/permissions/can";
 import { loadPermissions } from "@/lib/permissions/load";
 import { touchProject } from "@/lib/projects/touch-project";
+import { adminClient } from "@/lib/supabase/admin";
 
 // PATCH /api/v2/tasklists/[tasklistId] — task 487: reorder a task list and/or move it to another phase.
 // Body: { position?: number, milestone_id?: string | null }. `projects.manage_tasklists` (RLS: project_deliverables_write).
@@ -51,7 +52,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
   if (error || !data) return NextResponse.json({ error: error?.message ?? "Not permitted" }, { status: 403 });
 
   if (hasMilestone && milestoneId !== list.milestone_id) {
-    const { error: taskErr } = await supabase.from("tasks").update({ milestone_id: milestoneId }).eq("tasklist_id", tasklistId);
+    // Task 509d — service role: the caller already passed projects.manage_tasklists on the list above (RLS); the
+    // phase sync is a consequence of that, not a task edit (tasks_guard_update, migration 211, would refuse it for a role
+    // that manages lists but has no tasks.edit / tasks.move on every task in the list).
+    const { error: taskErr } = await adminClient.from("tasks").update({ milestone_id: milestoneId }).eq("tasklist_id", tasklistId).eq("project_id", list.project_id);
     if (taskErr) console.error("[api/v2/tasklists/[id]] task phase sync failed:", taskErr.message);
     touchProject(list.project_id);
   }

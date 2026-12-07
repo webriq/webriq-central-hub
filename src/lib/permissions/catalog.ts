@@ -16,8 +16,8 @@ export type Scope = (typeof SCOPES)[number];
 export type PermissionParams = { statuses: string[] };
 
 /** Areas whose RLS moved onto `my_permission()`, each with a marker function (`<area>_rls_converted()`) and its migration. */
-export type RlsArea = "projects" | "customers" | "desk";
-export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 208 };
+export type RlsArea = "projects" | "customers" | "desk" | "tasks";
+export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 208, tasks: 211 };
 
 export type PermissionDef = {
   key: string;
@@ -54,22 +54,25 @@ const MCP_DEV = { pm: "all", developer: "all" } as const;
 
 export const PERMISSIONS = [
   // ── Tasks (src/lib/tasks/permissions.ts) ──
+  // Task 509d PR 2 — every tasks.* key is also enforced by RLS (migration 211: tasks_update + tasks_guard_update, tasks_delete), so
+  // each widens only once it is applied (`rlsGated: "tasks"`). Only pm and developer may be widened to (tasks_staff_read lets nobody
+  // else read a task); `tasks.assignee_status` has no `all` scope, its widest grant is `own` (assignee).
   { key: "tasks.edit", area: "Tasks", label: "Edit task details and set any status", own: "tasks they created",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
-  { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses) and add subtasks", own: "tasks assigned to them",
-    scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
-  // Task 509d PR 1 — delete, move and assign used to hang off the edit tier (`tasks.edit`). Defaults = that tier, narrow-only
-  // until PR 2's RLS (migration 210) honours a wider grant.
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
+  { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses), reorder and add subtasks", own: "tasks assigned to them",
+    scopes: ["own", "none"], defaults: only({ developer: "own" }), ceiling: only({ pm: "own", developer: "own" }), rlsGated: "tasks", params: { statuses: ASSIGNEE_STATUSES } },
+  // Task 509d — delete, move and assign used to hang off the edit tier (`tasks.edit`). Defaults = that tier.
   { key: "tasks.delete", area: "Tasks", label: "Delete tasks (and their subtasks)", own: "tasks they created",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
   { key: "tasks.move", area: "Tasks", label: "Move tasks to another list, phase or parent (assignees may still reorder within a list)", own: "tasks they created",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
   { key: "tasks.assign", area: "Tasks", label: "Change who a task is assigned to", own: "tasks they created",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
 
-  // ── Time logs (task 509d). `all` = every entry in the Time Logs page; narrower = the user's own entries. ──
-  { key: "timelogs.view_all", area: "Time logs", label: "See everyone's time logs (Time Logs page and export)", own: "their own entries",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", hr: "all", developer: "own" }) },
+  // ── Time logs (task 509d). `all` = every entry; `own` = the user's own entries plus entries on tasks and tickets that list them
+  // as assignee (migration 211: time_logs_staff_read). Marketing and client stay refused by the time-log API. ──
+  { key: "timelogs.view_all", area: "Time logs", label: "See everyone's time logs (Time Logs page and export)", own: "their own entries and entries on work assigned to them",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", hr: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all", hr: "all" }), rlsGated: "tasks" },
 
   // ── Projects (task 509a). Defaults = the pre-509 hard-coded role lists. A widening ceiling applies per key;
   // keys with `rlsGated` also need migration 201 (RLS on projects / project phases / deliverables). ──

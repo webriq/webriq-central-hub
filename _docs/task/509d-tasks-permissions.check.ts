@@ -1,4 +1,5 @@
-// Task 509d PR 1 — no-regression check for the tasks delete/move/assign keys and timelogs.view_all (API, page and UI keys).
+// Task 509d (PR 1 + PR 2) — no-regression check for the tasks keys and timelogs.view_all: API, page and UI keys (PR 1), RLS ceilings,
+// the migration 211 seed and the app wiring around it (PR 2).
 // Run: npx tsx _docs/task/509d-tasks-permissions.check.ts
 // The old rules are copied VERBATIM from the code they replaced; the catalog defaults must give the same answer for
 // every role (including null and unknown) × creator flag × key.
@@ -42,17 +43,21 @@ for (const role of ROLES) {
   assert.equal(hasPermission(defaultPermissions(role), "projects.manage_tasklists"), !!role && OLD_LIST_CREATE.includes(role), `manage_tasklists vs LIST_CREATE_ROLES role=${role}`);
   cells += 2;
 }
-assert.equal(defaultPermissions("developer").rows["timelogs.view_all"].scope, "own", "developer default = own (own rows; PR 2 adds assigned-task rows)");
+assert.equal(defaultPermissions("developer").rows["timelogs.view_all"].scope, "own", "developer default = own (own rows plus rows on assigned work, migration 211)");
 
-// ── Seed: migration 210 carries 20 rows = catalog defaults ──
-const sql = readFileSync("supabase/migrations/210_role_permissions_tasks_seed.sql", "utf8");
-const block = sql.slice(sql.indexOf("insert into public.role_permissions"), sql.indexOf("on conflict (role, action) do nothing"));
-const seeded = [...block.matchAll(/\('(\w+)', '([a-z._]+)', '(\w+)', null\)/g)].map((m) => ({ role: m[1], action: m[2], scope: m[3] }));
-assert.equal(seeded.length, ALL_KEYS.length * CONFIG_ROLES.length);
-for (const row of seeded) {
-  const def = PERMISSIONS.find((p) => p.key === row.action);
-  assert.ok(def, `seeded key in catalog: ${row.action}`);
-  assert.equal(row.scope, def.defaults[row.role as (typeof CONFIG_ROLES)[number]], `seed ${row.role} ${row.action}`);
+// ── Seed: migrations 210 and 211 each carry the same 20 rows = catalog defaults ──
+let seeded: { role: string; action: string; scope: string }[] = [];
+for (const file of ["210_role_permissions_tasks_seed.sql", "211_tasks_rls_my_permission.sql"]) {
+  const sql = readFileSync(`supabase/migrations/${file}`, "utf8");
+  const from = sql.indexOf("insert into public.role_permissions", sql.indexOf("\nbegin;")); // not the rollback comment above
+  const block = sql.slice(from, sql.indexOf("on conflict (role, action) do nothing", from));
+  seeded = [...block.matchAll(/\('(\w+)', '([a-z._]+)', '(\w+)', null\)/g)].map((m) => ({ role: m[1], action: m[2], scope: m[3] }));
+  assert.equal(seeded.length, ALL_KEYS.length * CONFIG_ROLES.length, `${file} seed size`);
+  for (const row of seeded) {
+    const def = PERMISSIONS.find((p) => p.key === row.action);
+    assert.ok(def, `seeded key in catalog: ${row.action}`);
+    assert.equal(row.scope, def.defaults[row.role as (typeof CONFIG_ROLES)[number]], `${file}: seed ${row.role} ${row.action}`);
+  }
 }
 
 // ── Stored rows: narrowing takes effect independently per key; no rows = defaults; admin ignores rows ──
@@ -70,20 +75,48 @@ assert.equal(getTaskEditPermission("admin", "u1", { created_by: "u2", assignees:
 assert.equal(hasPermission(mergePermissions("hr", [{ action: "timelogs.view_all", scope: "none", params: null }]), "timelogs.view_all"), false, "hr narrowed to own");
 assert.equal(hasPermission(mergePermissions("pm", []), "timelogs.view_all"), true, "no stored rows → default");
 
-// ── Narrow-only in PR 1: no ceilings, no RLS gate ──
-for (const k of ALL_KEYS) {
-  const def = PERMISSIONS.find((p) => p.key === k) as { ceiling?: unknown; rlsGated?: unknown };
-  assert.equal(def.ceiling, undefined, `${k} has no ceiling yet (PR 2)`);
-  assert.equal(def.rlsGated, undefined, `${k} not rlsGated yet (PR 2)`);
-  for (const r of GRID_ROLES) {
-    assert.equal(validateCell(k, r, PERMISSIONS.find((p) => p.key === k)!.defaults[r], null), null, `default valid: ${r} ${k}`);
-  }
+// ── PR 2: ceilings + RLS gate (migration 211) ──
+const DEFS = PERMISSIONS as readonly { key: string; rlsGated?: string; ceiling?: Record<string, string> }[];
+const TASKS_AREA = ["tasks.edit", "tasks.assignee_status", ...ALL_KEYS];
+for (const k of TASKS_AREA) {
+  const def = DEFS.find((p) => p.key === k)!;
+  assert.equal(def.rlsGated, "tasks", `${k} is gated on the tasks area`);
+  assert.deepEqual(Object.entries(def.ceiling!).filter(([, v]) => v !== "none").map(([r]) => r).sort(), k === "timelogs.view_all" ? ["developer", "hr", "pm"] : ["developer", "pm"], `${k}: ceiling roles`);
+  for (const r of GRID_ROLES) assert.equal(validateCell(k, r, PERMISSIONS.find((p) => p.key === k)!.defaults[r], null, true), null, `default valid: ${r} ${k}`);
 }
-assert.match(validateCell("tasks.delete", "marketing", "all", null)!, /beyond "none"/);
-assert.match(validateCell("tasks.delete", "developer", "all", null)!, /beyond "own"/);
-assert.match(validateCell("timelogs.view_all", "developer", "all", null)!, /beyond "own"/);
-assert.match(validateCell("timelogs.view_all", "marketing", "own", null)!, /beyond "none"/);
+for (const k of ["tasks.edit", ...TASK_KEYS]) {
+  assert.match(validateCell(k, "developer", "all", null)!, /until migration 211 is applied/, `${k}: widening waits for 211`);
+  assert.match(validateCell(k, "developer", "all", null, { projects: true, customers: true, desk: true, tasks: false })!, /until migration 211/, `${k}: other probes don't unlock tasks`);
+  assert.equal(validateCell(k, "developer", "all", null, { tasks: true }), null, `${k}: developer widening allowed once 211 is applied`);
+  assert.equal(validateCell(k, "pm", "none", null), null, `${k}: pm may be narrowed`);
+  assert.match(validateCell(k, "marketing", "own", null, true)!, /beyond "none"/, `${k}: marketing stays none`);
+  assert.match(validateCell(k, "hr", "all", null, true)!, /beyond "none"/, `${k}: hr stays none`);
+}
+assert.match(validateCell("tasks.assignee_status", "developer", "all", null, true)!, /not allowed/, "assignee_status has no all scope");
+assert.equal(validateCell("tasks.assignee_status", "pm", "own", null, { tasks: true }), null, "pm may be granted assignee status once 211 is applied");
+assert.match(validateCell("tasks.assignee_status", "pm", "own", null)!, /until migration 211/);
+assert.equal(validateCell("timelogs.view_all", "developer", "all", null, { tasks: true }), null, "developer view_all=all once 211 is applied");
+assert.match(validateCell("timelogs.view_all", "developer", "all", null)!, /until migration 211/);
+assert.match(validateCell("timelogs.view_all", "marketing", "own", null, true)!, /beyond "none"/);
 assert.equal(validateCell("timelogs.view_all", "hr", "none", null), null);
+assert.match(validateCell("customers.edit", "developer", "all", null, { tasks: true })!, /until migration 203/, "the tasks probe doesn't unlock customers");
+const catalogSrc = readFileSync("src/lib/permissions/catalog.ts", "utf8");
+assert.ok(catalogSrc.includes("tasks: 211") && catalogSrc.includes('"projects" | "customers" | "desk" | "tasks"'), "RLS_MIGRATION.tasks = 211");
+const load = readFileSync("src/lib/permissions/load.ts", "utf8");
+assert.ok(load.includes("tasks: 0") && load.includes('rlsConverted("tasks"'), "probe covers the tasks area");
+const mig = readFileSync("supabase/migrations/211_tasks_rls_my_permission.sql", "utf8");
+assert.ok(mig.includes("function public.tasks_rls_converted()") && /revoke all on function public\.tasks_rls_converted\(\) from public, anon;/.test(mig) && /grant execute on function public\.tasks_rls_converted\(\) to authenticated, service_role;/.test(mig), "marker exists with the 564 grants");
+for (const fn of ["task_hours_totals(uuid[])", "is_time_log_assignee(uuid, uuid)", "my_assignee_statuses()", "task_key_scope_ok(text, uuid, uuid[])"]) {
+  const esc = fn.replace(/[()[\]]/g, "\\$&");
+  assert.ok(new RegExp(`revoke all on function public\\.${esc} from public, anon;`).test(mig) && new RegExp(`grant execute on function public\\.${esc} to authenticated, service_role;`).test(mig), `211 revokes and grants ${fn}`);
+}
+assert.ok(/grant execute on function public\.tasks_guard_update\(\) to authenticated, service_role;/.test(mig), "guard function has the explicit grant");
+assert.ok(mig.includes("needs migration 196") && mig.includes("needs migration 181"), "211 raises without 196 / 181");
+assert.ok(/-- ─── Rollback \(verbatim\)/.test(mig), "211 carries its rollback block");
+// Locked rules the guard must leave alone
+assert.ok(mig.includes("old.kind = 'checklist'") && mig.includes("get_my_is_test_user() and is_test_project(old.project_id)"), "guard bypasses checklist rows and Test Users on test projects");
+const migCode = mig.split("\n").filter((l) => !l.startsWith("--")).join("\n");
+assert.ok(!/(create|drop) policy[^;]*(tasks_checklist|tasks_test|tasks_staff_read|tasks_developer_insert)/i.test(migCode), "211 does not touch the checklist, test-data, read or developer-insert policies");
 
 // ── Wiring ──
 const read = (f: string) => readFileSync(f, "utf8");
@@ -118,5 +151,23 @@ for (const f of ["src/app/(hub)/dashboard/timelogs/_time-logs-content.tsx", "src
 // Locked / untouched in PR 1: marketing/client stay refused by the time-log API, source visibility stays hard-coded.
 assert.ok(/role === "client" \|\| role === "marketing"/.test(tl), "time-log API still refuses marketing/client");
 assert.ok(read("src/app/api/v2/tasks/[taskId]/time-logs/route.ts").includes("SOURCE_VISIBLE_ROLES"), "source visibility stays hard-coded (509e)");
+
+// ── PR 2 wiring ──
+const hours = read("src/lib/tasks/hours-totals.ts");
+assert.ok(hours.includes('"task_hours_totals"') && hours.includes("42883") && hours.includes('.from("time_logs")'), "hours helper uses the RPC and degrades to the direct read before 211");
+for (const f of ["src/app/(hub)/projects/_shared/_get-project-detail-data.ts", "src/app/(hub)/projects-old/[projectId]/_get-project-detail-data.ts", "src/app/api/v2/tasks/[taskId]/subtasks/route.ts"]) {
+  const src = read(f);
+  assert.ok(src.includes("loadTaskHours(") && !/from\("time_logs"\)/.test(src), `${f} reads hours totals through loadTaskHours`);
+}
+const subtasks = read("src/app/api/v2/tasks/[taskId]/subtasks/route.ts");
+assert.ok(/adminClient\s*\.from\("tasks"\)\s*\.update\(\{ assignees/.test(subtasks) && subtasks.includes("canAddSubtask"), "subtask-created assignee append on the parent runs as service role after canAddSubtask");
+const tasklists = read("src/app/api/v2/tasklists/[tasklistId]/route.ts");
+assert.ok(/adminClient\.from\("tasks"\)\.update\(\{ milestone_id/.test(tasklists) && tasklists.includes('.eq("project_id", list.project_id)'), "list phase sync runs as service role, scoped to the list's project");
+const listView = read("src/app/(hub)/projects/_shared/_list-view.tsx");
+assert.ok(!listView.includes("ARRANGERS") && listView.includes('"projects.manage_tasklists"') && listView.includes('"projects.manage_milestones"'), "ARRANGERS replaced by the manage_tasklists / manage_milestones keys");
+assert.ok(/canArrange\.group : canArrange\.phase/.test(read("src/app/(hub)/projects/_shared/_tasks/_use-list-dnd.ts")), "drag validity uses the per-kind key");
+const settings = read("src/app/(hub)/settings/_role-permissions.tsx");
+assert.ok(settings.includes("211 tasks and time logs"), "Settings note names migration 211");
+assert.ok(read("src/app/(hub)/settings/page.tsx").includes("tasks: false"), "Settings page default probe includes tasks");
 
 console.log(`509d tasks permissions: all checks passed (${cells} equivalence cells, ${seeded.length} seed rows)`);

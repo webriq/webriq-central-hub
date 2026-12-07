@@ -88,8 +88,8 @@ export function RolePermissions({ initial, history, migrated, missingText, rlsCo
       <header>
         <h2 id="role-permissions-heading" className="text-[15px] font-semibold text-[#0B1533]">Role permissions</h2>
         <p className="mt-1 text-[13px] text-[#5F6A88]">
-          What each role can do. Admin and Super Admin always have full access. A setting can narrow a role&apos;s default; the Projects
-          actions can also be widened once their RLS migration (201 projects, 203 customers, 208 desk) is applied. Changes apply on each user&apos;s next page load.
+          What each role can do. Admin and Super Admin always have full access. A setting can narrow a role&apos;s default; the Projects, Customers, Desk, Tasks
+          and Time logs actions can also be widened once their RLS migration (201 projects, 203 customers, 208 desk, 211 tasks and time logs) is applied. Changes apply on each user&apos;s next page load.
         </p>
       </header>
 
