@@ -4,6 +4,7 @@ import { loadDecisions, type Decisions } from "./decisions";
 import { loadHolidaySet } from "./measures/data";
 import { loadTicketFacts } from "./measures/inbox-facts";
 import { loadOnTime } from "./measures/ontime";
+import { loadProcess } from "./measures/process";
 import { loadSla } from "./measures/sla";
 import { loadFirstPass } from "./measures/firstpass";
 import { loadRework } from "./measures/rework";
@@ -41,6 +42,7 @@ const LOADERS: Partial<Record<MeasureKey, (period: Period, now: Date, facts: Ret
   firstpass: (p) => loadFirstPass(p),
   rework: (p) => loadRework(p),
   improve: (p) => loadImprove(p),
+  process: (p, now) => loadProcess(p, now),
 };
 
 /** Task 529 — the measures that have a loader (a freeze waits while any of them is unavailable). */

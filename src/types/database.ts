@@ -4743,6 +4743,105 @@ export interface Database {
         };
         Relationships: [];
       };
+      checklist_templates: {
+        Row: {
+          id: string;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          active: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          active?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          work_type?: "support_fix" | "stackshift_i_build" | "general_task";
+          lines?: Json;
+          active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      spot_checks: {
+        Row: {
+          month: string;
+          drawn_at: string;
+          due_on: string;
+          population: number;
+          sample_size: number;
+        };
+        Insert: {
+          month: string;
+          drawn_at?: string;
+          due_on: string;
+          population: number;
+          sample_size: number;
+        };
+        Update: {
+          month?: string;
+          drawn_at?: string;
+          due_on?: string;
+          population?: number;
+          sample_size?: number;
+        };
+        Relationships: [];
+      };
+      spot_check_items: {
+        Row: {
+          id: string;
+          month: string;
+          entity_type: "task" | "inbox" | "project_deliverable";
+          entity_id: string;
+          project_id: string | null;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          auto: Json;
+          results: Json;
+          note: string | null;
+          passed: boolean | null;
+          reviewer_id: string | null;
+          reviewed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          month: string;
+          entity_type: "task" | "inbox" | "project_deliverable";
+          entity_id: string;
+          project_id?: string | null;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          auto?: Json;
+          results?: Json;
+          note?: string | null;
+          passed?: boolean | null;
+          reviewer_id?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          month?: string;
+          entity_type?: "task" | "inbox" | "project_deliverable";
+          entity_id?: string;
+          project_id?: string | null;
+          work_type?: "support_fix" | "stackshift_i_build" | "general_task";
+          lines?: Json;
+          auto?: Json;
+          results?: Json;
+          note?: string | null;
+          passed?: boolean | null;
+          reviewer_id?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
       validation_logs: {
         Row: {
           id: string;
@@ -5201,6 +5300,11 @@ export interface Database {
       };
       set_status_with_acceptance: {
         Args: { p_entity_type: string; p_entity_id: string; p_status: string; p_outcome?: string | null; p_return_reason?: string | null; p_note?: string | null; p_require_outcome?: boolean };
+        Returns: Json;
+      };
+      // Task 525 — migration 229.
+      spot_check_mark_line: {
+        Args: { p_item: string; p_line?: string | null; p_result?: string | null; p_note?: string | null };
         Returns: Json;
       };
       correct_baseline: {
