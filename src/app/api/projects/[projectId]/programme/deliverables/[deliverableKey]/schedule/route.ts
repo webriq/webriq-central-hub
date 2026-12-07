@@ -68,7 +68,7 @@ export async function PATCH(
     const { data: project } = await supabase.from("projects").select("programme_started_at").eq("id", projectId).maybeSingle();
     const startedAt = project?.programme_started_at ?? null;
     // One transaction through apply_programme_dates() (caller's client; the RPC re-checks the role). Logged in deadline_changes with the
-    // reason when the kickoff is confirmed; a plain update while migration 221 is unapplied.
+    // reason when the kickoff is confirmed.
     const saved = await saveDeliverableSchedule(
       supabase,
       projectId,

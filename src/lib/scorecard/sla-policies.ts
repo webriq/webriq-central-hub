@@ -10,7 +10,7 @@ export type SlaPolicies = Record<SlaSeverity, SlaPolicy>;
 
 const TABLE_MISSING = new Set(["42P01", "PGRST205"]);
 
-/** The policies keyed by severity (session client). `null` = migration 218 not applied or no rows → callers show "SLA policy not set up". */
+/** The policies keyed by severity (session client). `null` = no rows, or the table is missing → the SLA measure is "not measured". */
 export async function loadSlaPolicies(client?: SupabaseClient<Database>): Promise<SlaPolicies | null> {
   const db = client ?? (await createClient());
   const { data, error } = await db.from("sla_policies").select("*");

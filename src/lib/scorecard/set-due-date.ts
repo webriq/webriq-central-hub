@@ -9,20 +9,15 @@ export type DueDateEntity = "task" | "ticket" | "project_phase";
 type Db = SupabaseClient<Database>;
 
 export type ApplyDueDateResult =
-  | { ok: true; unavailable: boolean }
+  | { ok: true }
   | { ok: false; status: number; body: { error: string; committed_date?: string | null } };
 
 const ENTITY_TABLE = { task: "tasks", ticket: "tickets", project_phase: "project_phases", project_deliverable: "project_deliverables" } as const;
 
-// Migration 219 not applied yet: the RPC (or a column it needs) is missing. The routes then fall back to the plain update.
-function isMissingRpc(error: { code?: string; message?: string }): boolean {
-  return error.code === "42883" || error.code === "PGRST202" || (error.code === "42703" && /baseline_due_date/.test(error.message ?? ""));
-}
-
-/** The committed date of one entity (baseline + excused extensions), or null before the migration / without a baseline. */
+/** The committed date of one entity (baseline + excused extensions), or null without a baseline or when the read fails. */
 export async function loadCommittedDate(client: Db, entity: DueDateEntity | "project_deliverable", id: string): Promise<string | null> {
   const base = await client.from(ENTITY_TABLE[entity]).select("baseline_due_date").eq("id", id).maybeSingle();
-  if (base.error) return null; // 42703 before the migration
+  if (base.error) return null; // best effort: an extra field of the response, never a reason to fail the save
   const baseline = (base.data as { baseline_due_date?: string | null } | null)?.baseline_due_date ?? null;
   if (!baseline) return null;
   const { data, error } = await client
@@ -34,14 +29,13 @@ export async function loadCommittedDate(client: Db, entity: DueDateEntity | "pro
   return committedDate(baseline, (data ?? []) as DeadlineChangeRow[]);
 }
 
-/** Sets a due date through set_due_date(); `fallbackTable` is the table the old route wrote to (milestones for phases). */
+/** Sets a due date through set_due_date() (caller's client; RLS and the row guards still apply). */
 export async function applyDueDate(
   client: Db,
   entity: DueDateEntity,
   id: string,
   dueDate: string | null,
-  dateChange: DateChangeInput | null,
-  fallbackTable: "tasks" | "tickets" | "milestones"
+  dateChange: DateChangeInput | null
 ): Promise<ApplyDueDateResult> {
   const { error } = await client.rpc("set_due_date", {
     p_entity_type: entity,
@@ -52,12 +46,7 @@ export async function applyDueDate(
     p_linked_task_id: dateChange?.linked_task_id ?? null,
     p_require_reason: DATE_CHANGE_REASON_REQUIRED,
   });
-  if (!error) return { ok: true, unavailable: false };
-  if (isMissingRpc(error)) {
-    // Migration 219 is not applied: behave exactly as before (plain update, nothing logged).
-    const { error: plain } = await client.from(fallbackTable).update({ due_date: dueDate, updated_at: new Date().toISOString() }).eq("id", id);
-    return plain ? { ok: false, status: 400, body: { error: plain.message } } : { ok: true, unavailable: true };
-  }
+  if (!error) return { ok: true };
   if (error.message === "date_change_required") {
     return { ok: false, status: 422, body: { error: "date_change_required", committed_date: await loadCommittedDate(client, entity, id) } };
   }

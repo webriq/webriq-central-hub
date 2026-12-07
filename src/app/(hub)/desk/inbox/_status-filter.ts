@@ -21,8 +21,7 @@ export const ARCHIVED_FILTER_VALUE = "archived";
 export const DELETED_FILTER_VALUE = "deleted";
 
 // "On hold, no reason" (task 533, R3) — tickets on hold with no `hold_reason` (the December clean-up list). Like "Deleted" it is an
-// exclusive view: when selected the list shows ONLY `status = on_hold and hold_reason is null`. Never part of "All". Hidden until
-// migration 220 is applied (no hold_reason column before that).
+// exclusive view: when selected the list shows ONLY `status = on_hold and hold_reason is null`. Never part of "All".
 export const HOLD_NO_REASON_FILTER_VALUE = "on_hold_no_reason";
 
 // Options that are views rather than combinable statuses (mutually exclusive with everything else, kept out of "All").

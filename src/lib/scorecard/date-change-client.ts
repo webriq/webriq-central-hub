@@ -36,19 +36,17 @@ export async function patchDueDate(
   }
 }
 
-/** The baseline / committed date / viewer flags for one entity, or null when unavailable (migration 219 not applied) or on any failure. */
+/** The baseline / committed date / viewer flags for one entity, or null on any failure. */
 export async function loadDeadlineFacts(entity: DueDateEntity, id: string): Promise<DeadlineFacts | null> {
   try {
     const res = await fetch(`/api/v2/deadline-changes?entity_type=${entity}&entity_id=${id}`);
     if (!res.ok) return null;
     const d = (await res.json()) as {
-      unavailable?: boolean;
       baseline_due_date?: string | null;
       committed_date?: string | null;
       viewer_owns_project?: boolean;
       can_correct_baseline?: boolean;
     };
-    if (d.unavailable) return null;
     return {
       baseline: d.baseline_due_date ?? null,
       committed: d.committed_date ?? null,
