@@ -2,6 +2,7 @@
 // enforced admin/pm/super_admin); every step is idempotent (`where project_id = source` / id lists).
 import type { Db } from "./load";
 import type { ProjectData } from "./plan";
+import type { ProgrammeMaps } from "./programme";
 import type { Decisions, Entity, Finding, MergeEvent, MergePlan, MergeStep, MergeSummary, Resolution } from "./types";
 
 export type Ctx = {
@@ -15,6 +16,7 @@ export type Ctx = {
   findings: Map<string, Finding>;
   foldTasks: Map<string, string>; // folded source task → surviving target task
   tasksLeft: Set<string>; // source tasks deliberately left on the archived source
+  programme: ProgrammeMaps; // task 570: source programme row → target programme row (null = none)
 };
 
 export function resolve(ctx: Ctx, entity: Entity, id: string): { r: Resolution; match: string | null } {

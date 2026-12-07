@@ -1,5 +1,6 @@
 // Task 468 — pure plan builder: two ProjectData snapshots in, MergePlan out. No I/O, deterministic.
 import { fileKey, folderPaths, logKey, norm, taskKey } from "./keys";
+import type { ProgrammeIndex } from "./programme";
 import type { Decisions, Entity, EntityCount, Finding, HeadsUp, MergePlan, Resolution } from "./types";
 
 export type TaskRow = { id: string; title: string; status: string; parent_task_id: string | null; tasklist_id: string | null; milestone_id: string | null; kind: string | null; checklist_key: string | null };
@@ -14,6 +15,8 @@ export type ProjectData = {
   tasks: TaskRow[]; tasklists: NamedRow[]; milestones: NamedRow[]; tickets: TicketRow[];
   folders: FolderRow[]; files: FileRow[]; logs: LogRow[];
   memberIds: string[]; noteCount: number; runningTimers: string[]; hasProgramme: boolean;
+  // Task 570: the programme rows (never merged); `tasklists`/`milestones` above exclude them. Absent = none.
+  programme?: ProgrammeIndex;
 };
 
 const FOLD: Resolution[] = ["merge", "keep-both", "skip"];
@@ -38,8 +41,9 @@ export function buildPlan(src: ProjectData, tgt: ProjectData): MergePlan {
 
   // task lists + milestones: same normalized name → fold into the target's
   const tgtLists = named(tgt.tasklists), tgtMs = named(tgt.milestones);
-  const listName = new Map(src.tasklists.map((l) => [l.id, l.name]));
-  const tgtListName = new Map(tgt.tasklists.map((l) => [l.id, l.name]));
+  // programme deliverables are not folded, but their names still key the task-duplicate matching below (a task's list)
+  const listName = new Map([...src.tasklists, ...(src.programme?.deliverables ?? [])].map((l) => [l.id, l.name]));
+  const tgtListName = new Map([...tgt.tasklists, ...(tgt.programme?.deliverables ?? [])].map((l) => [l.id, l.name]));
   for (const l of src.tasklists) {
     const m = tgtLists.get(norm(l.name));
     if (m) findings.push(finding("tasklist", l.id, l.name, "Same task list already exists in the target.", m.id, "merge", FOLD, false));
@@ -96,7 +100,8 @@ export function buildPlan(src: ProjectData, tgt: ProjectData): MergePlan {
   const crossCustomer = src.customerId !== tgt.customerId;
   if (crossCustomer) headsUp.push({ tone: "warn", text: "These projects belong to different customers. Files will be re-assigned to the target's customer." });
   if (src.runningTimers.length) headsUp.push({ tone: "block", text: `${src.runningTimers.length} timer(s) are still running on this project. Stop them before merging.` });
-  if (src.hasProgramme && tgt.hasProgramme) headsUp.push({ tone: "warn", text: "Both projects have a programme timeline. The target's timeline is kept; the source's is not merged." });
+  if (src.hasProgramme && tgt.hasProgramme) headsUp.push({ tone: "warn", text: "Both projects have a programme timeline. The target's is kept; the source's, with its Phase 1 checklist, stays on the archived source. Tasks under the source's programme deliverables move to the matching target deliverable, or lose that link if there is none." });
+  else if (src.hasProgramme) headsUp.push({ tone: "warn", text: "The source has a programme timeline and the target does not. It is not carried over and stays on the archived source; its tasks move without a phase or deliverable link." });
   const dupFiles = findings.filter((f) => f.entity === "file").length;
   if (dupFiles) headsUp.push({ tone: "info", text: `${dupFiles} file${dupFiles > 1 ? "s are" : " is"} an exact duplicate and won't be copied. They stay on the archived source.` });
   const redundant = findings.filter((f) => f.entity === "task" && f.recommended === "merge").length;

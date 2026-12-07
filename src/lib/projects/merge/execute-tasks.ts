@@ -21,21 +21,21 @@ export async function runContainers(ctx: Ctx, step: "tasklists" | "milestones", 
 }
 
 export async function runTasks(ctx: Ctx, listMap: Map<string, string | null>, msMap: Map<string, string | null>) {
-  const { src, tgt } = ctx;
-  const tgtKeys = new Set(tgt.tasks.filter((t) => t.checklist_key).map((t) => t.checklist_key));
+  const { src, tgt, programme } = ctx;
   const fate = new Map<string, string | null>(); // source task → id it lives under afterwards
   const groups = new Map<string, { tl: string | null; ms: string | null; ids: string[] }>();
   const folded: [string, string][] = [];
 
   for (const t of src.tasks) {
     let r = resolve(ctx, "task", t.id);
-    if (t.kind === "checklist") r = { r: tgtKeys.has(t.checklist_key) ? "skip" : "move", match: null }; // never listed; target's row wins
+    if (t.kind === "checklist") r = { r: "skip", match: null }; // never listed; the Phase 1 checklist is programme-owned and stays on the source (task 570)
     if (r.r === "merge" && r.match) { fate.set(t.id, r.match); ctx.foldTasks.set(t.id, r.match); folded.push([t.id, r.match]); ctx.sum.merged++; continue; }
     if (r.r === "skip") { fate.set(t.id, null); ctx.tasksLeft.add(t.id); ctx.sum.skipped++; continue; }
     fate.set(t.id, t.id);
     ctx.sum.moved++;
-    const tl = t.tasklist_id && listMap.has(t.tasklist_id) ? listMap.get(t.tasklist_id)! : t.tasklist_id;
-    const ms = t.milestone_id && msMap.has(t.milestone_id) ? msMap.get(t.milestone_id)! : t.milestone_id;
+    // task 570: containers are never programme rows, so a programme container is re-pointed by identity (or unlinked), never left dangling
+    const tl = !t.tasklist_id ? null : listMap.has(t.tasklist_id) ? listMap.get(t.tasklist_id)! : programme.deliverable.has(t.tasklist_id) ? programme.deliverable.get(t.tasklist_id)! : t.tasklist_id;
+    const ms = !t.milestone_id ? null : msMap.has(t.milestone_id) ? msMap.get(t.milestone_id)! : programme.phase.has(t.milestone_id) ? programme.phase.get(t.milestone_id)! : t.milestone_id;
     const g = groups.get(`${tl}|${ms}`) ?? { tl, ms, ids: [] };
     g.ids.push(t.id);
     groups.set(`${tl}|${ms}`, g);
