@@ -51,14 +51,29 @@ export function useInboxUnreadCount(enabled: boolean): UnreadCount {
       timer = setTimeout(load, REFETCH_DEBOUNCE_MS);
     };
     const supabase = createClient();
-    const channel = supabase
-      .channel(`desk_inbox_unread_${channelSuffix}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "inbox" }, scheduleLoad)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "inbox" }, scheduleLoad)
-      .subscribe();
+    let cancelled = false;
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    // Task 568 — load the session's token into Realtime before joining. The sidebar mounts first on a
+    // hard load; joining before the browser client has read the session sends `phx_join` without an
+    // access token, so RLS on `inbox` drops every change event for this channel. realtime-js pushes a
+    // late token only to channels that have finished joining, so a channel still mid-join stays anon.
+    void supabase.realtime
+      .setAuth()
+      .catch(() => {
+        // No token: join anyway; the badge still refreshes on navigation.
+      })
+      .then(() => {
+        if (cancelled) return;
+        channel = supabase
+          .channel(`desk_inbox_unread_${channelSuffix}`)
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "inbox" }, scheduleLoad)
+          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "inbox" }, scheduleLoad)
+          .subscribe();
+      });
     return () => {
+      cancelled = true;
       if (timer) clearTimeout(timer);
-      supabase.removeChannel(channel);
+      if (channel) supabase.removeChannel(channel);
     };
   }, [enabled, channelSuffix, load]);
 

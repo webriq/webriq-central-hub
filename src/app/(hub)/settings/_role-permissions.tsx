@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ChevronDown, Loader2, Lock, RotateCcw } from "lucide-react";
 import { GRID_ROLES, LOCKED_RULES, PERMISSIONS, validateCell, type PermissionDef, type RlsArea, type Scope } from "@/lib/permissions/catalog";
 import { cn } from "@/lib/utils";
+import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
 
 // Task 508 — Settings › Role permissions. One select per (action, role), limited to the scopes
 // validateCell() accepts (phase 1: narrow-only). Each change PATCHes one cell; the page refresh
@@ -164,7 +165,7 @@ export function RolePermissions({ initial, history, migrated, missingText, rlsCo
                 <li key={h.id} className="py-1.5">
                   <span className="font-medium">{def?.label ?? h.action}</span> · {ROLE_LABEL[h.role] ?? h.role}:{" "}
                   {h.oldScope === h.newScope ? "statuses changed" : `${label(h.oldScope)} → ${label(h.newScope)}`}
-                  <span className="text-[#5F6A88]"> · {h.by} · {new Date(h.at).toLocaleString()}</span>
+                  <span className="text-[#5F6A88]"> · {h.by} · <LocalDateTime iso={h.at} options={DATE_TIME_FULL} /></span>
                 </li>
               );
             })}
