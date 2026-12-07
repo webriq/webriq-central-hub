@@ -4,46 +4,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { sendNewEmail, sendReply } from "@/lib/zoho/mail";
 import { replyOnDirectTicket } from "@/lib/stackshift-support/direct-reply";
-
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-// Same rule the ticket page renders by (page.tsx isHtml). Every writer, Desk imports included,
-// stamps source_meta.contentType, so no tag sniffing — that misread plain text like "<a@b.com>".
-function isHtmlBody(sourceMeta: unknown): boolean {
-  return (sourceMeta as { contentType?: string } | null)?.contentType === "text/html";
-}
-
-const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
-const MAX_RECIPIENTS = 20;
-
-// Validates the optional to/cc/bcc string arrays: trims, lowercases-for-dedupe, and drops an
-// address already present in an earlier list (To beats CC beats BCC) so no one gets it twice.
-function parseRecipients(
-  body: Record<string, unknown>
-): { to: string[] | null; cc: string[]; bcc: string[] } | { error: string } {
-  const seen = new Set<string>();
-  const lists: Record<"to" | "cc" | "bcc", string[] | null> = { to: null, cc: null, bcc: null };
-  for (const field of ["to", "cc", "bcc"] as const) {
-    const raw = body[field];
-    if (raw === undefined) continue;
-    if (!Array.isArray(raw) || raw.some((v) => typeof v !== "string")) {
-      return { error: `"${field}" must be an array of email addresses` };
-    }
-    const list: string[] = [];
-    for (const value of raw as string[]) {
-      const email = value.trim();
-      if (!EMAIL_RE.test(email)) return { error: `Invalid email address: ${email || "(empty)"}` };
-      if (seen.has(email.toLowerCase())) continue;
-      seen.add(email.toLowerCase());
-      list.push(email);
-    }
-    lists[field] = list;
-  }
-  if (seen.size > MAX_RECIPIENTS) return { error: `At most ${MAX_RECIPIENTS} recipients per reply` };
-  return { to: lists.to, cc: lists.cc ?? [], bcc: lists.bcc ?? [] };
-}
+import { escapeHtml, isHtmlBody, messageBodyHtml, parseRecipients } from "@/lib/desk/outbound-mail";
 
 // Mail-client-style quote ("On <date>, <author> wrote:" + blockquote) appended below the reply.
 function withQuotedMessage(
@@ -51,11 +12,7 @@ function withQuotedMessage(
   quoted: { body: string; createdAt: string; isHtml: boolean; author: string }
 ): string {
   const date = new Date(quoted.createdAt).toUTCString();
-  // Stored inline images point at relative, auth-gated Hub routes (inline-images.ts) that a mail
-  // client can't load — swap them for a placeholder rather than send broken-image boxes.
-  const quotedHtml = quoted.isHtml
-    ? quoted.body.replace(/<img\b[^>]*\bsrc=["']\/api\/[^"']*["'][^>]*>/gi, "[image]")
-    : escapeHtml(quoted.body).replace(/\r?\n/g, "<br>");
+  const quotedHtml = messageBodyHtml(quoted.body, quoted.isHtml);
   return (
     `${replyHtml}<br><div>On ${escapeHtml(date)}, ${escapeHtml(quoted.author)} wrote:</div>` +
     `<blockquote style="margin:0 0 0 0.8ex;border-left:1px solid #ccc;padding-left:1ex">${quotedHtml}</blockquote>`

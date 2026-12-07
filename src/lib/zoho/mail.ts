@@ -389,6 +389,8 @@ export async function sendNewEmail(
     from: string;
     subject: string;
     content: string;
+    // Task 572 — refs returned by uploadAttachment(); omitted when empty.
+    attachments?: UploadedAttachment[];
   } & MailRecipients
 ): Promise<{ messageId: string | null }> {
   const accountId = requireAccountId();
@@ -400,6 +402,7 @@ export async function sendNewEmail(
       subject: input.subject,
       content: input.content,
       mailFormat: "html",
+      ...(input.attachments?.length ? { attachments: input.attachments } : {}),
     }),
   });
 
@@ -407,4 +410,23 @@ export async function sendNewEmail(
     throw new Error(`Zoho Mail send failed: HTTP ${res.status} ${await res.text().catch(() => "")}`);
   }
   return parseSendResponse(res);
+}
+
+export type UploadedAttachment = { storeName: string; attachmentPath: string; attachmentName: string };
+
+// Task 572 — Zoho Mail "Upload Attachment": raw bytes in, a store reference out, which a following
+// send passes in `attachments`. The reference is only valid for the account that uploaded it.
+export async function uploadAttachment(fileName: string, bytes: ArrayBuffer): Promise<UploadedAttachment> {
+  const accountId = requireAccountId();
+  const res = await zohoMailFetch(
+    `/api/accounts/${accountId}/messages/attachments?fileName=${encodeURIComponent(fileName)}`,
+    { method: "POST", body: bytes, headers: { "Content-Type": "application/octet-stream" } }
+  );
+  if (!res.ok) {
+    throw new Error(`Zoho Mail attachment upload failed (${fileName}): HTTP ${res.status} ${await res.text().catch(() => "")}`);
+  }
+  const json = await res.json();
+  const data = Array.isArray(json.data) ? json.data[0] : json.data;
+  if (!data?.storeName || !data?.attachmentPath) throw new Error(`Zoho Mail attachment upload returned no reference (${fileName})`);
+  return { storeName: data.storeName, attachmentPath: data.attachmentPath, attachmentName: data.attachmentName ?? fileName };
 }
