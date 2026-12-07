@@ -1,4 +1,5 @@
 import { redirect, notFound } from "next/navigation";
+import { isHoldReason, isMissingHoldColumn } from "@/lib/desk/hold";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
@@ -132,6 +133,14 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   if (unreadError && !isMissingUnreadColumn(unreadError)) {
     console.error("[desk/inbox/[inboxId]] unread lookup failed:", unreadError.message);
   }
+  // Task 533 — why the ticket is on hold, read separately so the page keeps working before migration 220 (42703 → unsupported).
+  const { data: holdRow, error: holdError } = await supabase
+    .from("inbox")
+    .select("hold_reason, hold_note, hold_since")
+    .eq("id", inboxId)
+    .maybeSingle();
+  const holdSupported = !isMissingHoldColumn(holdError);
+  if (holdError && holdSupported) console.error("[desk/inbox/[inboxId]] hold lookup failed:", holdError.message);
   let deletedByName: string | null = null;
   if (deletedRow?.deleted_by) {
     const { data } = await supabase.from("profiles").select("full_name").eq("id", deletedRow.deleted_by).maybeSingle();
@@ -287,6 +296,10 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     deletedAt: deletedRow?.deleted_at ?? null,
     deletedByName,
     unreadCount: unreadRow?.unread_count ?? 0,
+    holdSupported,
+    hold: holdSupported && isHoldReason(holdRow?.hold_reason)
+      ? { reason: holdRow.hold_reason, note: holdRow.hold_note ?? null, since: holdRow.hold_since ?? null }
+      : null,
     abilities,
   };
 

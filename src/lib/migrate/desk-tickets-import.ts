@@ -95,7 +95,7 @@ type TicketRow = {
   sla_due_at: string | null;
   resolved_at: string | null;
   created_at: string | undefined;
-  first_response_at: string | null;
+  first_response_at?: string | null; // never written (task 513, D13)
   ticket_number: number | undefined;
   ticket_id: string | undefined;
   external_id: string;
@@ -229,7 +229,7 @@ export async function importDeskTickets(
       sla_due_at: ticket.dueDate ?? null,
       resolved_at: ticket.closedTime ?? null,
       created_at: ticket.createdTime ?? undefined,
-      first_response_at: ticket.customerResponseTime ?? null,
+      // first_response_at is deliberately not written: first response comes from Hub replies only (task 513, D13).
       ticket_number: zohoNumber,
       ticket_id: zohoNumber != null ? `TKT-${zohoNumber}` : undefined,
       external_id: externalId,

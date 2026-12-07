@@ -2,7 +2,9 @@ import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { asDisplayDay, displayDayToYmd } from "@/lib/programme/calendar";
-import { getProgrammeDeliverable, getProgrammePhase } from "@/lib/programme/store";
+import { getProgrammeDeliverable, getProgrammePhase, saveDeliverableSchedule } from "@/lib/programme/store";
+import { parseDateChange } from "@/lib/scorecard/deadline";
+import { loadCommittedDate } from "@/lib/scorecard/set-due-date";
 
 const WRITE_ROLES = ["admin", "super_admin", "marketing"];
 
@@ -23,6 +25,10 @@ export async function PATCH(
     }
 
     const body = await request.json();
+    // Task 532: after the kickoff is confirmed a LATER day_end needs { reason, note } (422 date_change_required once task 514 enforces it);
+    // earlier or day_start-only changes never do.
+    const dateChange = parseDateChange(body?.date_change);
+    if (!dateChange.ok) return NextResponse.json({ error: dateChange.error }, { status: 400 });
     const phaseNumber = Number(body?.phase_number);
     const dayStart = Number(body?.day_start);
     const dayEnd = Number(body?.day_end);
@@ -61,24 +67,31 @@ export async function PATCH(
     // The derived calendar dates move with the days (null while the programme has no start date).
     const { data: project } = await supabase.from("projects").select("programme_started_at").eq("id", projectId).maybeSingle();
     const startedAt = project?.programme_started_at ?? null;
-    const { data, error } = await supabase
-      .from("project_deliverables")
-      .update({
-        day_start: dayStart,
-        day_end: dayEnd,
-        start_date: startedAt ? displayDayToYmd(startedAt, asDisplayDay(dayStart)) : null,
-        due_date: startedAt ? displayDayToYmd(startedAt, asDisplayDay(dayEnd)) : null,
-      })
-      .eq("id", deliverable.id)
-      .select()
-      .single();
-
-    if (error) {
-      console.error("PATCH .../deliverables/[deliverableKey]/schedule error:", error);
-      return NextResponse.json({ error: "Failed to update deliverable schedule" }, { status: 500 });
+    // One transaction through apply_programme_dates() (caller's client; the RPC re-checks the role). Logged in deadline_changes with the
+    // reason when the kickoff is confirmed; a plain update while migration 221 is unapplied.
+    const saved = await saveDeliverableSchedule(
+      supabase,
+      projectId,
+      deliverable.id,
+      {
+        dayStart,
+        dayEnd,
+        startDate: startedAt ? displayDayToYmd(startedAt, asDisplayDay(dayStart)) : null,
+        dueDate: startedAt ? displayDayToYmd(startedAt, asDisplayDay(dayEnd)) : null,
+      },
+      dateChange.value
+    );
+    if (!saved.ok) {
+      if (saved.failure.status === 500) console.error("PATCH .../deliverables/[deliverableKey]/schedule error:", saved.failure.body.error);
+      return NextResponse.json(saved.failure.body, { status: saved.failure.status });
     }
-
-    return NextResponse.json(data);
+    const { data, error } = await supabase.from("project_deliverables").select("*").eq("id", deliverable.id).single();
+    if (error || !data) {
+      console.error("PATCH .../deliverables/[deliverableKey]/schedule reload error:", error);
+      return NextResponse.json({ error: "Schedule saved, but it could not be reloaded" }, { status: 500 });
+    }
+    const committed_date = await loadCommittedDate(supabase, "project_deliverable", deliverable.id);
+    return NextResponse.json({ ...data, committed_date });
   } catch (err) {
     console.error("PATCH .../deliverables/[deliverableKey]/schedule unexpected error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

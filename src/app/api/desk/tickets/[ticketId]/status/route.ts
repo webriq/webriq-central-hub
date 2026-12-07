@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { deskCan } from "@/lib/desk/permissions";
+import { parseHold } from "@/lib/desk/hold";
 import { enqueueStatusChanged } from "@/lib/stackshift-support/outbox";
 import { dispatchTicketSoon } from "@/lib/stackshift-support/dispatch";
 
@@ -36,17 +37,35 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
   }
 
+  // Task 533 (D12) — On hold needs a reason; waiting_on_client also a note. Any other status ignores `hold`
+  // (migration 220's trigger clears hold_reason / hold_note / hold_since when status leaves on_hold).
+  const parsed = parseHold(status, body.hold);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 422 });
+
   // Task 446 — previous status, for the StackShift `ticket.status_changed` event's from/to.
   const { data: before } = await adminClient.from("inbox").select("status").eq("id", ticketId).maybeSingle();
 
   const isClosed = status === "closed";
   const resolvedAt = isClosed ? new Date().toISOString() : null;
-  const { data, error } = await adminClient
+  const holdPatch = parsed.hold ? { hold_reason: parsed.hold.reason, hold_note: parsed.hold.note } : {};
+  let holdSaved = parsed.hold !== null;
+  let { data, error } = await adminClient
     .from("inbox")
-    .update({ status, resolved_at: resolvedAt })
+    .update({ status, resolved_at: resolvedAt, ...holdPatch })
     .eq("id", ticketId)
     .select("id")
     .maybeSingle();
+  // Migration 220 not applied yet (42703 undefined column): save the status alone; the hold then pauses nothing.
+  if (error?.code === "42703" && parsed.hold) {
+    console.warn("[api/desk/tickets/[ticketId]/status] hold_* columns missing (migration 220 not applied): saving status only");
+    holdSaved = false;
+    ({ data, error } = await adminClient
+      .from("inbox")
+      .update({ status, resolved_at: resolvedAt })
+      .eq("id", ticketId)
+      .select("id")
+      .maybeSingle());
+  }
 
   if (error) {
     console.error("[api/desk/tickets/[ticketId]/status] update failed:", error.message);
@@ -69,5 +88,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json(parsed.hold ? { ok: true, hold_saved: holdSaved } : { ok: true });
 }

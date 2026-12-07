@@ -4,8 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { V2_ROUTES } from "@/config/constants";
 import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import InboxIndex, { type PaginationMeta, type TicketListItem } from "./_inbox-index";
-import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, VIEW_FILTER_VALUES } from "./_status-filter";
+import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES } from "./_status-filter";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
+import { isHoldReason, isMissingHoldColumn } from "@/lib/desk/hold";
 import { countUnreadThreads, isMissingUnreadColumn, NOT_ARCHIVED_OR } from "@/lib/desk/inbox-unread";
 import { resolveContactName, type ContactRow } from "./_resolve";
 import { parseDuplicateOf } from "./_duplicate";
@@ -50,6 +51,7 @@ type TicketRow = {
   requester_email: string | null;
   external_contact_id: string | null;
   status: "open" | "on_hold" | "escalated" | "closed";
+  hold_reason?: string | null; // task 533 — selected only when migration 220 is applied
   created_at: string;
   customers: { company_name: string } | null;
   duplicate_of: unknown; // task 443 — aliased `source_meta->duplicateOf` JSON path, not the whole source_meta
@@ -113,6 +115,8 @@ export default async function DeskInboxPage({
   const archivedChecked = statusSelected.includes(ARCHIVED_FILTER_VALUE);
   // Task 489 — "Deleted" is its own view: only soft-deleted threads, status/archive filters ignored.
   const deletedChecked = statusSelected.includes(DELETED_FILTER_VALUE);
+  // Task 533 — "On hold, no reason" is its own view (status on_hold, no hold_reason); empty until migration 220 is applied.
+  const holdNoReasonChecked = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
   const realStatuses = statusSelected.filter((s) => !VIEW_FILTER_VALUES.includes(s));
   const statusClause = buildStatusOrClause(realStatuses);
   const NO_ROW_ID = "00000000-0000-0000-0000-000000000000";
@@ -122,11 +126,11 @@ export default async function DeskInboxPage({
   // `exclude` is false only when migration 185 isn't applied yet (excludingDeleted re-runs on 42703) — then nothing
   // can be deleted, so the normal view needs no filter and the "Deleted" view is empty. `withUnread` is false only
   // when migration 186 isn't applied yet — then no column to select and nothing is unread.
-  function buildTicketsQuery(exclude: boolean, withUnread: boolean) {
+  function buildTicketsQuery(exclude: boolean, withUnread: boolean, withHold: boolean) {
     let ticketsQuery = supabase
       .from("inbox")
       .select(
-        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name)${withUnread ? ", unread_count" : ""}`,
+        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name)${withUnread ? ", unread_count" : ""}${withHold ? ", hold_reason" : ""}`,
         { count: "exact" }
       )
       .order("created_at", { ascending: false });
@@ -134,13 +138,16 @@ export default async function DeskInboxPage({
 
     if (deletedChecked) {
       ticketsQuery = exclude ? ticketsQuery.not("deleted_at", "is", null) : ticketsQuery.eq("id", NO_ROW_ID);
+    } else if (holdNoReasonChecked) {
+      ticketsQuery = withHold ? ticketsQuery.eq("status", "on_hold").is("hold_reason", null) : ticketsQuery.eq("id", NO_ROW_ID);
+      if (exclude) ticketsQuery = ticketsQuery.is("deleted_at", null);
     } else {
       if (statusSelected.length === 0) {
         // Explicit zero-selection ("uncheck everything") — guaranteed to match no row rather than
         // silently falling back to "all", matching the checkbox's literal state.
         ticketsQuery = ticketsQuery.eq("id", NO_ROW_ID);
-      } else if (statusSelected.length === STATUS_FILTER_OPTIONS.length - 1) {
-        // Every option checked except "Deleted" (incl. "Archived") — no status/archive filter at all.
+      } else if (STATUS_FILTER_OPTIONS.filter((o) => !EXCLUSIVE_ONLY_VALUES.includes(o.value)).every((o) => statusSelected.includes(o.value))) {
+        // Every option checked except the exclusive views "Deleted" / "On hold, no reason" (incl. "Archived") — no status/archive filter at all.
       } else if (archivedChecked) {
         // "Archived" is checked: OR the archived rows in alongside whatever real statuses are
         // selected ("Closed" + "Archived" → all closed; "Archived" alone → every archived ticket).
@@ -166,10 +173,19 @@ export default async function DeskInboxPage({
     return ticketsQuery.range(from, to);
   }
 
-  const runList = (withUnread: boolean) => excludingDeleted((exclude) => buildTicketsQuery(exclude, withUnread));
-  let ticketsRes = await runList(true);
-  const unreadSupported = !isMissingUnreadColumn(ticketsRes.error);
-  if (!unreadSupported) ticketsRes = await runList(false);
+  const runList = (withUnread: boolean, withHold: boolean) => excludingDeleted((exclude) => buildTicketsQuery(exclude, withUnread, withHold));
+  // Task 533 — hold_reason is selected only while migration 220 is applied (a 42703 re-runs without it), like unread (186).
+  let holdSupported = true;
+  let unreadSupported = true;
+  let ticketsRes = await runList(true, true);
+  if (isMissingHoldColumn(ticketsRes.error)) {
+    holdSupported = false;
+    ticketsRes = await runList(true, false);
+  }
+  if (isMissingUnreadColumn(ticketsRes.error)) {
+    unreadSupported = false;
+    ticketsRes = await runList(false, holdSupported);
+  }
   // Task 443 — this page used to swallow query errors (a bad select showed an empty list with no trace).
   if (ticketsRes.error) console.error("[desk/inbox] ticket list query failed:", ticketsRes.error.message);
   const ticketRows = (ticketsRes.data ?? []) as unknown as TicketRow[];
@@ -233,6 +249,7 @@ export default async function DeskInboxPage({
     hasRequesterEmail: !!t.requester_email,
     duplicateOf: parseDuplicateOf(t.duplicate_of, t.id),
     unreadCount: t.unread_count ?? 0,
+    holdReason: isHoldReason(t.hold_reason) ? t.hold_reason : null,
   }));
 
   const paginationMeta: PaginationMeta = {
@@ -246,6 +263,7 @@ export default async function DeskInboxPage({
       tickets={tickets}
       paginationMeta={paginationMeta}
       deletedSupported={ticketsRes.deletedSupported}
+      holdSupported={holdSupported}
       initialUnread={initialUnread}
       canSetStatus={abilities.setStatus}
       canReply={abilities.reply}

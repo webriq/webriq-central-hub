@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, GitPullRequest, ExternalLink, Loader2 } from "lucide-react";
@@ -363,16 +365,19 @@ export default function TaskDetailClient({
                 </Meta>
 
                 <Meta label="Due date">
-                  <input
-                    type="date"
+                  <DueDateInput
+                    entity="task"
+                    entityId={task.id}
+                    label={`${task.display_id ?? "Task"} · ${title}`}
                     value={dueDate}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setDueDate(next);
-                      void saveField({ due_date: next || null });
-                    }}
                     disabled={!perm.canEditDetails}
                     className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                    showCorrection
+                    onSave={async (next, dc) => {
+                      const r = await patchDueDate(`/api/v2/tasks/${task.id}`, next, dc);
+                      if (r === null) setDueDate(next ?? "");
+                      return r;
+                    }}
                   />
                 </Meta>
 

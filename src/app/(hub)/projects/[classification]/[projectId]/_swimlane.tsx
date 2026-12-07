@@ -38,7 +38,7 @@ export default function Swimlane({
   startDate: Date;
   role: string | null;
   canEditSchedule: boolean;
-  onScheduleChange: (phaseNumber: number, deliverableKey: string, dayStart: number, dayEnd: number) => Promise<boolean>;
+  onScheduleChange: (phaseNumber: number, deliverableKey: string, dayStart: number, dayEnd: number) => Promise<boolean | "cancelled">;
   // Chat follow-up to task 244: the shared grid's actual (skip-compressed) column count for this
   // project — defaults to the static 120-reference-day constant for any caller that hasn't been
   // updated to pass a compressed value (none currently; kept for a safe/explicit default).

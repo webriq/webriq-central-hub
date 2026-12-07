@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, PhaseProgrammeStateRow, ProjectDeliverableRow, ProjectPhaseRow } from "@/types/database";
 import { materialiseDates, type DatePatch } from "./programme-dates";
 import { inProgrammeOrder } from "./programme-status";
+import { DATE_CHANGE_REASON_REQUIRED, type DateChangeInput } from "@/lib/scorecard/deadline";
+import { isMissingProgrammeRpc, mapProgrammeRpcError, type ProgrammeRpcFailure } from "./programme-rpc";
 
 // Task 429 (WP1, decision D-A) — the single data-access module for the unified programme tables. Every programme route/loader goes
 // through here instead of hand-writing `.from("customer_phases")` queries. Takes the Supabase client as a parameter: pass the
@@ -66,6 +68,87 @@ export async function rematerialiseProgrammeDates(client: ProgrammeClient, proje
   await apply("project_phases", patches.phases);
   await apply("project_deliverables", patches.deliverables);
   return patches.phases.length + patches.deliverables.length;
+}
+
+export type KickoffSaveResult =
+  | { ok: true; phases_moved: number; deliverables_moved: number; first_confirmation: boolean; unavailable: boolean }
+  | { ok: false; failure: ProgrammeRpcFailure };
+
+type MovedCounts = { phases_moved?: number; deliverables_moved?: number; first_confirmation?: boolean };
+
+/**
+ * Task 532 — saves a kickoff change in ONE transaction through apply_programme_kickoff() (migration 221), called with the CALLER's
+ * client (auth.uid() is real, the RPC checks the role). `materialiseDates` stays the only date maths; the RPC's counts are
+ * authoritative. When the RPC is missing (migration not applied) it behaves exactly as before through `fallbackClient`
+ * (service role: pm can't write programme rows under RLS) and logs a warning.
+ */
+export async function saveProgrammeKickoff(
+  client: ProgrammeClient,
+  fallbackClient: ProgrammeClient,
+  projectId: string,
+  args: { startedAt: string; kickoffYmd: string; dateChange: DateChangeInput | null }
+): Promise<KickoffSaveResult> {
+  const phases = await loadProgramme(client, projectId);
+  const patches = materialiseDates({ programmeStartedAt: args.startedAt, phases, deliverables: phases.flatMap((p) => p.deliverables) });
+  const { data, error } = await client.rpc("apply_programme_kickoff", {
+    p_project_id: projectId,
+    p_started_at: args.startedAt,
+    p_kickoff_date: args.kickoffYmd,
+    p_patches: patches,
+    p_reason: args.dateChange?.reason ?? null,
+    p_note: args.dateChange?.note ?? null,
+    p_require_reason: DATE_CHANGE_REASON_REQUIRED,
+  });
+  if (!error) {
+    const r = (data ?? {}) as MovedCounts;
+    return { ok: true, phases_moved: r.phases_moved ?? 0, deliverables_moved: r.deliverables_moved ?? 0, first_confirmation: !!r.first_confirmation, unavailable: false };
+  }
+  if (!isMissingProgrammeRpc(error)) return { ok: false, failure: mapProgrammeRpcError(error) };
+
+  // TRANSITIONAL fallback (task 532): remove this whole branch and the `fallbackClient` parameter (and adminClient in the kickoff route) once migration 221 is applied.
+  console.warn("[programme kickoff] apply_programme_kickoff is missing (migration 221 not applied): using the batched path, no baseline / log");
+  const upd = await fallbackClient.from("projects").update({ programme_started_at: args.startedAt }).eq("id", projectId);
+  if (upd.error) return { ok: false, failure: { status: 500, body: { error: "Failed to update the kickoff date" } } };
+  try {
+    await rematerialiseProgrammeDates(fallbackClient, projectId, args.startedAt);
+  } catch (err) {
+    console.error("saveProgrammeKickoff fallback rematerialise error:", err);
+    return { ok: false, failure: { status: 500, body: { error: "Kickoff saved, but phase dates failed to update — save again to retry" } } };
+  }
+  const onboard = await fallbackClient.from("project_phases").update({ actual_start_date: args.kickoffYmd }).eq("project_id", projectId).eq("source", "programme").eq("phase_number", 1);
+  if (onboard.error) return { ok: false, failure: { status: 500, body: { error: "Kickoff saved, but the Onboard start date failed to update — save again to retry" } } };
+  return { ok: true, phases_moved: patches.phases.length, deliverables_moved: patches.deliverables.length, first_confirmation: false, unavailable: true };
+}
+
+export type ScheduleSaveResult = { ok: true; unavailable: boolean } | { ok: false; failure: ProgrammeRpcFailure };
+
+/**
+ * Task 532 — saves one deliverable's schedule through apply_programme_dates() (migration 221, caller's client). Missing RPC: plain
+ * update through the same client (as before). `committed_date` is added by the route.
+ */
+export async function saveDeliverableSchedule(
+  client: ProgrammeClient,
+  projectId: string,
+  deliverableId: string,
+  schedule: { dayStart: number; dayEnd: number; startDate: string | null; dueDate: string | null },
+  dateChange: DateChangeInput | null
+): Promise<ScheduleSaveResult> {
+  const patch = { id: deliverableId, start_date: schedule.startDate, due_date: schedule.dueDate, day_start: schedule.dayStart, day_end: schedule.dayEnd };
+  const { error } = await client.rpc("apply_programme_dates", {
+    p_project_id: projectId,
+    p_patches: { deliverables: [patch] },
+    p_reason: dateChange?.reason ?? null,
+    p_note: dateChange?.note ?? null,
+    p_require_reason: DATE_CHANGE_REASON_REQUIRED,
+  });
+  if (!error) return { ok: true, unavailable: false };
+  if (!isMissingProgrammeRpc(error)) return { ok: false, failure: mapProgrammeRpcError(error) };
+  console.warn("[programme schedule] apply_programme_dates is missing (migration 221 not applied): plain update, no baseline / log");
+  const { error: plain } = await client
+    .from("project_deliverables")
+    .update({ day_start: schedule.dayStart, day_end: schedule.dayEnd, start_date: schedule.startDate, due_date: schedule.dueDate })
+    .eq("id", deliverableId);
+  return plain ? { ok: false, failure: { status: 500, body: { error: "Failed to update deliverable schedule" } } } : { ok: true, unavailable: true };
 }
 
 const PAGE = 1000; // PostgREST's default response cap — paginate every multi-project read (CLAUDE.md convention).

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import { Flag, Plus, X, Check, Trash2, Loader2 } from "lucide-react";
 import { type Milestone, formatDueDate, decodeHtmlEntities } from "@/app/(hub)/projects-old/_pm-shared";
 
@@ -86,11 +88,17 @@ export default function MilestoneBar({
                   onBlur={(e) => { if (e.target.value.trim() && e.target.value !== m.name) patchMilestone(m.id, { name: e.target.value.trim() }); }}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px] text-slate-700 outline-none focus:border-slate-400"
                 />
-                <input
-                  type="date"
-                  defaultValue={m.due_date ?? ""}
-                  onChange={(e) => patchMilestone(m.id, { due_date: e.target.value || null })}
+                <DueDateInput
+                  entity="project_phase"
+                  entityId={m.id}
+                  label={decodeHtmlEntities(m.name)}
+                  value={m.due_date}
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px] text-slate-700 outline-none focus:border-slate-400"
+                  onSave={async (next, dc) => {
+                    const r = await patchDueDate(`/api/v2/milestones/${m.id}`, next, dc);
+                    if (r === null) onUpsert({ ...m, due_date: next });
+                    return r;
+                  }}
                 />
                 <div className="flex items-center gap-1">
                   {(["planned", "active", "completed"] as const).map((s) => (

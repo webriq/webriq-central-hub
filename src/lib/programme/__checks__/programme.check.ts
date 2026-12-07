@@ -5,13 +5,13 @@ import { assembleProgramme } from "../store";
 import { assert, type Check } from "./_harness";
 
 const ph = (id: string, n: number, status: ProjectPhaseRow["status"], over: Partial<ProjectPhaseRow> = {}): ProjectPhaseRow => ({
-  id, project_id: "P", external_id: `programme-phase-P-${n}`, name: `Phase ${n}`, description: null, start_date: null, due_date: null, status,
+  id, project_id: "P", external_id: `programme-phase-P-${n}`, name: `Phase ${n}`, description: null, start_date: null, due_date: null, baseline_due_date: null, status,
   position: n, day_start: null, day_end: null, created_by: null, created_at: "", updated_at: "", phase_number: n, owner_label: null,
   actual_start_date: null, actual_completed_date: null, source: "programme", ...over,
 });
 const dl = (id: string, phase_id: string | null, position: number, over: Partial<ProjectDeliverableRow> = {}): ProjectDeliverableRow => ({
   id, project_id: "P", external_id: null, name: id, position, is_default: false, phase_id, day_start: null, day_end: null, created_at: "", updated_at: "",
-  deliverable_key: id, description: null, owner_label: null, start_date: null, due_date: null, status: "pending", completed_at: null, source: "programme", ...over,
+  deliverable_key: id, description: null, owner_label: null, start_date: null, due_date: null, baseline_due_date: null, status: "pending", completed_at: null, source: "programme", ...over,
 });
 const dayRow = (id: string, s: number | null, e: number | null, start_date: string | null = null, due_date: string | null = null) => ({ id, day_start: s, day_end: e, start_date, due_date });
 

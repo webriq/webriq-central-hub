@@ -15,6 +15,9 @@ import type { MessageItem } from "./_conversation-thread";
 import type { ReplyRecipients } from "./_reply-composer";
 import { useAttachmentDeepLink } from "@/app/(hub)/projects/_shared/_use-attachment-deeplink";
 import { duplicateQualifier, type DuplicateOf } from "../_duplicate";
+import { HOLD_REASON_CHIP, HOLD_REASON_LABEL, type HoldReason } from "@/lib/desk/hold";
+import { patchTicketStatus } from "@/lib/desk/status-client";
+import { useHoldReasonDialog } from "@/components/reason-dialog/use-hold-reason-dialog";
 
 // ConversationThread uses DOMPurify to render inbound HTML message bodies, which requires a
 // DOM — same reason recharts is dynamically imported with ssr:false elsewhere in this codebase
@@ -74,6 +77,9 @@ export type TicketDetailData = {
   deletedAt: string | null;
   deletedByName: string | null;
   unreadCount: number; // task 490
+  // Task 533 — why the ticket is on hold (null when it isn't, or has no reason yet). `holdSupported` is false until migration 220.
+  holdSupported: boolean;
+  hold: { reason: HoldReason; note: string | null; since: string | null } | null;
 };
 
 const STATUS_OPTIONS: TicketDetailData["status"][] = ["open", "on_hold", "escalated", "closed"];
@@ -209,6 +215,8 @@ export default function TicketDetail({
   const [status, setStatus] = useState(ticket.status);
   const [statusSaving, setStatusSaving] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [hold, setHold] = useState(ticket.hold);
+  const holdDialog = useHoldReasonDialog();
 
   // Task 489 — restore of a deleted thread (banner). Task 497 replaced the thread Delete with per-message Delete;
   // StackShift-direct threads mirror a ticket in the StackShift app, so their messages can't be deleted.
@@ -294,28 +302,47 @@ export default function TicketDetail({
     setNoteEditorKey((k) => k + 1);
   }
 
+  // Task 533 — putting a ticket On hold (or changing the reason) asks for a reason first; nothing is saved until confirmed.
+  function openHoldDialog(changing: boolean) {
+    holdDialog.open({
+      subject: `${ticket.displayId} · ${ticket.subject}`,
+      initialReason: changing ? (hold?.reason ?? null) : null,
+      initialNote: changing ? (hold?.note ?? "") : "",
+      onSubmit: async (h) => {
+        const r = await patchTicketStatus(ticket.inboxId, "on_hold", h);
+        if (!r.ok) return r.error;
+        setStatus("on_hold");
+        setStatusError(null);
+        if (r.holdSaved === false) {
+          setHold(null);
+          toast.message("Status saved; reason not recorded yet");
+        } else {
+          setHold((prev) => ({ reason: h.reason, note: h.note || null, since: prev && prev.reason === h.reason ? prev.since : new Date().toISOString() }));
+        }
+        router.refresh();
+        return null;
+      },
+    });
+  }
+
   async function handleStatusChange(next: TicketDetailData["status"]) {
+    if (next === "on_hold") {
+      if (status !== "on_hold") openHoldDialog(false);
+      return;
+    }
     const prev = status;
     setStatus(next);
     setStatusSaving(true);
     setStatusError(null);
-    try {
-      const res = await fetch(`/api/desk/tickets/${ticket.inboxId}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: next }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error ?? `HTTP ${res.status}`);
-      }
+    const r = await patchTicketStatus(ticket.inboxId, next);
+    if (r.ok) {
+      setHold(null);
       router.refresh();
-    } catch (e) {
+    } else {
       setStatus(prev);
-      setStatusError(e instanceof Error ? e.message : "Failed to update status");
-    } finally {
-      setStatusSaving(false);
+      setStatusError(r.error);
     }
+    setStatusSaving(false);
   }
 
   // Shared by the Restore button and the "Thread deleted" toast's Undo.
@@ -454,6 +481,32 @@ export default function TicketDetail({
                     ))}
                   </select>
                   {statusError && <div className="text-[11px] text-[#C0392B] mt-1">{statusError}</div>}
+                  {status === "on_hold" && ticket.holdSupported && (
+                    <div className="mt-2 rounded-[8px] bg-[#FFF3D6] px-2.5 py-2 text-[12px] text-[#6B4500]">
+                      {hold ? (
+                        <>
+                          <div className="font-semibold">{HOLD_REASON_LABEL[hold.reason]}</div>
+                          {hold.reason === "waiting_on_client" && hold.since && (
+                            <div>
+                              SLA paused since <LocalDateTime iso={hold.since} options={DATE_TIME_FULL} />
+                            </div>
+                          )}
+                          {hold.note && <div className="mt-1 whitespace-pre-wrap break-words">{hold.note}</div>}
+                        </>
+                      ) : (
+                        <div>On hold with no reason: the SLA clock keeps running.</div>
+                      )}
+                      {ticket.abilities.setStatus && (
+                        <button
+                          type="button"
+                          onClick={() => openHoldDialog(!!hold)}
+                          className="mt-1.5 inline-flex min-h-11 items-center text-[12px] font-semibold text-[#0063D6] underline underline-offset-2 transition-colors hover:text-[#004FAB] focus-visible:outline-2 focus-visible:outline-[#007BFF] md:min-h-0"
+                        >
+                          {hold ? "Change reason" : "Add a reason"}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <div className="text-[11px] text-[#5F6A88] mb-0.5">Created</div>
@@ -534,7 +587,7 @@ export default function TicketDetail({
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-[11px] font-mono text-[#5F6A88]">{ticket.displayId}</span>
-                <Chip tone={STATUS_TONE[status]}>{STATUS_LABELS[status]}</Chip>
+                <Chip tone={STATUS_TONE[status]}>{STATUS_LABELS[status]}{status === "on_hold" && hold ? ` · ${HOLD_REASON_CHIP[hold.reason]}` : ""}</Chip>
               </div>
               <h1 className="font-heading text-[20px] font-bold tracking-[-0.02em] text-[#0B1533]">{ticket.subject}</h1>
               {ticket.duplicateOf && (
@@ -714,6 +767,7 @@ export default function TicketDetail({
           </div>
         </div>
       </div>
+      {holdDialog.dialog}
     </div>
   );
 }

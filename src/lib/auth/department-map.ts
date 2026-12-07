@@ -47,7 +47,8 @@ export const DEPARTMENT_INVITE_ROLES: Record<DepartmentName, ValidRole[]> = {
 // defeat the restriction).
 export const DEPARTMENT_NAV_RESTRICTION: Partial<Record<DepartmentName, string[]>> = {
   // Task 436 — the personal Drive is for every staff member, HR department included.
-  HR: [V2_ROUTES.DASHBOARD_USERS, V2_ROUTES.HR, V2_ROUTES.WIKI, V2_ROUTES.DRIVE],
+  // Task 520 — the Team Performance score is team-wide (R19), so the HR department sees it too.
+  HR: [V2_ROUTES.DASHBOARD_USERS, V2_ROUTES.HR, V2_ROUTES.WIKI, V2_ROUTES.DRIVE, V2_ROUTES.PERFORMANCE],
   Finance: [V2_ROUTES.ORDERS],
 };
 

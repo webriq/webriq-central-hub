@@ -176,6 +176,16 @@ export const PERMISSIONS = [
   { key: "nav.time_logs", area: "Sidebar", label: "Show Time Logs", scopes: ["all", "none"], defaults: allBut("marketing", "client") },
   { key: "nav.hr", area: "Sidebar", label: "Show HR", scopes: ["all", "none"], defaults: allBut("client") },
   { key: "nav.drive", area: "Sidebar", label: "Show Drive", scopes: ["all", "none"], defaults: allBut("client") },
+  // Task 520: the score is team-wide (R19), so every staff role sees the link; the page lands with task 521.
+  { key: "nav.team_performance", area: "Sidebar", label: "Show Team Performance", scopes: ["all", "none"], defaults: allBut("client") },
+
+  // ── Team Performance (task 512; 520 adds the other performance.* keys). Enforced in the database by decide_deadline_change()
+  // (migration 219) as well as by the decision route: the caller must also not own the project nor have recorded the change.
+  // No ceiling: it can be narrowed (pm → none) but not widened. ──
+  { key: "performance.approve_exception", area: "Team Performance", label: "Approve or acknowledge deadline changes", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  // Task 520. Same shape as approve_exception: no ceiling, so a role can be narrowed (pm → none) but never widened.
+  { key: "performance.spot_check", area: "Team Performance", label: "Do the monthly process spot-check", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "performance.verify_improvement", area: "Team Performance", label: "Verify an improvement", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
 ] as const satisfies readonly PermissionDef[];
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];

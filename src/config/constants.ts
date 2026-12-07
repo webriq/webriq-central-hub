@@ -48,6 +48,7 @@ export const V2_ROUTES = {
   ORCHESTRATION_SIMULATE: "/orchestration/simulate",
   WIKI: "/wiki",
   DRIVE: "/drive",
+  PERFORMANCE: "/performance",
   HR: "/hr",
   HR_LEAVE_REQUESTS: "/hr/leave-requests",
   HR_CALENDAR: "/hr/calendar",
@@ -60,6 +61,9 @@ export const V2_ROUTES = {
   AUTH_PENDING: "/auth/pending",
   CALLBACK: "/callback",
 } as const;
+
+// Task 520: the sidebar link to /performance stays hidden until the page exists (task 521 flips this to true).
+export const TEAM_PERFORMANCE_PAGE_LIVE = false;
 
 export const APP_NAME = "WebriQ Central Hub";
 export const APP_VERSION = "0.1.0";

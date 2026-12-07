@@ -7,6 +7,8 @@ import { addProjectMember } from "@/lib/programme/phase-membership";
 import { buildTicketAssigneeSync } from "@/lib/tickets/assignee-sync";
 import { touchProject } from "@/lib/projects/touch-project";
 import { loadPermissions } from "@/lib/permissions/load";
+import { parseDateChange } from "@/lib/scorecard/deadline";
+import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_SEVERITY = ["Show stopper", "Critical", "Major", "Minor", "None"] as const;
@@ -55,12 +57,22 @@ export async function PATCH(
     return NextResponse.json({ error: `Not permitted to edit: ${disallowed.join(", ")}` }, { status: 403 });
   }
 
+  // Task 512 — a due-date change goes through set_due_date() (date + reason in one transaction, logged in deadline_changes;
+  // baseline set once). Whether a later / cleared date needs a reason is DATE_CHANGE_REASON_REQUIRED (src/lib/scorecard/deadline.ts).
+  let dueDateSaved = false;
+  if (perm.canEditDetails && "due_date" in body) {
+    const dc = parseDateChange(body.date_change);
+    if (!dc.ok) return NextResponse.json({ error: dc.error }, { status: 400 });
+    const applied = await applyDueDate(supabase, "ticket", ticketId, body.due_date || null, dc.value, "tickets");
+    if (!applied.ok) return NextResponse.json(applied.body, { status: applied.status });
+    dueDateSaved = true;
+  }
+
   const patch: TicketUpdate = { updated_at: new Date().toISOString() };
 
   if (perm.canEditDetails) {
     if (typeof body.title === "string") patch.title = body.title.trim();
     if ("description" in body) patch.description = body.description?.trim?.() || null;
-    if ("due_date" in body) patch.due_date = body.due_date || null;
     if ("due_time" in body) patch.due_time = body.due_time || null;
     if ("notes" in body) patch.notes = body.notes?.trim?.() || null;
     if ("flag" in body) patch.flag = body.flag?.trim?.() || null;
@@ -115,15 +127,17 @@ export async function PATCH(
     .select()
     .single();
 
-  if (error) {
-    console.error("[api/v2/tickets/[id]] patch failed:", error.message);
-    return NextResponse.json({ error: error.message }, { status: 403 });
-  }
-  if (!data) {
-    return NextResponse.json({ error: "Ticket not found or not permitted" }, { status: 403 });
+  if (error || !data) {
+    if (error) console.error("[api/v2/tickets/[id]] patch failed:", error.message);
+    if (dueDateSaved) {
+      // The date and its reason are already saved together (one transaction); name what was not.
+      const notSaved = Object.keys(patch).filter((k) => k !== "updated_at");
+      return NextResponse.json({ error: "Due date saved, but the other fields were not", saved: ["due_date"], not_saved: notSaved }, { status: 500 });
+    }
+    return NextResponse.json({ error: error?.message ?? "Ticket not found or not permitted" }, { status: 403 });
   }
   touchProject(existingTicket.project_id);
-  return NextResponse.json(data);
+  return NextResponse.json(dueDateSaved ? { ...data, committed_date: await loadCommittedDate(supabase, "ticket", ticketId) } : data);
 }
 
 // DELETE /api/v2/tickets/[ticketId] — `tickets.delete` (pm all, developer own = creator by default); RLS (migration 216) is the second gate.

@@ -7,9 +7,9 @@ import {
   LayoutDashboard, LayoutGrid, Inbox, Cpu, Users,
   Megaphone, BookOpen, HardDrive, Settings, ChevronLeft, ChevronDown,
   Circle, LogOut, Building2, Download, Share, X,
-  Clock, ClipboardList, ListChecks,
+  Clock, ClipboardList, ListChecks, Gauge,
 } from "lucide-react";
-import { DRIVE_LABEL, V2_ROUTES } from "@/config/constants";
+import { DRIVE_LABEL, TEAM_PERFORMANCE_PAGE_LIVE, V2_ROUTES } from "@/config/constants";
 import { isPathAllowedForDepartment } from "@/lib/auth/department-map";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -113,6 +113,10 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
     // route guards and the page's own guard: admin / super_admin / pm only.
     ...(show("nav.orchestration") ? [
       { label: "Orchestration", icon: <Cpu size={18} />,             href: V2_ROUTES.ORCHESTRATION },
+    ] : []),
+    // Team Performance (task 520) — hidden until the page exists (task 521 flips TEAM_PERFORMANCE_PAGE_LIVE).
+    ...(TEAM_PERFORMANCE_PAGE_LIVE && show("nav.team_performance") ? [
+      { label: "Team Performance", icon: <Gauge size={18} />,        href: V2_ROUTES.PERFORMANCE },
     ] : []),
     // Time Logs moved to the "Quick Links" group (task 385) — see quickLinksItems below.
   ];
