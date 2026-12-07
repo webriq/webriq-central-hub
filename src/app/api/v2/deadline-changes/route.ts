@@ -7,7 +7,6 @@ const BASELINE_TABLE = { task: "tasks", ticket: "tickets", project_phase: "proje
 
 // GET /api/v2/deadline-changes?entity_type=&entity_id=  (task 512) — the baseline, the committed date and the change log of one
 // entity. Session client: deadline_changes RLS (migration 219) shows only rows of entities the caller can read, test data included.
-// Before the migration is applied: { items: [], unavailable: true }.
 export async function GET(req: NextRequest) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -27,10 +26,7 @@ export async function GET(req: NextRequest) {
   let projectId: string | null = null;
   if (type !== "project_deliverable") {
     const { data, error } = await supabase.from(BASELINE_TABLE[type]).select("baseline_due_date, project_id").eq("id", entityId).maybeSingle();
-    if (error) {
-      if (error.code === "42703" || error.code === "42P01") return NextResponse.json({ baseline_due_date: null, committed_date: null, items: [], unavailable: true });
-      return NextResponse.json({ error: error.message }, { status: 400 });
-    }
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     baseline = (data as { baseline_due_date?: string | null } | null)?.baseline_due_date ?? null;
     projectId = (data as { project_id?: string | null } | null)?.project_id ?? null;
   }
@@ -49,10 +45,7 @@ export async function GET(req: NextRequest) {
     .eq("entity_type", type)
     .eq("entity_id", entityId)
     .order("recorded_at", { ascending: false });
-  if (error) {
-    if (error.code === "42703" || error.code === "42P01") return NextResponse.json({ baseline_due_date: null, committed_date: null, items: [], unavailable: true });
-    return NextResponse.json({ error: error.message }, { status: 400 });
-  }
+  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   return NextResponse.json({
     baseline_due_date: baseline,
     committed_date: committedDate(baseline, (items ?? []) as DeadlineChangeRow[]),

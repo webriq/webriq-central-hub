@@ -39,7 +39,7 @@ export async function updateTask(
     if (args.due_date !== undefined) {
       const dc = parseDateChange(args.date_change_reason ? { reason: args.date_change_reason, note: args.date_change_note } : undefined);
       if (!dc.ok) throw new Error(dc.error);
-      const applied = await applyDueDate(client, "task", args.task_id, args.due_date || null, dc.value, "tasks");
+      const applied = await applyDueDate(client, "task", args.task_id, args.due_date || null, dc.value);
       if (!applied.ok) {
         if (applied.body.error === "date_change_required") {
           throw new Error(`date_change_required: this task has a committed date (${applied.body.committed_date ?? "unknown"}); pass date_change_reason (scope_change, client_delay or internal) to move it later or clear it`);

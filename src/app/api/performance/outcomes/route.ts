@@ -63,7 +63,6 @@ export async function POST(req: NextRequest) {
     if (error.code === "23505") return NextResponse.json({ error: "That exit already has an outcome" }, { status: 409 });
     if (error.code === "42501") return NextResponse.json({ error: "Only an admin or the project's owner PM can record this outcome" }, { status: 403 });
     if (error.code === "22023") return NextResponse.json({ error: "That is not an exit from for_client_approval" }, { status: 404 });
-    if (error.code === "42P01") return NextResponse.json({ error: "Client outcomes are not available yet" }, { status: 503 });
     console.error("[POST /api/performance/outcomes] failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

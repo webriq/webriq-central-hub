@@ -43,7 +43,7 @@ export type TicketListItem = {
   duplicateOf: DuplicateOf | null;
   // Task 490 — new customer messages since anyone last opened the thread (0 until migration 186).
   unreadCount: number;
-  // Task 533 — why the ticket is on hold (null when not on hold, or no reason, or migration 220 not applied).
+  // Task 533 — why the ticket is on hold (null when not on hold, or no reason).
   holdReason: HoldReason | null;
 };
 
@@ -55,7 +55,6 @@ export default function InboxIndex({
   tickets: initialTickets,
   paginationMeta,
   deletedSupported,
-  holdSupported,
   initialUnread,
   canSetStatus,
   canReply,
@@ -64,8 +63,6 @@ export default function InboxIndex({
   paginationMeta: PaginationMeta;
   // Task 489 — false until migration 185 is applied; the "Deleted" filter option is hidden then.
   deletedSupported: boolean;
-  // Task 533 — false until migration 220 is applied; the "On hold, no reason" filter option is hidden then.
-  holdSupported: boolean;
   // Task 490 — server-rendered unread thread count; the live hook replaces it once loaded.
   initialUnread: UnreadCount;
   // Task 509c — `desk.set_status` / `desk.reply`.
@@ -181,10 +178,9 @@ export default function InboxIndex({
   const isFiltered = (searchParams.get("search")?.trim().length ?? 0) > 0 || !isAllStatusView || unreadOnly;
   const isDeletedView = statusSelected.includes(DELETED_FILTER_VALUE);
   const isNoReasonView = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
-  const statusOptions = deletedSupported
+  const visibleStatusOptions = deletedSupported
     ? STATUS_FILTER_OPTIONS
     : STATUS_FILTER_OPTIONS.filter((o) => o.value !== DELETED_FILTER_VALUE);
-  const visibleStatusOptions = holdSupported ? statusOptions : statusOptions.filter((o) => o.value !== HOLD_NO_REASON_FILTER_VALUE);
 
   return (
     <div onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)} className="h-full overflow-y-auto scrollbar-light">

@@ -48,24 +48,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const isClosed = status === "closed";
   const resolvedAt = isClosed ? new Date().toISOString() : null;
   const holdPatch = parsed.hold ? { hold_reason: parsed.hold.reason, hold_note: parsed.hold.note } : {};
-  let holdSaved = parsed.hold !== null;
-  let { data, error } = await adminClient
+  const { data, error } = await adminClient
     .from("inbox")
     .update({ status, resolved_at: resolvedAt, ...holdPatch })
     .eq("id", ticketId)
     .select("id")
     .maybeSingle();
-  // Migration 220 not applied yet (42703 undefined column): save the status alone; the hold then pauses nothing.
-  if (error?.code === "42703" && parsed.hold) {
-    console.warn("[api/desk/tickets/[ticketId]/status] hold_* columns missing (migration 220 not applied): saving status only");
-    holdSaved = false;
-    ({ data, error } = await adminClient
-      .from("inbox")
-      .update({ status, resolved_at: resolvedAt })
-      .eq("id", ticketId)
-      .select("id")
-      .maybeSingle());
-  }
 
   if (error) {
     console.error("[api/desk/tickets/[ticketId]/status] update failed:", error.message);
@@ -88,5 +76,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
   }
 
-  return NextResponse.json(parsed.hold ? { ok: true, hold_saved: holdSaved } : { ok: true });
+  return NextResponse.json(parsed.hold ? { ok: true, hold_saved: true } : { ok: true });
 }

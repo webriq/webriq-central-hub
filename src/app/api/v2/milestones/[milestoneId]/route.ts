@@ -70,7 +70,7 @@ export async function PATCH(
     if (phase.source === "programme") {
       patch.due_date = dueDate; // task 532 owns programme dates (baseline at kickoff, log); unchanged behaviour until then
     } else {
-      const applied = await applyDueDate(supabase, "project_phase", milestoneId, dueDate, dateChange.value, "milestones");
+      const applied = await applyDueDate(supabase, "project_phase", milestoneId, dueDate, dateChange.value);
       if (!applied.ok) return NextResponse.json(applied.body, { status: applied.status });
       dueDateSaved = true;
     }

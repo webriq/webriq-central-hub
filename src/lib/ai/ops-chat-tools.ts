@@ -190,7 +190,7 @@ export function buildOpsChatTools(ctx: {
           }
           const dc = parseDateChange(date_change_reason ? { reason: date_change_reason, note: date_change_note } : undefined);
           if (!dc.ok) return { error: dc.error };
-          const applied = await applyDueDate(supabase, "task", task_id, due_date || null, dc.value, "tasks");
+          const applied = await applyDueDate(supabase, "task", task_id, due_date || null, dc.value);
           if (!applied.ok) {
             return applied.body.error === "date_change_required"
               ? { error: "date_change_required", committed_date: applied.body.committed_date ?? null, hint: "ask the user why the date moves, then retry with date_change_reason" }

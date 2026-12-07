@@ -1,5 +1,5 @@
 // Task 533 — pure-logic check for src/lib/desk/hold.ts. Run: npx tsx src/lib/desk/hold-reason.check.ts
-import { HOLD_NOTE_MIN, holdNoteError, isHoldReason, isMissingHoldColumn, parseHold } from "./hold";
+import { HOLD_NOTE_MIN, holdNoteError, isHoldReason, parseHold } from "./hold";
 
 let failed = 0;
 function eq(name: string, got: unknown, want: unknown) {
@@ -36,9 +36,6 @@ t("isHoldReason accepts the three", ["waiting_on_client", "third_party", "intern
 t("isHoldReason rejects others", [isHoldReason("on_hold"), isHoldReason(null), isHoldReason(undefined), isHoldReason("")], [false, false, false, false]);
 t("holdNoteError: no reason", holdNoteError(null, long), "hold_reason_required");
 t("holdNoteError: third party no note", holdNoteError("third_party", ""), null);
-t("isMissingHoldColumn: 42703 on hold_reason", isMissingHoldColumn({ code: "42703", message: "column inbox.hold_reason does not exist" }), true);
-t("isMissingHoldColumn: 42703 on hold_note / hold_since", [isMissingHoldColumn({ code: "42703", message: "column hold_note does not exist" }), isMissingHoldColumn({ code: "42703", message: "column inbox.hold_since does not exist" })], [true, true]);
-t("isMissingHoldColumn: other columns / codes / null are not", [isMissingHoldColumn({ code: "42703", message: "column inbox.unread_count does not exist" }), isMissingHoldColumn({ code: "42501", message: "hold_reason" }), isMissingHoldColumn(null), isMissingHoldColumn(undefined)], [false, false, false, false]);
 
 if (failed) { console.error(`${failed} of ${n} FAILED`); process.exit(1); }
 console.log(`533 hold reason: all checks passed (${n} cases)`);

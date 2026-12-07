@@ -1,7 +1,6 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { adminClient } from "@/lib/supabase/admin"; // TRANSITIONAL: only the fallback while migration 221 is unapplied; can go once 221 is applied
 import { saveProgrammeKickoff } from "@/lib/programme/store";
 import { parseDateChange } from "@/lib/scorecard/deadline";
 import { canEditKickoff, kickoffTimestamp, parseKickoffDate } from "@/lib/programme/note-rules";
@@ -49,8 +48,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const startedAt = kickoffTimestamp(parsed.ymd);
     // ONE transaction through apply_programme_kickoff() with the CALLER's client (role checked in the RPC; recorded_by = the person):
     // programme_started_at, phase 1's actual_start_date (the kickoff IS Onboard's start date), every derived date, and on the first
-    // save the confirmation + baselines. A failure changes nothing. adminClient is only the fallback while migration 221 is unapplied.
-    const saved = await saveProgrammeKickoff(supabase, adminClient, projectId, { startedAt, kickoffYmd: parsed.ymd, dateChange: dateChange.value });
+    // save the confirmation + baselines. A failure changes nothing.
+    const saved = await saveProgrammeKickoff(supabase, projectId, { startedAt, kickoffYmd: parsed.ymd, dateChange: dateChange.value });
     if (!saved.ok) return NextResponse.json(saved.failure.body, { status: saved.failure.status });
 
     return NextResponse.json({

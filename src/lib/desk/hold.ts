@@ -46,8 +46,3 @@ export function parseHold(status: string, hold: unknown): ParsedHold {
   if (err || !reason) return { ok: false, error: err ?? "hold_reason_required" };
   return { ok: true, hold: { reason, note: note || null } };
 }
-
-/** Postgres 42703 on a hold_* column: migration 220 is not applied yet (readers retry without the columns). */
-export function isMissingHoldColumn(error: { code?: string; message?: string } | null | undefined): boolean {
-  return error?.code === "42703" && /\bhold_(reason|note|since)\b/.test(error.message ?? "");
-}

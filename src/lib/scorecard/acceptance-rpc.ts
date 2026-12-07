@@ -9,13 +9,8 @@ import { ACCEPTANCE_OUTCOME_REQUIRED, FOR_CLIENT_APPROVAL, mustGiveOutcome, type
 type Db = SupabaseClient<Database>;
 
 export type ApplyStatusResult =
-  | { ok: true; unavailable: boolean }
+  | { ok: true }
   | { ok: false; status: number; body: { error: string } };
-
-// Migration 223 not applied yet: the RPC (or table) is missing. The routes then fall back to the plain status update.
-function isMissingRpc(error: { code?: string; message?: string }): boolean {
-  return error.code === "42883" || error.code === "PGRST202" || error.code === "42P01";
-}
 
 /**
  * Sets a status. `currentStatus` is the row's status BEFORE the change (the route already read it): only a change away from
@@ -35,7 +30,7 @@ export async function applyStatus(
   const leaving = currentStatus === FOR_CLIENT_APPROVAL && nextStatus !== FOR_CLIENT_APPROVAL;
   if (!leaving) {
     const { error } = await client.from(table).update({ status: nextStatus, updated_at: new Date().toISOString() }).eq("id", id);
-    return error ? { ok: false, status: 400, body: { error: error.message } } : { ok: true, unavailable: false };
+    return error ? { ok: false, status: 400, body: { error: error.message } } : { ok: true };
   }
   const { error } = await client.rpc("set_status_with_acceptance", {
     p_entity_type: entity,
@@ -46,11 +41,7 @@ export async function applyStatus(
     p_note: mustGiveOutcome(role) ? acceptance?.note ?? null : null,
     p_require_outcome: ACCEPTANCE_OUTCOME_REQUIRED && mustGiveOutcome(role),
   });
-  if (!error) return { ok: true, unavailable: false };
-  if (isMissingRpc(error)) {
-    const { error: plain } = await client.from(table).update({ status: nextStatus, updated_at: new Date().toISOString() }).eq("id", id);
-    return plain ? { ok: false, status: 400, body: { error: plain.message } } : { ok: true, unavailable: true };
-  }
+  if (!error) return { ok: true };
   if (error.message === "acceptance_required") return { ok: false, status: 422, body: { error: "acceptance_required" } };
   if (error.message === "entity_not_found") return { ok: false, status: 404, body: { error: "Not found" } };
   if (error.code === "42501") return { ok: false, status: 403, body: { error: error.message } };

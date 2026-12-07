@@ -77,8 +77,7 @@ export type TicketDetailData = {
   deletedAt: string | null;
   deletedByName: string | null;
   unreadCount: number; // task 490
-  // Task 533 — why the ticket is on hold (null when it isn't, or has no reason yet). `holdSupported` is false until migration 220.
-  holdSupported: boolean;
+  // Task 533 — why the ticket is on hold (null when it isn't, or has no reason yet).
   hold: { reason: HoldReason; note: string | null; since: string | null } | null;
 };
 
@@ -481,7 +480,7 @@ export default function TicketDetail({
                     ))}
                   </select>
                   {statusError && <div className="text-[11px] text-[#C0392B] mt-1">{statusError}</div>}
-                  {status === "on_hold" && ticket.holdSupported && (
+                  {status === "on_hold" && (
                     <div className="mt-2 rounded-[8px] bg-[#FFF3D6] px-2.5 py-2 text-[12px] text-[#6B4500]">
                       {hold ? (
                         <>

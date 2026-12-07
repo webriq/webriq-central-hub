@@ -64,7 +64,7 @@ export async function PATCH(
   if (perm.canEditDetails && "due_date" in body) {
     const dc = parseDateChange(body.date_change);
     if (!dc.ok) return NextResponse.json({ error: dc.error }, { status: 400 });
-    const applied = await applyDueDate(supabase, "task", taskId, body.due_date || null, dc.value, "tasks");
+    const applied = await applyDueDate(supabase, "task", taskId, body.due_date || null, dc.value);
     if (!applied.ok) return NextResponse.json(applied.body, { status: applied.status });
     dueDateSaved = true;
   }

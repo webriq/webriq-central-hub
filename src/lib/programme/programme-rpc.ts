@@ -1,13 +1,8 @@
-// Task 532 — maps the errors of apply_programme_kickoff() / apply_programme_dates() (migration 221) to HTTP responses and detects
-// "migration 221 not applied" so the routes can fall back to today's writes. Shared by the kickoff and schedule routes.
+// Task 532 — maps the errors of apply_programme_kickoff() / apply_programme_dates() (migration 221) to HTTP responses. Shared by the
+// kickoff and schedule routes.
 
 export type ProgrammeRpcError = { code?: string; message?: string };
 export type ProgrammeRpcFailure = { status: number; body: { error: string; committed_date?: string | null } };
-
-/** RPC (or a column it needs) missing: migration 221 is not applied. */
-export function isMissingProgrammeRpc(error: ProgrammeRpcError): boolean {
-  return error.code === "42883" || error.code === "PGRST202";
-}
 
 /** The RPC's own error messages -> status + body. Anything unknown is a 500 with a generic message. */
 export function mapProgrammeRpcError(error: ProgrammeRpcError): ProgrammeRpcFailure {
