@@ -1243,6 +1243,7 @@ export interface Database {
           tags: string[] | null;
           owner_name: string | null;
           programme_started_at: string | null;
+          kickoff_confirmed_at: string | null;
           delay_note: string | null;
           delay_note_updated_at: string | null;
           delay_note_updated_by: string | null;
@@ -1286,6 +1287,7 @@ export interface Database {
           tags?: string[] | null;
           owner_name?: string | null;
           programme_started_at?: string | null;
+          kickoff_confirmed_at?: string | null;
           delay_note?: string | null;
           delay_note_updated_at?: string | null;
           delay_note_updated_by?: string | null;
@@ -1329,6 +1331,7 @@ export interface Database {
           tags?: string[] | null;
           owner_name?: string | null;
           programme_started_at?: string | null;
+          kickoff_confirmed_at?: string | null;
           delay_note?: string | null;
           delay_note_updated_at?: string | null;
           delay_note_updated_by?: string | null;
@@ -2560,6 +2563,7 @@ export interface Database {
           owner_label: string | null;
           start_date: string | null;
           due_date: string | null;
+          baseline_due_date: string | null;
           status: "pending" | "in_progress" | "done";
           completed_at: string | null;
           source: "manual" | "programme" | "zoho_import";
@@ -2581,6 +2585,7 @@ export interface Database {
           owner_label?: string | null;
           start_date?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           status?: "pending" | "in_progress" | "done";
           completed_at?: string | null;
           source?: "manual" | "programme" | "zoho_import";
@@ -2601,6 +2606,7 @@ export interface Database {
           owner_label?: string | null;
           start_date?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           status?: "pending" | "in_progress" | "done";
           completed_at?: string | null;
           source?: "manual" | "programme" | "zoho_import";
@@ -5106,6 +5112,14 @@ export interface Database {
       decide_deadline_change: {
         Args: { p_id: number; p_decision: string; p_note?: string | null };
         Returns: undefined;
+      };
+      apply_programme_kickoff: {
+        Args: { p_project_id: string; p_started_at: string; p_kickoff_date: string; p_patches: Json; p_reason?: string | null; p_note?: string | null; p_require_reason?: boolean };
+        Returns: Json;
+      };
+      apply_programme_dates: {
+        Args: { p_project_id: string; p_patches: Json; p_reason?: string | null; p_note?: string | null; p_require_reason?: boolean };
+        Returns: Json;
       };
       add_deadline_reason: {
         Args: { p_id: number; p_reason: string; p_note?: string | null; p_linked_task_id?: string | null };

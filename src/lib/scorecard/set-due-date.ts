@@ -12,7 +12,7 @@ export type ApplyDueDateResult =
   | { ok: true; unavailable: boolean }
   | { ok: false; status: number; body: { error: string; committed_date?: string | null } };
 
-const ENTITY_TABLE = { task: "tasks", ticket: "tickets", project_phase: "project_phases" } as const;
+const ENTITY_TABLE = { task: "tasks", ticket: "tickets", project_phase: "project_phases", project_deliverable: "project_deliverables" } as const;
 
 // Migration 219 not applied yet: the RPC (or a column it needs) is missing. The routes then fall back to the plain update.
 function isMissingRpc(error: { code?: string; message?: string }): boolean {
@@ -20,7 +20,7 @@ function isMissingRpc(error: { code?: string; message?: string }): boolean {
 }
 
 /** The committed date of one entity (baseline + excused extensions), or null before the migration / without a baseline. */
-export async function loadCommittedDate(client: Db, entity: DueDateEntity, id: string): Promise<string | null> {
+export async function loadCommittedDate(client: Db, entity: DueDateEntity | "project_deliverable", id: string): Promise<string | null> {
   const base = await client.from(ENTITY_TABLE[entity]).select("baseline_due_date").eq("id", id).maybeSingle();
   if (base.error) return null; // 42703 before the migration
   const baseline = (base.data as { baseline_due_date?: string | null } | null)?.baseline_due_date ?? null;
