@@ -5,7 +5,7 @@ import { assembleProgramme } from "../store";
 import { assert, type Check } from "./_harness";
 
 const ph = (id: string, n: number, status: ProjectPhaseRow["status"], over: Partial<ProjectPhaseRow> = {}): ProjectPhaseRow => ({
-  id, project_id: "P", external_id: `programme-phase-P-${n}`, name: `Phase ${n}`, description: null, start_date: null, due_date: null, status,
+  id, project_id: "P", external_id: `programme-phase-P-${n}`, name: `Phase ${n}`, description: null, start_date: null, due_date: null, baseline_due_date: null, status,
   position: n, day_start: null, day_end: null, created_by: null, created_at: "", updated_at: "", phase_number: n, owner_label: null,
   actual_start_date: null, actual_completed_date: null, source: "programme", ...over,
 });

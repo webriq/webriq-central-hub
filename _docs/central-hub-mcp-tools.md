@@ -14,7 +14,7 @@ Scope catalog (`MCP_SCOPES`, `MCP_SCOPE_DESCRIPTIONS`) lives in `src/lib/mcp/sco
 | `list_open_tasks` | `tasks:read` | admin, super_admin, pm, developer | List open (not completed) tasks for a project by `project_id` |
 | `list_tasks` | `tasks:manage` | admin, super_admin, pm | List hub tasks across all projects, with status/priority filters |
 | `create_task` | `tasks:manage` | admin, super_admin, pm | Create a new task in a project |
-| `update_task` | `tasks:manage` | admin, super_admin, pm | Update task title/description/priority/labels/due date/milestone (not status) |
+| `update_task` | `tasks:manage` | admin, super_admin, pm | Update task title/description/priority/labels/due date/milestone (not status). The due date goes through `set_due_date()` (task 512): optional `date_change_reason` (`scope_change` / `client_delay` / `internal`) and `date_change_note` are logged with the change in `deadline_changes`; once the Hub enforces reasons (task 514), moving a baselined task's date later or clearing it without a reason returns the tool error `date_change_required`. Until then it is saved and logged with no reason (unexplained, never excused). The response adds `committed_date` when a due date was sent |
 | `update_task_status` | `tasks:manage` | admin, super_admin, pm | Update a task's status |
 | `assign_task` | `tasks:manage` | admin, super_admin, pm | Set or replace a task's assignees |
 | `list_assignable_users` | `tasks:manage` | admin, super_admin, pm | List hub users to resolve names → user IDs before assigning |

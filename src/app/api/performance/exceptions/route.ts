@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
+import { manilaDate } from "@/lib/scorecard/deadline";
+
+const PAGE_MAX = 100;
+type Entity = { title: string | null; project_id: string | null; baseline: string | null };
+
+// GET /api/performance/exceptions?status=pending|all&page=&pageSize= (tasks 512 / 526) — deadline changes, newest first, with the
+// entity, its project, the reason, from → to, recorded_at, the before / after-deadline flag, the decision and whether the caller may
+// decide (`can_decide`, `blocked_reason` own_project | own_change | null). Session client: deadline_changes RLS (migration 219)
+// already limits rows to entities the caller can open, test data included, so nothing from a hidden project is ever returned
+// (R19; no viewerProjectFilter needed). `pending` = undecided, excluding baseline_correction rows (audit only).
+// Also lists inbox tickets on hold with no reason (R3) as `kind: "hold_reason_missing"` rows; that needs inbox.hold_reason (task 533),
+// so until then there are none. Before migration 219: { items: [], unavailable: true }.
+export async function GET(req: NextRequest) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  if (!["admin", "super_admin", "pm", "developer"].includes(profile?.role ?? "")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+  const sp = req.nextUrl.searchParams;
+  const pendingOnly = sp.get("status") !== "all";
+  const page = Math.max(1, parseInt(sp.get("page") ?? "1", 10) || 1);
+  const pageSize = Math.min(PAGE_MAX, Math.max(1, parseInt(sp.get("pageSize") ?? "25", 10) || 25));
+  const from = (page - 1) * pageSize;
+
+  let q = supabase.from("deadline_changes").select("*", { count: "exact" }).order("recorded_at", { ascending: false }).range(from, from + pageSize - 1);
+  if (pendingOnly) q = q.is("decision", null).or("reason.is.null,reason.neq.baseline_correction");
+  const { data: rows, count, error } = await q;
+  if (error) {
+    if (error.code === "42P01" || error.code === "42703") return NextResponse.json({ items: [], unavailable: true });
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  }
+
+  // Entities the caller can read (session client): title, project, baseline.
+  const ids = (type: string) => [...new Set((rows ?? []).filter((r) => r.entity_type === type).map((r) => r.entity_id))];
+  const [tasks, tickets, phases, deliverables] = await Promise.all([
+    ids("task").length ? supabase.from("tasks").select("id, title, project_id, baseline_due_date").in("id", ids("task")) : { data: [] },
+    ids("ticket").length ? supabase.from("tickets").select("id, title, project_id, baseline_due_date").in("id", ids("ticket")) : { data: [] },
+    ids("project_phase").length ? supabase.from("project_phases").select("id, name, project_id, baseline_due_date").in("id", ids("project_phase")) : { data: [] },
+    ids("project_deliverable").length ? supabase.from("project_deliverables").select("id, name, project_id").in("id", ids("project_deliverable")) : { data: [] },
+  ]);
+  const entity = new Map<string, Entity>();
+  for (const t of (tasks.data ?? []) as { id: string; title: string; project_id: string | null; baseline_due_date: string | null }[]) entity.set(`task:${t.id}`, { title: t.title, project_id: t.project_id, baseline: t.baseline_due_date });
+  for (const t of (tickets.data ?? []) as { id: string; title: string; project_id: string | null; baseline_due_date: string | null }[]) entity.set(`ticket:${t.id}`, { title: t.title, project_id: t.project_id, baseline: t.baseline_due_date });
+  for (const p of (phases.data ?? []) as { id: string; name: string; project_id: string; baseline_due_date: string | null }[]) entity.set(`project_phase:${p.id}`, { title: p.name, project_id: p.project_id, baseline: p.baseline_due_date });
+  for (const d of (deliverables.data ?? []) as { id: string; name: string; project_id: string }[]) entity.set(`project_deliverable:${d.id}`, { title: d.name, project_id: d.project_id, baseline: null });
+
+  const projectIds = [...new Set([...entity.values()].map((e) => e.project_id).filter((v): v is string => !!v))];
+  const [projects, owned] = await Promise.all([
+    projectIds.length ? supabase.from("projects").select("id, name").in("id", projectIds) : { data: [] },
+    projectIds.length ? supabase.from("project_members").select("project_id").eq("user_id", user.id).eq("is_owner", true).in("project_id", projectIds) : { data: [] },
+  ]);
+  const projectName = new Map(((projects.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
+  const ownedProjects = new Set(((owned.data ?? []) as { project_id: string }[]).map((m) => m.project_id));
+  const hasKey = can(await loadPermissions(profile?.role), "performance.approve_exception") !== "none";
+  const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
+
+  const items = (rows ?? []).map((r) => {
+    const e = entity.get(`${r.entity_type}:${r.entity_id}`);
+    const baseline = e?.baseline ?? null;
+    const inTime = !!(baseline && r.reason_set_at && manilaDate(r.reason_set_at) <= baseline);
+    const decidable = !r.decision && !!r.reason && r.reason !== "baseline_correction";
+    const blocked: "own_project" | "own_change" | null =
+      e?.project_id && ownedProjects.has(e.project_id) ? "own_project" : r.recorded_by === user.id ? "own_change" : null;
+    const needsAdmin = !e?.project_id && !isAdmin;
+    return {
+      kind: "deadline_change" as const,
+      ...r,
+      entity_title: e?.title ?? null,
+      project_id: e?.project_id ?? null,
+      project_name: e?.project_id ? projectName.get(e.project_id) ?? null : null,
+      baseline_due_date: baseline,
+      logged_before_deadline: r.reason_set_at ? inTime : null,
+      needs_reason: !r.reason,
+      can_decide: hasKey && decidable && !blocked && !needsAdmin,
+      blocked_reason: decidable && hasKey ? blocked : null,
+    };
+  });
+
+  // R3 — inbox tickets on hold with no reason (needs inbox.hold_reason from task 533; 42703 → none).
+  let holdRows: { id: string; subject: string; customer_id: string | null }[] = [];
+  if (page === 1 && pendingOnly) {
+    const hold = await supabase.from("inbox").select("id, subject, customer_id").eq("status", "on_hold").filter("hold_reason", "is", null).limit(PAGE_MAX);
+    if (!hold.error) holdRows = (hold.data ?? []) as typeof holdRows;
+  }
+  const holdItems = holdRows.map((h) => ({ kind: "hold_reason_missing" as const, entity_type: "inbox" as const, entity_id: h.id, entity_title: h.subject, customer_id: h.customer_id }));
+
+  return NextResponse.json({ items: [...holdItems, ...items], total: count ?? items.length, page, pageSize });
+}

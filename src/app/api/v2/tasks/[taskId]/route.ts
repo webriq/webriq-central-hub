@@ -6,6 +6,8 @@ import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { addProjectMember } from "@/lib/programme/phase-membership";
 import { touchProject } from "@/lib/projects/touch-project";
 import { loadPermissions } from "@/lib/permissions/load";
+import { parseDateChange } from "@/lib/scorecard/deadline";
+import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_PRIORITY = ["low", "normal", "high", "critical"] as const;
@@ -54,13 +56,23 @@ export async function PATCH(
     return NextResponse.json({ error: `Not permitted to edit: ${disallowed.join(", ")}` }, { status: 403 });
   }
 
+  // Task 512 — a due-date change goes through set_due_date() (date + reason in one transaction, logged in deadline_changes;
+  // baseline set once). Whether a later / cleared date needs a reason is DATE_CHANGE_REASON_REQUIRED (src/lib/scorecard/deadline.ts).
+  let dueDateSaved = false;
+  if (perm.canEditDetails && "due_date" in body) {
+    const dc = parseDateChange(body.date_change);
+    if (!dc.ok) return NextResponse.json({ error: dc.error }, { status: 400 });
+    const applied = await applyDueDate(supabase, "task", taskId, body.due_date || null, dc.value, "tasks");
+    if (!applied.ok) return NextResponse.json(applied.body, { status: applied.status });
+    dueDateSaved = true;
+  }
+
   const patch: TaskUpdate = { updated_at: new Date().toISOString() };
 
   if (perm.canEditDetails) {
     if (typeof body.title === "string") patch.title = body.title.trim();
     if ("description" in body) patch.description = body.description?.trim?.() || null;
     if ("milestone_id" in body) patch.milestone_id = body.milestone_id || null;
-    if ("due_date" in body) patch.due_date = body.due_date || null;
     // Task 338 — `start_date` and `estimate_hours` were already being sent by the Task Detail
     // page (`_task-detail.tsx`) but were silently dropped here (never mapped into `patch`),
     // so those edits no-op'd. Also surface `start_time` / `due_time` / `notes` (task 274's
@@ -110,16 +122,18 @@ export async function PATCH(
     .select()
     .single();
 
-  if (error) {
-    console.error("[api/v2/tasks/[id]] patch failed:", error.message);
-    return NextResponse.json({ error: error.message }, { status: 403 });
-  }
-  if (!data) {
-    return NextResponse.json({ error: "Task not found or not permitted" }, { status: 403 });
+  if (error || !data) {
+    if (error) console.error("[api/v2/tasks/[id]] patch failed:", error.message);
+    if (dueDateSaved) {
+      // The date and its reason are already saved together (one transaction); name what was not.
+      const notSaved = Object.keys(patch).filter((k) => k !== "updated_at");
+      return NextResponse.json({ error: "Due date saved, but the other fields were not", saved: ["due_date"], not_saved: notSaved }, { status: 500 });
+    }
+    return NextResponse.json({ error: error?.message ?? "Task not found or not permitted" }, { status: 403 });
   }
   // Task 417 — a position-only PATCH is cosmetic board reordering, not work on the project.
   if (Object.keys(body).some((k) => k !== "position")) touchProject(existingTask.project_id);
-  return NextResponse.json(data);
+  return NextResponse.json(dueDateSaved ? { ...data, committed_date: await loadCommittedDate(supabase, "task", taskId) } : data);
 }
 
 // DELETE /api/v2/tasks/[taskId]  — delete (cascades subtasks). Task 509d: `tasks.delete` (defaults: pm all, developer
