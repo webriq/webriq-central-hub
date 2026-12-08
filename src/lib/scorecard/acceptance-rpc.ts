@@ -1,7 +1,7 @@
 // Task 523 — the one server-side path that changes a task / ticket STATUS when the work may be leaving for_client_approval.
 // Calls set_status_with_acceptance() (migration 223) through the CALLER's client, so RLS and the tasks / tickets guards still judge the
 // write, and the outcome is written in the same transaction as the status. Whether a pm / admin MUST give the outcome is
-// ACCEPTANCE_OUTCOME_REQUIRED (acceptance.ts, off until the UI asks for it). Other fields of the same PATCH are written by the route afterwards.
+// ACCEPTANCE_OUTCOME_REQUIRED (acceptance.ts). Other fields of the same PATCH are written by the route afterwards.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { ACCEPTANCE_OUTCOME_REQUIRED, FOR_CLIENT_APPROVAL, mustGiveOutcome, type AcceptanceInput } from "@/lib/scorecard/acceptance";

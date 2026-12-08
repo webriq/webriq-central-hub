@@ -7,10 +7,11 @@
 
 /**
  * The one switch for "a PM / admin leaving for_client_approval must give the client's outcome".
+ * true (task 584) = an exit without an outcome is refused (422 acceptance_required); every status writer asks first (developers never are).
  * false = capture only (task 523): the status saves; an exit without an outcome is listed as "missing" for the project PM to record.
- * Flipped to true in a separate change once every status-changing UI asks for the outcome. Routes, MCP and ops-chat read it from here.
+ * Routes, MCP and ops-chat read it from here, so turning it off again is this one line.
  */
-export const ACCEPTANCE_OUTCOME_REQUIRED = false;
+export const ACCEPTANCE_OUTCOME_REQUIRED = true;
 
 export const ACCEPTANCE_OUTCOMES = ["accepted", "accepted_minor", "major_correction", "new_request"] as const;
 export type AcceptanceOutcome = (typeof ACCEPTANCE_OUTCOMES)[number];

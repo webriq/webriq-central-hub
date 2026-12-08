@@ -11,7 +11,7 @@ const B = "2027-01-15"; // baseline
 const row = (o: Partial<DeadlineChangeRow> & { reason_set_at: string | null }): DeadlineChangeRow =>
   ({ reason: "client_delay", decision: "approve", recorded_at: o.reason_set_at ?? "2027-01-01T00:00:00Z", new_date: "2027-01-25", ...o });
 
-eq("capture-only phase: reason is not required yet", DATE_CHANGE_REASON_REQUIRED, false);
+eq("switch is on (task 584): a later or cleared date needs a reason", DATE_CHANGE_REASON_REQUIRED, true);
 
 // Manila day boundaries (UTC+8): 2027-01-15 23:59 Manila = 15:59Z; 2027-01-16 00:01 Manila = 2027-01-15T16:01Z.
 eq("manilaDate: 23:59 Manila", manilaDate("2027-01-15T15:59:00Z"), "2027-01-15");

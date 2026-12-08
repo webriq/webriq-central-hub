@@ -3,10 +3,11 @@
 
 /**
  * The one switch for "a later or cleared due date on a baselined row needs a reason".
- * false = capture only (task 512): the change is saved and logged with reason null (= unexplained, never excused).
- * Task 514 flips this to true when the reason dialog ships; every route, MCP and ops-chat path reads it from here.
+ * true (task 584) = a later or cleared date on a baselined row is refused (422 date_change_required) without a reason; every dialog asks first.
+ * false = capture only (task 512): the change is saved and logged with reason null (= unexplained, never excused). Every route, MCP and
+ * ops-chat path reads it from here, so turning it off again is this one line.
  */
-export const DATE_CHANGE_REASON_REQUIRED = false;
+export const DATE_CHANGE_REASON_REQUIRED = true;
 
 export const DATE_CHANGE_REASONS = ["scope_change", "client_delay", "internal"] as const;
 export type DateChangeReason = (typeof DATE_CHANGE_REASONS)[number];

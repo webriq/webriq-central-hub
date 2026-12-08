@@ -10,7 +10,7 @@ function eq(name: string, got: unknown, want: unknown) {
 }
 const r = (outcome: ReviewLite["outcome"], submission_no = 1, return_reason: ReviewLite["return_reason"] = null): ReviewLite => ({ outcome, return_reason, submission_no });
 
-eq("switch is off until the UI ships", ACCEPTANCE_OUTCOME_REQUIRED, false);
+eq("switch is on (task 584)", ACCEPTANCE_OUTCOME_REQUIRED, true);
 
 // D4: a rework drops both measures
 const mix = [r("accepted"), r("accepted_minor"), r("major_correction", 1, "not_as_instructed"), r("major_correction", 1, "client_changed"), r("major_correction", 1, "new_scope")];
