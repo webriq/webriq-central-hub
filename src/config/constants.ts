@@ -62,8 +62,9 @@ export const V2_ROUTES = {
   CALLBACK: "/callback",
 } as const;
 
-// Task 520: the sidebar link to /performance stays hidden until the page exists (task 521 flips this to true).
-export const TEAM_PERFORMANCE_PAGE_LIVE = false;
+// Task 520: the sidebar group for /performance. Task 580 (2026-12-08, Allen) turns it on; who sees it is the
+// "nav.team_performance" role permission in Settings (PMs and admins only during the December trial).
+export const TEAM_PERFORMANCE_PAGE_LIVE = true;
 
 export const APP_NAME = "WebriQ Central Hub";
 export const APP_VERSION = "0.1.0";
