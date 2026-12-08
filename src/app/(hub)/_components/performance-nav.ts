@@ -10,7 +10,7 @@ export const PERFORMANCE_CHILDREN: readonly PerformanceNavChild[] = [
   { key: "overview", label: "Overview", href: V2_ROUTES.PERFORMANCE, live: true },
   { key: "escalations", label: "Escalations", href: `${V2_ROUTES.PERFORMANCE}/escalations`, live: false },
   { key: "exceptions", label: "Exceptions", href: `${V2_ROUTES.PERFORMANCE}/exceptions`, live: false },
-  { key: "spot-checks", label: "Spot-checks", href: `${V2_ROUTES.PERFORMANCE}/spot-checks`, live: false },
+  { key: "spot-checks", label: "Spot-checks", href: `${V2_ROUTES.PERFORMANCE}/spot-checks`, live: true },
   { key: "improvements", label: "Improvements", href: `${V2_ROUTES.PERFORMANCE}/improvements`, live: false },
   { key: "quarters", label: "Quarter history", href: `${V2_ROUTES.PERFORMANCE}/quarters`, live: false },
 ];
