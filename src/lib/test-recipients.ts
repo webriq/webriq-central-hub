@@ -42,6 +42,23 @@ export function flagsAppliedFromProbe(error: { code?: string } | null): boolean 
   throw error;
 }
 
+/** Task 581 — the test scope could not be read. Callers that exclude test data must fail (no score, no list) rather than count it. */
+export class TestScopeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "TestScopeError";
+  }
+}
+
+type ScopeRead<T> = { data: T[] | null; error: { message?: string } | null };
+
+/** Task 581 — the test project / customer ids from the two reads; an error in either throws TestScopeError (fail closed). */
+export function testScopeFrom(p: ScopeRead<{ id: string }>, c: ScopeRead<{ customer_id: string }>): { projectIds: string[]; customerIds: string[] } {
+  if (p.error) throw new TestScopeError(`test projects: ${p.error.message ?? "read failed"}`);
+  if (c.error) throw new TestScopeError(`test customers: ${c.error.message ?? "read failed"}`);
+  return { projectIds: (p.data ?? []).map((r) => r.id), customerIds: (c.data ?? []).map((r) => r.customer_id) };
+}
+
 /** A failed or empty task/ticket lookup is not "no project": notify nobody. An entity without a project is fine. */
 export function entityLookupUsable(entity: unknown, error: unknown): boolean {
   return !error && !!entity;

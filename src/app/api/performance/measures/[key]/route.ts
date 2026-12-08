@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { compose, ladder, paginate, periodForKey, sortItems } from "@/lib/scorecard/compose";
 import { guardPerformance } from "@/lib/scorecard/guard";
 import { getScorecard } from "@/lib/scorecard/overview";
+import { scoreUnavailable } from "@/lib/scorecard/score-error";
 import { MEASURES, periodFor, type MeasureKey } from "@/lib/scorecard/score";
 import { limitItems, viewerProjectFilter } from "@/lib/scorecard/visibility";
 
@@ -24,7 +25,12 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ key: string
   if (quarter && !period) return NextResponse.json({ error: "Unknown quarter" }, { status: 400 }); // malformed or not a scored period
   // Before the December 2026 trial there is nothing to score: same answer as the overview (200, quarter null, no measure body).
   if (!period || period.kind === "none") return NextResponse.json({ key: measure.key, quarter: null });
-  const card = await getScorecard(period);
+  let card: Awaited<ReturnType<typeof getScorecard>>;
+  try {
+    card = await getScorecard(period);
+  } catch (e) {
+    return scoreUnavailable("api/performance/measures", e);
+  }
   if (!card) return NextResponse.json({ error: "This quarter is frozen and its snapshot is not available yet" }, { status: 404 });
 
   const result = card.results[measure.key as MeasureKey];

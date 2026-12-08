@@ -7,7 +7,7 @@ export type ItemResult = "pass" | "fail" | "to_review";
 export type SpotLine = { key: string; label: string; required: boolean; result: LineResult | null; auto: boolean; auto_reason: string | null };
 export type SpotItem = {
   id: string; entity_type: string; entity_id: string; display_id: string | null; title: string; work_type: string; project: string | null; href: string | null;
-  can_mark: boolean; blocked_reason: null | "own_project" | "not_reviewer"; lines: SpotLine[]; note: string | null; result: ItemResult;
+  can_mark: boolean; blocked_reason: null | "own_project" | "own_ticket" | "not_reviewer"; lines: SpotLine[]; note: string | null; result: ItemResult;
 };
 export type SpotData = {
   month: string; source_month?: string; quarter?: string | null; drawn: boolean; unavailable?: boolean; drawn_on?: string | null; due_on?: string | null;
@@ -20,6 +20,8 @@ export const RULE_LINE = "An item passes only if every line passes. Items not re
 export const REVIEWER_RULE = "Reviewer: a PM or admin not on the project";
 export const NOT_REVIEWER_LINE = "PMs and admins not on the project mark spot-checks.";
 export const OWN_PROJECT_LINE = "You're on this project, so another reviewer marks it.";
+/** Task 581 — a Desk ticket the viewer replied on or wrote a note on (migration 230). */
+export const OWN_TICKET_LINE = "You worked on this ticket, so another reviewer marks it.";
 export const NOTE_PENDING_LINE = "Add a note to save";
 export const UNAVAILABLE_LINE = "Spot-checks aren't set up yet. They appear here once the spot-check migration is applied.";
 export const ALL_HIDDEN_LINE = "This month's sample is from projects you can't open. Another reviewer marks it.";
@@ -109,12 +111,12 @@ export function pillText(result: ItemResult, locked: boolean): string {
 export type PillTone = "pass" | "fail" | "todo";
 export const pillTone = (result: ItemResult, locked: boolean): PillTone => (result === "pass" ? "pass" : result === "fail" || locked ? "fail" : "todo");
 
-/** editable: toggles on. own_project: toggles shown but disabled, with the reason. readonly: results as text (locked month, or the viewer can't mark). */
-export type ItemMode = "editable" | "own_project" | "readonly";
+/** editable: toggles on. own_project / own_ticket: toggles shown but disabled, with the reason. readonly: results as text (locked month, or the viewer can't mark). */
+export type ItemMode = "editable" | "own_project" | "own_ticket" | "readonly";
 export function itemMode(item: Pick<SpotItem, "can_mark" | "blocked_reason">, locked: boolean): ItemMode {
   if (locked) return "readonly";
   if (item.can_mark) return "editable";
-  return item.blocked_reason === "own_project" ? "own_project" : "readonly";
+  return item.blocked_reason === "own_project" || item.blocked_reason === "own_ticket" ? item.blocked_reason : "readonly";
 }
 
 const WORK_TYPE: Record<string, string> = { support_fix: "Support fix", stackshift_i_build: "StackShift I build", general_task: "General task" };
@@ -177,6 +179,7 @@ export const canSaveNote = (draft: string, pending: Pending) => Object.keys(pend
 export const ERROR_TEXT: Record<string, string> = {
   not_reviewer: "Only PMs and admins can mark spot-checks.",
   own_project: OWN_PROJECT_LINE,
+  own_ticket: OWN_TICKET_LINE,
   locked: "This month is closed, so it can't be changed.",
   note_required: "A note is required when a line fails: what was missing?",
   not_found: "This item no longer exists.",

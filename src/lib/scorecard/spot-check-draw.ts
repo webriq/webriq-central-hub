@@ -99,6 +99,20 @@ async function templates(): Promise<Map<string, TemplateLine[]>> {
 }
 
 /**
+ * Task 581 — whether a sampled month ("YYYY-MM") is fully drawn: its spot_checks row exists AND every sampled item is stored. A half-written
+ * draw (a crash between the two inserts) is NOT complete, so the cron's retry window still calls drawSpotCheck, which completes it.
+ */
+export async function monthFullyDrawn(month: string): Promise<boolean> {
+  const key = monthKey(month);
+  const { data, error } = await adminClient.from("spot_checks").select("sample_size").eq("month", key).maybeSingle();
+  if (error) raise(error, "spot_checks");
+  if (!data) return false;
+  const { count, error: e } = await adminClient.from("spot_check_items").select("id", { count: "exact", head: true }).eq("month", key);
+  if (e) raise(e, "spot_check_items");
+  return (count ?? 0) >= data.sample_size;
+}
+
+/**
  * Draws the sample for a sampled month ("YYYY-MM"). Idempotent (R14): a month that already has a spot_checks row keeps its sample and
  * recomputes nothing (the population can only change by edits made after the draw). Only a half-written draw (fewer stored items than
  * sample_size, e.g. a crash between the two inserts) is completed, from the same deterministic order, with `on conflict do nothing`.

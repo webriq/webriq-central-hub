@@ -1,6 +1,6 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/exceptions-view.check.ts"
 import assert from "node:assert/strict";
-import { blockedText, dateMoveText, decidedText, errorText, loggedText, rowActions, statusPill, trackNote, type DeadlineRow } from "./exceptions-view";
+import { blockedText, cappedText, pageCount, pausedText, dateMoveText, decidedText, errorText, loggedText, rowActions, statusPill, trackNote, type DeadlineRow } from "./exceptions-view";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", name); };
@@ -56,5 +56,21 @@ ok("server errors shown inline", () => {
   assert.match(errorText(422, { error: "wrong_pairing" }), /doesn't fit/);
   assert.match(errorText(422, { error: "not_decidable" }), /can't be decided/);
   assert.equal(errorText(400, { error: "boom" }), "boom");
+});
+ok("pages count deadline changes only; holds never add pages (task 581)", () => {
+  assert.equal(pageCount({ total: 130, deadline_total: 30, pageSize: 25 }), 2);
+  assert.equal(pageCount({ total: 0, deadline_total: 0, pageSize: 25 }), 1);
+  assert.equal(pageCount({ total: 51, pageSize: 25 }), 3); // older API without deadline_total
+});
+ok("capped text only when rows were cut", () => {
+  assert.equal(cappedText(100, 130, "tickets on hold without a reason"), "Showing 100 of 130 tickets on hold without a reason");
+  assert.equal(cappedText(12, 12, "x"), null);
+  assert.equal(cappedText(3, undefined, "x"), null);
+});
+ok("paused text for waiting-on-client claims (Manila day)", () => {
+  assert.equal(pausedText({ paused_days: 5, hold_since: "2027-02-05T02:00:00Z" }), "Paused 5 days · since Fri, Feb 5");
+  assert.equal(pausedText({ paused_days: 1, hold_since: "2027-02-08T16:30:00Z" }), "Paused 1 day · since Tue, Feb 9");
+  assert.equal(pausedText({ paused_days: 0, hold_since: "2027-02-10T01:00:00Z" }), "Paused since today (Wed, Feb 10)");
+  assert.equal(pausedText({ paused_days: null, hold_since: null }), "Paused, start not recorded");
 });
 console.log(`${n} groups passed`);

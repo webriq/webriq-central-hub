@@ -1,7 +1,7 @@
 // Task 525 — checks for spot-check.ts against QA's fixtures.   npx tsx src/lib/scorecard/spot-check.check.ts
 import { SAMPLE_SIZE_FIXTURES, SPOT_CHECK_QUARTER_FIXTURES } from "../../../_docs/testing/516-score-fixtures";
 import {
-  addBusinessDays, autoLines, drawKey, isLocked, itemPassed, itemState, monthKey, noteRequired, pickSample, quarterOf, reviewerBlock, sampleSize,
+  CRON_DRAW_LAST_DAY, addBusinessDays, autoLines, cronDrawAction, drawKey, isLocked, itemPassed, itemState, monthKey, noteRequired, pickSample, quarterOf, reviewerBlock, sampleSize,
   scoreOutcome, shiftMonth, workTypeOf, type TemplateLine,
 } from "./spot-check";
 
@@ -87,6 +87,25 @@ eq("weekend start", addBusinessDays("2027-01-02", 1), "2027-01-04");
 eq("zero days", addBusinessDays("2027-02-01", 0), "2027-02-01");
 for (const f of SPOT_CHECK_QUARTER_FIXTURES) eq(`quarter drawn ${f.drawnOn} (samples ${f.samplesMonth})`, quarterOf(`${f.drawnOn}T00:30:00+08:00`), f.quarter);
 eq("quarter: Manila boundary (Dec 31 17:00Z is Jan 1 Manila)", quarterOf("2026-12-31T17:00:00Z"), "2027-Q1");
+
+// Task 581 — own_ticket: a Desk item the reviewer wrote on (migration 230).
+eq("reviewerBlock: pm who handled the ticket → own_ticket", reviewerBlock("pm", false, true, true), "own_ticket");
+eq("reviewerBlock: pm who didn't → null", reviewerBlock("pm", false, true, false), null);
+eq("reviewerBlock: project member wins over handled", reviewerBlock("pm", true, true, true), "own_project");
+eq("reviewerBlock: developer who handled → not_reviewer", reviewerBlock("developer", false, true, true), "not_reviewer");
+eq("reviewerBlock: default handled=false keeps old callers", reviewerBlock("admin", false, true), null);
+// Task 581 — the cron's draw window (1st–10th, Manila).
+eq("cron: the 1st, undrawn → draws", cronDrawAction("2027-01-01", false), "draw");
+eq("cron: the 2nd of the month, undrawn → draws", cronDrawAction("2027-01-02", false), "draw");
+eq("cron: the 10th, undrawn → draws", cronDrawAction("2027-01-10", false), "draw");
+eq("cron: already drawn → no-op", cronDrawAction("2027-01-02", true), "already_drawn");
+eq("cron: the 1st, already drawn → no-op", cronDrawAction("2027-01-01", true), "already_drawn");
+eq("cron: the 11th → outside the window", cronDrawAction("2027-01-11", false), "outside_window");
+eq("cron: window ends on the 10th", CRON_DRAW_LAST_DAY, 10);
+// due_on counts from the DRAW day: a draw on Sat Jan 2 2027 is due 8 business days later, never earlier than a draw on the 1st.
+eq("due_on: draw Fri Jan 1 → Wed Jan 13", addBusinessDays("2027-01-01", 8, new Set()), "2027-01-13");
+eq("due_on: draw Sat Jan 2 → Wed Jan 13 (same window)", addBusinessDays("2027-01-02", 8, new Set()), "2027-01-13");
+eq("due_on: draw Mon Jan 4 → Thu Jan 14 (later, never shorter)", addBusinessDays("2027-01-04", 8, new Set()), "2027-01-14");
 
 console.log(failed ? `\n${failed} check(s) FAILED` : "\nall spot-check checks passed");
 process.exit(failed ? 1 : 0);

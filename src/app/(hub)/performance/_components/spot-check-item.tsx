@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  NOTE_PENDING_LINE, OWN_PROJECT_LINE, autoReasonText, canSaveNote, errorText, itemMode, noteDirty, noteRequired, pillText, pillTone, planClick, setLine, withPending,
+  NOTE_PENDING_LINE, OWN_PROJECT_LINE, OWN_TICKET_LINE, autoReasonText, canSaveNote, errorText, itemMode, noteDirty, noteRequired, pillText, pillTone, planClick, setLine, withPending,
   workTypeLabel, type LineResult, type Pending, type PillTone, type SpotItem, type SpotLine,
 } from "../_lib/spot-check-page";
 
@@ -107,6 +107,7 @@ export function SpotCheckItem({ item, locked, onChange, onBusy, onSaved }: {
       <div className="space-y-4 px-4 pb-4 pl-4 md:pl-10">
         {item.title && <p className="text-[13px] font-medium text-slate-900">{item.title}</p>}
         {mode === "own_project" && <p className="text-[12px] text-slate-600">{OWN_PROJECT_LINE}</p>}
+        {mode === "own_ticket" && <p className="text-[12px] text-slate-600">{OWN_TICKET_LINE}</p>}
 
         <ul className="space-y-3">
           {shown.map((line) => {
@@ -135,7 +136,7 @@ export function SpotCheckItem({ item, locked, onChange, onBusy, onSaved }: {
                           key={r}
                           type="button"
                           aria-pressed={on}
-                          disabled={mode === "own_project" || saving === line.key}
+                          disabled={mode === "own_project" || mode === "own_ticket" || saving === line.key}
                           onClick={() => void mark(line, r)}
                           className={cn(
                             "min-h-11 min-w-11 flex-1 rounded-lg border px-4 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#007BFF] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none md:min-h-9",

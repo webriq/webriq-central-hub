@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { loadPermissions } from "@/lib/permissions/load";
 import { can } from "@/lib/permissions/can";
-import { chainsByEntity, deadlineInForce, entityKey, loggedBeforeDeadline, type ChainRow } from "@/lib/scorecard/exceptions-inforce";
+import { chainsByEntity, deadlineInForce, entityKey, loggedBeforeDeadline, pausedDays, type ChainRow } from "@/lib/scorecard/exceptions-inforce";
+import { guardPerformance } from "@/lib/scorecard/guard";
 import { fetchByIds } from "@/lib/scorecard/paginate";
 
 const PAGE_MAX = 100;
@@ -15,12 +16,16 @@ type Entity = { title: string | null; project_id: string | null; baseline: strin
 // already limits rows to entities the caller can open, test data included, so nothing from a hidden project is ever returned
 // (R19; no viewerProjectFilter needed). `pending` = undecided, excluding baseline_correction rows (audit only).
 // Also lists inbox tickets on hold with no reason (R3) as `kind: "hold_reason_missing"` rows (inbox.hold_reason, task 533 / migration 220).
+// Task 581 — guarded like every Team Performance route (guardPerformance: a session, a staff role, nav.team_performance), so a role switched
+// off there (developer, marketing) gets 403. `total` = deadline changes + every hold without a reason (`deadline_total` pages the list);
+// `hold_total` / `claim_total` are exact even when the rows are capped at 100. Waiting-on-client holds come back as read-only
+// `client_wait_claim` rows (578 item 1): the SLA pause is automatic (D12), the rows only show the claim.
 export async function GET(req: NextRequest) {
+  const guard = await guardPerformance();
+  if (guard instanceof NextResponse) return guard;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (!["admin", "super_admin", "pm", "developer"].includes(profile?.role ?? "")) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const user = { id: guard.userId };
+  const profile = { role: guard.role };
 
   const sp = req.nextUrl.searchParams;
   const pendingOnly = sp.get("status") !== "all";
@@ -96,13 +101,35 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  // R3 — inbox tickets on hold with no reason (inbox.hold_reason, task 533). Best effort: a failed read just lists none.
-  let holdRows: { id: string; subject: string; customer_id: string | null }[] = [];
-  if (page === 1 && pendingOnly) {
-    const hold = await supabase.from("inbox").select("id, subject, customer_id").eq("status", "on_hold").filter("hold_reason", "is", null).limit(PAGE_MAX);
-    if (!hold.error) holdRows = (hold.data ?? []) as typeof holdRows;
-  }
-  const holdItems = holdRows.map((h) => ({ kind: "hold_reason_missing" as const, entity_type: "inbox" as const, entity_id: h.id, entity_title: h.subject, customer_id: h.customer_id }));
+  // R3 — inbox tickets on hold with no reason (inbox.hold_reason, task 533), and 578 item 1 — holds waiting on the client, as claims.
+  // Session client: inbox RLS (migration 215) hides test threads from non-test users. Best effort: a failed read lists none and is logged.
+  const holds = pendingOnly ? await onHold(supabase, "missing") : EMPTY_HOLDS;
+  const claims = pendingOnly && page === 1 ? await onHold(supabase, "waiting_on_client") : EMPTY_HOLDS;
+  const now = new Date();
+  const holdItems = (page === 1 ? holds.rows : []).map((h) => ({ kind: "hold_reason_missing" as const, entity_type: "inbox" as const, entity_id: h.id, entity_title: h.subject, customer_id: h.customer_id }));
+  const claimItems = claims.rows.map((h) => ({
+    kind: "client_wait_claim" as const, entity_type: "inbox" as const, entity_id: h.id, entity_title: h.subject, customer_id: h.customer_id,
+    hold_note: h.hold_note, hold_since: h.hold_since, paused_days: pausedDays(h.hold_since, now),
+  }));
+  const deadlineTotal = count ?? items.length;
 
-  return NextResponse.json({ items: [...holdItems, ...items], total: count ?? items.length, page, pageSize });
+  return NextResponse.json({
+    items: [...holdItems, ...claimItems, ...items],
+    total: deadlineTotal + holds.total, deadline_total: deadlineTotal, hold_total: holds.total, claim_total: claims.total, page, pageSize,
+  });
+}
+
+type HoldRow = { id: string; subject: string; customer_id: string | null; hold_note: string | null; hold_since: string | null };
+const EMPTY_HOLDS = { rows: [] as HoldRow[], total: 0 };
+
+/** Tickets on hold with no reason ("missing") or waiting on the client: up to PAGE_MAX rows (longest on hold first) and the exact count. */
+async function onHold(supabase: Awaited<ReturnType<typeof createClient>>, which: "missing" | "waiting_on_client"): Promise<{ rows: HoldRow[]; total: number }> {
+  const base = supabase.from("inbox").select("id, subject, customer_id, hold_note, hold_since", { count: "exact" }).eq("status", "on_hold");
+  const q = which === "missing" ? base.filter("hold_reason", "is", null) : base.eq("hold_reason", "waiting_on_client");
+  const { data, count, error } = await q.order("hold_since", { ascending: true, nullsFirst: true }).order("id").limit(PAGE_MAX);
+  if (error) {
+    console.error(`[api/performance/exceptions] ${which} hold read failed:`, error.message);
+    return EMPTY_HOLDS;
+  }
+  return { rows: (data ?? []) as HoldRow[], total: count ?? (data?.length ?? 0) };
 }

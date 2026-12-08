@@ -1,5 +1,5 @@
 // Task 512 (rule B follow-up) — checks for exceptions-inforce.ts.   npx tsx src/lib/scorecard/exceptions-inforce.check.ts
-import { chainsByEntity, deadlineInForce, entityKey, loggedBeforeDeadline, type ChainRow } from "./exceptions-inforce";
+import { chainsByEntity, deadlineInForce, entityKey, loggedBeforeDeadline, pausedDays, type ChainRow } from "./exceptions-inforce";
 
 let failed = 0;
 function eq(name: string, got: unknown, want: unknown) {
@@ -79,6 +79,14 @@ const B = "2027-01-15";
   eq("no baseline → in force null, a logged reason is not 'before'", verdict([p], p, null), { inForce: null, logged: false });
   eq("no reason logged yet → null", verdict([p], { ...p, reason_set_at: null }, B).logged, null);
 }
+
+// Task 581 — paused days of a waiting-on-client hold (Manila days, current hold only).
+const NOW = new Date("2027-02-10T03:00:00Z"); // Wed Feb 10, 11:00 Manila
+eq("paused: same Manila day → 0", pausedDays("2027-02-10T01:00:00Z", NOW), 0);
+eq("paused: 5 Manila days", pausedDays("2027-02-05T02:00:00Z", NOW), 5);
+eq("paused: 23:30 Manila on Feb 9 is 1 day", pausedDays("2027-02-09T15:30:00Z", NOW), 1);
+eq("paused: no start → null", pausedDays(null, NOW), null);
+eq("paused: future start → 0", pausedDays("2027-02-12T00:00:00Z", NOW), 0);
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("exceptions-inforce: all checks passed");

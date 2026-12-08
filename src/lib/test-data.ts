@@ -1,5 +1,7 @@
 import { adminClient } from "@/lib/supabase/admin";
-import { channelPostAllowed, filterRecipients, flagsAppliedFromProbe, type ChannelTarget } from "@/lib/test-recipients";
+import { channelPostAllowed, filterRecipients, flagsAppliedFromProbe, testScopeFrom, TestScopeError, type ChannelTarget } from "@/lib/test-recipients";
+
+export { TestScopeError };
 
 // Task 476 — Test Users / Test Companies / Test Projects. Server-only (uses adminClient).
 // RLS (migration 181) already hides test rows from non-test users. Dashboards and metrics exclude
@@ -85,16 +87,32 @@ type TestScope = { projectIds: string[]; customerIds: string[] };
 
 // shortcut: loads every test id into memory, fine while test data is a handful of rows; switch to a
 // SQL-side filter (view or RPC) if test projects ever number in the hundreds.
+// Task 581 — FAILS CLOSED: a read error (or a 181 probe error other than "column missing") throws TestScopeError, so a
+// score, list or digest that excludes test data fails instead of counting test rows. Only a missing column means "not applied".
 export async function loadTestScope(): Promise<TestScope> {
-  if (!(await testFlagsApplied())) return { projectIds: [], customerIds: [] };
+  let applied: boolean;
+  try {
+    applied = await testFlagsAppliedStrict();
+  } catch (e) {
+    throw new TestScopeError(`migration 181 probe: ${e instanceof Error ? e.message : (e as { message?: string })?.message ?? "failed"}`);
+  }
+  if (!applied) return { projectIds: [], customerIds: [] };
   const [p, c] = await Promise.all([
     adminClient.from("projects").select("id").eq("is_test", true),
     adminClient.from("customers").select("customer_id").eq("is_test", true),
   ]);
-  return {
-    projectIds: (p.data ?? []).map((r) => r.id),
-    customerIds: (c.data ?? []).map((r) => r.customer_id),
-  };
+  return testScopeFrom(p, c);
+}
+
+// Task 581 — for callers that GRANT a Test User access to test projects (D4): on a scope read error they grant nothing
+// extra (still fail closed, no page error) and log it. Never use this to EXCLUDE test data: use loadTestScope().
+export async function testProjectIdsToGrant(where: string): Promise<string[]> {
+  try {
+    return (await loadTestScope()).projectIds;
+  } catch (e) {
+    console.error(`[test-data] ${where}: test scope unavailable, no test projects granted:`, e instanceof Error ? e.message : e);
+    return [];
+  }
 }
 
 // `.not("id", "in", notInList(ids))` excludes the given ids; with none it excludes a dummy id, so the

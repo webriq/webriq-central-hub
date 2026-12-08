@@ -28,6 +28,21 @@ export function shiftMonth(month: string, delta: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+/** Task 581 — the daily cron (no `month`) draws last month on any Manila day from the 1st to the 10th. */
+export const CRON_DRAW_LAST_DAY = 10;
+
+export type CronDrawAction = "draw" | "already_drawn" | "outside_window";
+
+/**
+ * Task 581 — what the daily cron does today for last month (`drawn` = fully drawn: the row and every sampled item). Inside days 1–10 a month
+ * that is not fully drawn is drawn or completed (a failed run on the 1st is retried the next day); a fully drawn month is a no-op. Outside the window nothing runs (a later draw needs an explicit ?month=).
+ * due_on is counted from the DRAW day (drawSpotCheck: 8 business days from Manila today), so a late draw never shortens the review window.
+ */
+export function cronDrawAction(todayManila: string, drawn: boolean): CronDrawAction {
+  if (+todayManila.slice(8, 10) > CRON_DRAW_LAST_DAY) return "outside_window";
+  return drawn ? "already_drawn" : "draw";
+}
+
 /** R14: the deterministic order. Same text as the SQL `md5(entity_type || entity_id || month)`, month = "YYYY-MM-01". */
 export function drawKey(entityType: string, entityId: string, month: string): string {
   return createHash("md5").update(`${entityType}${entityId}${monthKey(month)}`).digest("hex");
@@ -87,10 +102,17 @@ export function scoreOutcome(passed: boolean | null, locked: boolean): ScoreOutc
   return locked ? "missed" : "pending";
 }
 
-/** D6 (locked rule) + the configurable key: why this viewer cannot mark an item, or null. `member` = a project_members row on the item's project. */
-export function reviewerBlock(role: string | null | undefined, member: boolean, keyGranted: boolean): "own_project" | "not_reviewer" | null {
+export type ReviewerBlock = "own_project" | "own_ticket" | "not_reviewer";
+
+/**
+ * D6 (locked rule) + the configurable key: why this viewer cannot mark an item, or null. `member` = a project_members row on the item's project.
+ * Task 581: `handled` = the viewer wrote a staff message (reply or internal note, deleted ones included) on the item's Desk thread; Desk items
+ * have no project, so this is how "your own work" is blocked for them (migration 230, same rule in spot_check_mark_line).
+ */
+export function reviewerBlock(role: string | null | undefined, member: boolean, keyGranted: boolean, handled = false): ReviewerBlock | null {
   if (!role || !["pm", "admin", "super_admin"].includes(role) || !keyGranted) return "not_reviewer";
-  return member ? "own_project" : null;
+  if (member) return "own_project";
+  return handled ? "own_ticket" : null;
 }
 
 // ── Dates ────────────────────────────────────────────────────────────────────────────────────────────────────────

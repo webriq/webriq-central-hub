@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 import { SectionCard } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
 import {
-  DECISION_LABEL, ENTITY_WORD, REASON_WORD, blockedText, dateMoveText, decidedText, errorText, loggedText, rowActions, statusPill, trackNote,
-  type DeadlineRow, type DecisionKind, type ExceptionsResponse, type HoldRow,
+  DECISION_LABEL, ENTITY_WORD, REASON_WORD, blockedText, cappedText, dateMoveText, decidedText, errorText, loggedText, pageCount, pausedText, rowActions, statusPill, trackNote,
+  type ClaimRow, type DeadlineRow, type DecisionKind, type ExceptionsResponse, type HoldRow,
 } from "../_lib/exceptions-view";
 import { PageHeader } from "./page-header";
 import { Pill } from "./pill";
@@ -32,7 +32,10 @@ export function ExceptionsView({ role }: { role: string }) {
   const items = data?.items ?? [];
   const holds = items.filter((i): i is HoldRow => i.kind === "hold_reason_missing");
   const changes = items.filter((i): i is DeadlineRow => i.kind === "deadline_change");
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const claims = items.filter((i): i is ClaimRow => i.kind === "client_wait_claim");
+  const pages = data ? pageCount(data) : 1;
+  const holdsCapped = cappedText(holds.length, data?.hold_total, "tickets on hold without a reason");
+  const claimsCapped = cappedText(claims.length, data?.claim_total, "tickets waiting on the client");
 
   async function decide(r: DeadlineRow, decision: DecisionKind) {
     setSaving((s) => new Set(s).add(r.id));
@@ -82,6 +85,7 @@ export function ExceptionsView({ role }: { role: string }) {
             </div>
           ) : (
             <ul className={cn("divide-y divide-slate-100", loading && "opacity-60")}>
+              {holdsCapped && <li className="px-5 py-2 text-[12px] text-slate-500">{holdsCapped}</li>}
               {holds.map((h) => (
                 <li key={`hold:${h.entity_id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
                   <span className="min-w-0">
@@ -139,6 +143,25 @@ export function ExceptionsView({ role }: { role: string }) {
           )}
         <Pagination page={page} pages={pages} onPage={setPage} busy={loading} />
       </SectionCard>
+
+      {status === "pending" && claims.length > 0 && (
+        <SectionCard title="Waiting on the client" noPad>
+          <p className="px-5 pt-3 text-[12px] text-slate-600">These tickets are on hold waiting on the client, so their SLA clock is paused. Nothing to decide here.</p>
+          <ul className={cn("divide-y divide-slate-100", loading && "opacity-60")}>
+            {claimsCapped && <li className="px-5 py-2 text-[12px] text-slate-500">{claimsCapped}</li>}
+            {claims.map((c) => (
+              <li key={`claim:${c.entity_id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] font-medium text-slate-900">{c.entity_title ?? "Ticket"}</span>
+                  <span className="block text-[11px] text-slate-500">{pausedText(c)}</span>
+                  {c.hold_note && <span className="block text-[12px] text-slate-600">&ldquo;{c.hold_note}&rdquo;</span>}
+                </span>
+                <Link href={`${V2_ROUTES.DESK_INBOX}/${c.entity_id}`} className="inline-flex min-h-11 items-center text-[12px] font-semibold text-[#0063D6] hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF] md:min-h-0">Open ticket</Link>
+              </li>
+            ))}
+          </ul>
+        </SectionCard>
+      )}
 
       <OutcomesSection role={role} deadlinesLoaded={data !== null} />
     </div>

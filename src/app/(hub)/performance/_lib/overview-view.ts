@@ -22,6 +22,17 @@ export type OverviewData = {
   score: number | null; state: ScoreStateKey | null; below_minimum?: boolean | null; complete: boolean; delta: number | null;
   measures: OverviewMeasure[]; attention: AttentionRow[]; attention_total?: number; hidden_count: number; decisions: Decisions | null;
 };
+/** Task 581 (578 item 6) — the Needs attention list: escalated rows first (risk level, in the escalations API's order, highest first), then
+ *  the overview's own rows (holds with no reason, unconfirmed kickoffs, R8 flags) that aren't already listed, capped at `max`. */
+export const ATTENTION_SHOWN = 20;
+export function mergeAttention(
+  esc: readonly AttentionRow[], escTotal: number, own: readonly AttentionRow[], ownTotal: number, max = ATTENTION_SHOWN,
+): { rows: AttentionRow[]; total: number } {
+  const seen = new Set(esc.map((r) => `${r.type}:${r.id}`));
+  const rest = own.filter((r) => !seen.has(`${r.type}:${r.id}`));
+  return { rows: [...esc, ...rest].slice(0, max), total: Math.max(escTotal, esc.length) + ownTotal - (own.length - rest.length) };
+}
+
 export const totalOf = (counts: unknown): number => (counts && typeof counts === "object" ? Object.values(counts as Record<string, unknown>).reduce<number>((s, v) => s + (typeof v === "number" ? v : 0), 0) : 0);
 
 

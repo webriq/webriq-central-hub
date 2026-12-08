@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { compose, periodForKey } from "@/lib/scorecard/compose";
 import { guardPerformance } from "@/lib/scorecard/guard";
 import { getScorecard } from "@/lib/scorecard/overview";
+import { scoreUnavailable } from "@/lib/scorecard/score-error";
 import { loadHolidaySet } from "@/lib/scorecard/measures/data";
 import { manilaDate } from "@/lib/scorecard/deadline";
 import { quarterPhase, type Period } from "@/lib/scorecard/score";
@@ -24,7 +25,15 @@ export async function GET(req: NextRequest) {
   if (year < 2027) return NextResponse.json({ year, quarters: [] });
 
   const holidays = [...(await loadHolidaySet(`${year}-01-01`, today > `${year}-12-31` ? today : `${year}-12-31`).catch(() => new Set<string>()))];
-  const quarters = await Promise.all(
+  try {
+    return NextResponse.json({ year, quarters: await quarterRows(year, today, now, holidays) });
+  } catch (e) {
+    return scoreUnavailable("api/performance/quarters", e);
+  }
+}
+
+async function quarterRows(year: number, today: string, now: Date, holidays: string[]) {
+  return Promise.all(
     [1, 2, 3, 4].map(async (n) => {
       const p = periodForKey(`${year}-Q${n}`) as Period;
       const base = { key: p.key, label: p.label, ends_on: p.end };
@@ -50,5 +59,4 @@ export async function GET(req: NextRequest) {
       };
     }),
   );
-  return NextResponse.json({ year, quarters });
 }

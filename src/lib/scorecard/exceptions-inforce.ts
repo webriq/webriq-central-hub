@@ -38,3 +38,11 @@ export function loggedBeforeDeadline(reasonSetAt: string | null, inForce: string
   if (!reasonSetAt) return null;
   return !!inForce && manilaDate(reasonSetAt) <= inForce;
 }
+
+/** Task 581 — whole Manila days a ticket has been on hold (the current hold: hold_since → now). 0 on the day it went on hold; null without a start. */
+export function pausedDays(holdSince: string | null, now: Date): number | null {
+  if (!holdSince) return null;
+  const a = Date.parse(`${manilaDate(holdSince)}T00:00:00Z`);
+  const b = Date.parse(`${manilaDate(now.toISOString())}T00:00:00Z`);
+  return Math.max(0, Math.round((b - a) / 86_400_000));
+}

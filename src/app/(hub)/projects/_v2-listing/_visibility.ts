@@ -1,7 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import { isRoleGatedByMembership } from "@/lib/programme/membership-rules";
 import { getDeveloperAccessibleProjectIds } from "../../projects-old/_project-access";
-import { getSettingsViewer, loadTestScope, type SettingsViewer } from "@/lib/test-data";
+import { getSettingsViewer, testProjectIdsToGrant, type SettingsViewer } from "@/lib/test-data";
 import { CLASSIFICATIONS, legacyClassificationValues, type Classification } from "@/config/customer-phases";
 
 // Task 534 — the v2 listing's per-viewer visibility gate, shared by the classification listing
@@ -33,7 +33,7 @@ export async function loadListingVisibility(supabase: Supabase, userId: string, 
   // membership gates below, and row permissions use the effective role. RLS already hides test
   // projects from everyone else.
   const viewer = await getSettingsViewer(userId);
-  const testProjectIds = new Set(viewer.isTestUser ? (await loadTestScope()).projectIds : []);
+  const testProjectIds = new Set(viewer.isTestUser ? await testProjectIdsToGrant("projects listing") : []);
 
   let excludedProjectIds: string[] = [];
   if (isRoleGatedByMembership(role)) {

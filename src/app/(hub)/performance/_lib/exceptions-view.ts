@@ -10,7 +10,32 @@ export type DeadlineRow = {
   can_decide: boolean; blocked_reason: "own_project" | "own_change" | null;
 };
 export type HoldRow = { kind: "hold_reason_missing"; entity_type: "inbox"; entity_id: string; entity_title: string | null; customer_id: string | null };
-export type ExceptionsResponse = { items: (DeadlineRow | HoldRow)[]; total: number; page: number; pageSize: number };
+/** Task 581 (578 item 1) — a Desk ticket on hold waiting on the client: the SLA pause it claims. Read-only, no decision (D12). */
+export type ClaimRow = {
+  kind: "client_wait_claim"; entity_type: "inbox"; entity_id: string; entity_title: string | null; customer_id: string | null;
+  hold_note: string | null; hold_since: string | null; paused_days: number | null;
+};
+export type ExceptionsResponse = {
+  items: (DeadlineRow | HoldRow | ClaimRow)[]; total: number; page: number; pageSize: number;
+  /** Task 581: deadline changes only (pages the list); hold / claim totals are exact even when the rows are capped. */
+  deadline_total?: number; hold_total?: number; claim_total?: number;
+};
+
+/** Pages of deadline changes: holds and claims sit on page 1 and never add pages. */
+export const pageCount = (d: Pick<ExceptionsResponse, "total" | "pageSize" | "deadline_total">) => Math.max(1, Math.ceil((d.deadline_total ?? d.total) / d.pageSize));
+
+/** "Showing 100 of 130 …" when the API capped the rows; null when every row is listed. */
+export function cappedText(shown: number, total: number | undefined, what: string): string | null {
+  return total !== undefined && total > shown ? `Showing ${shown} of ${total} ${what}` : null;
+}
+
+/** How long the ticket's SLA has been paused, from the current hold. */
+export function pausedText(r: Pick<ClaimRow, "paused_days" | "hold_since">): string {
+  if (r.paused_days === null || !r.hold_since) return "Paused, start not recorded";
+  const since = fmtDay(new Date(Date.parse(r.hold_since) + 8 * 3600_000).toISOString().slice(0, 10)); // Manila day
+  if (r.paused_days === 0) return `Paused since today (${since})`;
+  return `Paused ${r.paused_days} day${r.paused_days === 1 ? "" : "s"} · since ${since}`;
+}
 
 export const REASON_WORD: Record<string, string> = { scope_change: "Scope change", client_delay: "Client delay", internal: "Our side", baseline_correction: "Date correction" };
 export const ENTITY_WORD: Record<string, string> = { task: "Task", ticket: "Ticket", project_phase: "Phase", project_deliverable: "Deliverable", inbox: "Ticket" };

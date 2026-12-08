@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { PERFORMANCE_RULES_HREF } from "../../_components/performance-nav";
-import { REFRESH_MS, isStale, monitorMode, totalOf, type AttentionRow, type OverviewData } from "../_lib/overview-view";
+import { REFRESH_MS, isStale, mergeAttention, monitorMode, totalOf, type AttentionRow, type OverviewData } from "../_lib/overview-view";
 import { VitalSignsMonitor } from "./vital-signs-monitor";
 import { StatusBar } from "./status-bar";
 import { QuarterSelect } from "./quarter-select";
@@ -14,15 +14,17 @@ import { MeasuresTable } from "./measures-table";
 
 // Task 521 — Team Performance overview. One fetch of /api/performance/overview every 5 minutes while the tab is visible (and again when it
 // becomes visible with data older than 5 minutes). The needs-attention list prefers /api/performance/escalations (524: it carries the
-// risk level); while that is empty (escalation not live) or fails, the overview's own attention[] rows are used. The page filters nothing:
+// risk level) and lists them first, then the overview's own attention[] rows not already listed (task 581: before, any escalation hid
+// those rows). An escalations error just leaves the overview's rows. The page filters nothing:
 // the API excludes test data and limits rows to the viewer's projects.
 
-type Escalations = { items: AttentionRow[]; counts?: unknown; unavailable?: boolean };
+type Escalations = { items: AttentionRow[]; counts?: unknown; hidden_count?: number; unavailable?: boolean };
 
 export function PerformanceOverview() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [esc, setEsc] = useState<AttentionRow[]>([]);
   const [escTotal, setEscTotal] = useState(0);
+  const [escHidden, setEscHidden] = useState(0);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(0);
@@ -42,6 +44,7 @@ export function PerformanceOverview() {
       // An error or an empty list both fall back to the overview's attention rows (see `attention` below).
       setEsc(es.status === "fulfilled" && !es.value.unavailable && Array.isArray(es.value.items) ? es.value.items : []);
       setEscTotal(es.status === "fulfilled" && !es.value.unavailable ? totalOf(es.value.counts) : 0);
+      setEscHidden(es.status === "fulfilled" && !es.value.unavailable && typeof es.value.hidden_count === "number" ? es.value.hidden_count : 0);
       fetchedAt.current = Date.now();
     } finally {
       inflight.current = false;
@@ -65,7 +68,7 @@ export function PerformanceOverview() {
 
   const stale = isStale(data?.computed_at ?? null, now, failed);
   const mode = monitorMode(data, loading && !data, stale);
-  const attention = esc.length > 0 ? esc : (data?.attention ?? []);
+  const merged = mergeAttention(esc, escTotal, data?.attention ?? [], data?.attention_total ?? data?.attention.length ?? 0);
   const q = data?.quarter ?? null;
 
   return (
@@ -93,7 +96,7 @@ export function PerformanceOverview() {
       )}
 
       <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-2">
-        <AttentionCard rows={attention} hidden={data?.hidden_count ?? 0} total={esc.length > 0 ? Math.max(escTotal, esc.length) : (data?.attention_total ?? attention.length)} />
+        <AttentionCard rows={merged.rows} hidden={Math.max(data?.hidden_count ?? 0, escHidden)} total={merged.total} />
         <DecisionsCard decisions={data?.decisions ?? null} phase={q?.phase ?? null} />
       </div>
 
