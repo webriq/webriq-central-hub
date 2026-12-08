@@ -12,7 +12,7 @@ const SELECT = "id, title, description, status, live_at, wiki_page_id, evidence,
 
 type Row = { status: string; verified_at: string | null; is_test: boolean; wiki_page: { title: string } | { title: string }[] | null } & Record<string, unknown>;
 
-// GET /api/performance/improvements?quarter=2027-Q1 (default: the current period; "2026-12-trial" is accepted) →
+// GET /api/performance/improvements?quarter=2027-Q1 (default: the current period; "2026-12-trial" is accepted) → (530 adds submitted_by_name / verified_by_name per item)
 // { quarter, verified_count, target: 3, items }. items = the entries VERIFIED in that period plus every open (proposed / live) entry.
 // verified_count is what the measure counts: verified in the period, test rows excluded (a Test User sees test rows in `items`).
 export async function GET(req: NextRequest) {
@@ -43,9 +43,23 @@ export async function GET(req: NextRequest) {
     rows.push(...((data ?? []) as unknown as Row[]));
     if (!data || data.length < 1000) break;
   }
+  // Task 530: attribution names for the table. One session-client profiles read, display fields only; a failed lookup leaves names null.
+  const people = [...new Set(rows.flatMap((r) => [r.submitted_by, r.verified_by]).filter((v): v is string => typeof v === "string"))];
+  const names = new Map<string, string | null>();
+  for (let i = 0; i < people.length; i += 500) {
+    const { data: profiles, error: profileError } = await supabase.from("profiles").select("id, full_name").in("id", people.slice(i, i + 500));
+    if (profileError) {
+      console.error("[improvements] profile names:", profileError.message);
+      break;
+    }
+    for (const p of profiles ?? []) names.set(p.id, p.full_name ?? null);
+  }
+  const nameOf = (id: unknown) => (typeof id === "string" ? (names.get(id) ?? null) : null);
   const items = rows.map(({ wiki_page, ...r }) => ({
     ...r,
     wiki_page_title: (Array.isArray(wiki_page) ? wiki_page[0]?.title : wiki_page?.title) ?? null, // null when the caller can't see the page
+    submitted_by_name: nameOf(r.submitted_by),
+    verified_by_name: nameOf(r.verified_by),
   }));
   const verified_count = items.filter((r) => r.status === "verified" && !r.is_test).length;
   return NextResponse.json({ quarter: period.key, verified_count, target: 3, items });

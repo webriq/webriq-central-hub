@@ -63,6 +63,10 @@ export async function GET(req: NextRequest) {
   ]);
   const projectName = new Map(((projects.data ?? []) as { id: string; name: string }[]).map((p) => [p.id, p.name]));
   const ownedProjects = new Set(((owned.data ?? []) as { project_id: string }[]).map((m) => m.project_id));
+  // Task 526 — the name of whoever decided, read with the SESSION client (profiles display field only).
+  const deciderIds = [...new Set((rows ?? []).map((r) => r.approved_by).filter((v): v is string => !!v))];
+  const deciders = deciderIds.length ? await supabase.from("profiles").select("id, full_name").in("id", deciderIds) : { data: [] };
+  const deciderName = new Map(((deciders.data ?? []) as { id: string; full_name: string | null }[]).map((p) => [p.id, p.full_name]));
   const hasKey = can(await loadPermissions(profile?.role), "performance.approve_exception") !== "none";
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
 
@@ -84,6 +88,9 @@ export async function GET(req: NextRequest) {
       deadline_in_force: inForce,
       logged_before_deadline: loggedBeforeDeadline(r.reason_set_at, inForce),
       needs_reason: !r.reason,
+      // Task 526 — approve fits only a scope change / client delay logged on or before the deadline in force (rule B); every other row is acknowledged.
+      excusable: (r.reason === "scope_change" || r.reason === "client_delay") && loggedBeforeDeadline(r.reason_set_at, inForce) === true,
+      approved_by_name: r.approved_by ? deciderName.get(r.approved_by) ?? null : null,
       can_decide: hasKey && decidable && !blocked && !needsAdmin,
       blocked_reason: decidable && hasKey ? blocked : null,
     };

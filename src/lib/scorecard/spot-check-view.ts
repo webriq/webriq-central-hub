@@ -24,11 +24,15 @@ export type SpotCheckItemView = {
 export type SpotCheckView = {
   month: string; source_month: string; quarter: string | null; drawn: boolean; drawn_on: string | null; due_on: string | null; locked: boolean;
   total: number; reviewed: number; passing: number; hidden_count: number; items: SpotCheckItemView[];
+  // Task 527 — can THIS viewer mark spot-checks at all (reviewerBlock without the project rule); false for developers and when the key is off.
+  can_review: boolean;
 };
 
 export async function loadSpotCheckView(client: SupabaseClient<Database>, userId: string, role: string, month: string, now: Date = new Date()): Promise<SpotCheckView> {
   const source = shiftMonth(month, -1);
-  const empty: SpotCheckView = { month, source_month: source, quarter: null, drawn: false, drawn_on: null, due_on: null, locked: false, total: 0, reviewed: 0, passing: 0, hidden_count: 0, items: [] };
+  const keyGranted = can(await loadPermissions(role), "performance.spot_check") !== "none";
+  const canReview = reviewerBlock(role, false, keyGranted) === null;
+  const empty: SpotCheckView = { month, source_month: source, quarter: null, drawn: false, drawn_on: null, due_on: null, locked: false, total: 0, reviewed: 0, passing: 0, hidden_count: 0, items: [], can_review: canReview };
   const { data: check, error } = await client.from("spot_checks").select("month, drawn_at, due_on").eq("month", monthKey(source)).maybeSingle();
   if (error) throw new Error(`spot_checks: ${error.message}`);
   if (!check) return empty;
@@ -44,7 +48,6 @@ export async function loadSpotCheckView(client: SupabaseClient<Database>, userId
   const visible = rows.filter((r) => filter === null || r.project_id === null || filter.has(r.project_id));
   const locked = isLocked(manilaDate(now.toISOString()), check.due_on);
 
-  const keyGranted = can(await loadPermissions(role), "performance.spot_check") !== "none";
   const mine = new Set<string>();
   const projectIds = [...new Set(visible.map((r) => r.project_id).filter((x): x is string => !!x))];
   for (let i = 0; i < projectIds.length; i += 150) {
@@ -70,6 +73,6 @@ export async function loadSpotCheckView(client: SupabaseClient<Database>, userId
   return {
     month, source_month: source, quarter: quarterOf(check.drawn_at), drawn: true, drawn_on: manilaDate(check.drawn_at), due_on: check.due_on, locked,
     total: rows.length, reviewed: rows.filter((r) => r.passed !== null).length, passing: rows.filter((r) => r.passed === true).length,
-    hidden_count: rows.length - visible.length, items,
+    hidden_count: rows.length - visible.length, items, can_review: canReview,
   };
 }
