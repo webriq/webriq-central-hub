@@ -3,6 +3,8 @@
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { errorCode, readableStatusError } from "@/lib/scorecard/status-errors";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, X, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -240,7 +242,7 @@ export default function ProjectDetail({
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     const cur = snapshot.find((t) => t.id === id);
     const res = await patchStatus(`/api/v2/tasks/${id}`, patch, { proceed: true, acceptance }, `${cur?.display_id ?? "Task"} · ${cur?.title ?? ""}`);
-    if (!res.ok) { setTasks(snapshot); return false; }
+    if (!res.ok) { setTasks(snapshot); toast.error(readableStatusError(await errorCode(res), "Couldn't save the change.")); return false; }
     const updated: Task = await res.json();
     setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     return true;
@@ -282,7 +284,7 @@ export default function ProjectDetail({
     setTickets((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
     const cur = snapshot.find((i) => i.id === id);
     const res = await patchStatus(`/api/v2/tickets/${id}`, patch, { proceed: true, acceptance }, `${cur?.display_id ?? "Ticket"} · ${cur?.title ?? ""}`);
-    if (!res.ok) { setTickets(snapshot); return false; }
+    if (!res.ok) { setTickets(snapshot); toast.error(readableStatusError(await errorCode(res), "Couldn't save the change.")); return false; }
     const updated: Ticket = await res.json();
     setTickets((prev) => prev.map((i) => (i.id === id ? updated : i)));
     return true;

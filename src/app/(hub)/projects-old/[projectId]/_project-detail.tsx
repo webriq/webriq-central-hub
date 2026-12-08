@@ -3,6 +3,8 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
+import { errorCode, readableStatusError } from "@/lib/scorecard/status-errors";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -212,7 +214,7 @@ export default function ProjectDetail({
 
   // ─── Task mutations (optimistic) ─────────────────────────────────────────
   // Task 523 — a pm / admin leaving for_client_approval says what the client said (the outcome rides along in the PATCH).
-  const { ask: askOutcome, dialog: acceptanceDialog } = useAcceptanceGate();
+  const { ask: askOutcome, dialog: acceptanceDialog, patchStatus } = useAcceptanceGate();
 
   const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
     const snapshot = tasks;
@@ -224,16 +226,13 @@ export default function ProjectDetail({
       acceptance = ans.acceptance;
     }
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-    const res = await fetch(`/api/v2/tasks/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(acceptance ? { ...patch, acceptance } : patch),
-    });
-    if (!res.ok) { setTasks(snapshot); return false; }
+    const cur = snapshot.find((t) => t.id === id);
+    const res = await patchStatus(`/api/v2/tasks/${id}`, patch, { proceed: true, acceptance }, `${cur?.display_id ?? "Task"} · ${cur?.title ?? ""}`);
+    if (!res.ok) { setTasks(snapshot); toast.error(readableStatusError(await errorCode(res), "Couldn't save the change.")); return false; }
     const updated: Task = await res.json();
     setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     return true;
-  }, [tasks, askOutcome, currentUserRole]);
+  }, [tasks, askOutcome, patchStatus, currentUserRole]);
 
   const addTask = useCallback((task: Task) => {
     setTasks((prev) => [...prev, task]);

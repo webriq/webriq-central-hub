@@ -2,6 +2,11 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
+import { errorCode, readableStatusError } from "@/lib/scorecard/status-errors";
 import { ArrowLeft, Trash2, Loader2 } from "lucide-react";
 import {
   type Ticket, type TicketSeverity, type TaskStatus,
@@ -97,6 +102,27 @@ export default function IssueDetailClient({
     if (project.project_id) router.push(`/projects-old/${project.project_id}/issues`);
   }, [project.project_id, router]);
 
+  // Task 584 — a pm / admin leaving for_client_approval says what the client said; a later due date asks for a reason (DueDateInput).
+  // Both go to /api/v2/tickets (the route that enforces them). Cancelling leaves the value where it was.
+  const { ask: askOutcome, dialog: acceptanceDialog, patchStatus } = useAcceptanceGate();
+  async function changeStatus(next: string) {
+    const prev = status;
+    if (next === prev) return;
+    const subject = `${issue.display_id ?? "Ticket"} · ${title}`;
+    const ans = await askOutcome({ from: prev, to: next, role: currentUserRole, subject });
+    if (!ans.proceed) return;
+    setStatus(next);
+    try {
+      const res = await patchStatus(`/api/v2/tickets/${issue.id}`, { status: next }, ans, subject);
+      if (res.ok) return;
+      setStatus(prev);
+      toast.error(readableStatusError(await errorCode(res), "Couldn't change the status."));
+    } catch {
+      setStatus(prev);
+      toast.error("Couldn't change the status. Check your connection.");
+    }
+  }
+
   const saveField = useCallback(
     async (patch: Partial<Ticket>) => {
       await fetch(`/api/v2/issues/${issue.id}`, {
@@ -136,6 +162,7 @@ export default function IssueDetailClient({
 
   return (
     <div className="flex flex-col h-full min-h-0">
+      {acceptanceDialog}
       {/* Header */}
       <div className="px-8 pt-6 pb-5 bg-white border-b border-[#E2E7F2] shrink-0">
         <button
@@ -204,11 +231,7 @@ export default function IssueDetailClient({
                 <Meta label="Status">
                   <select
                     value={status}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setStatus(next);
-                      void saveField({ status: next });
-                    }}
+                    onChange={(e) => void changeStatus(e.target.value)}
                     disabled={!perm.canChangeStatus}
                     className={`${inputClass} bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
                   >
@@ -250,16 +273,18 @@ export default function IssueDetailClient({
                 </Meta>
 
                 <Meta label="Due date">
-                  <input
-                    type="date"
+                  <DueDateInput
+                    entity="ticket"
+                    entityId={issue.id}
+                    label={`${issue.display_id ?? "Ticket"} · ${title}`}
                     value={dueDate}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setDueDate(next);
-                      void saveField({ due_date: next || null });
-                    }}
                     disabled={!perm.canEditDetails}
                     className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                    onSave={async (next, dc) => {
+                      const r = await patchDueDate(`/api/v2/tickets/${issue.id}`, next, dc);
+                      if (r === null) setDueDate(next ?? "");
+                      return r;
+                    }}
                   />
                 </Meta>
 

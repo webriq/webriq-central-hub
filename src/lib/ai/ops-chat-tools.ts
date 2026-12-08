@@ -8,6 +8,8 @@ import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { runOrchestration, type OrchestrationProject } from "@/lib/pipeline/orchestrate";
 import { DATE_CHANGE_REASONS, parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate } from "@/lib/scorecard/set-due-date";
+import { ACCEPTANCE_OUTCOMES, FOR_CLIENT_APPROVAL, RETURN_REASONS, parseAcceptance } from "@/lib/scorecard/acceptance";
+import { applyStatus } from "@/lib/scorecard/acceptance-rpc";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -71,8 +73,26 @@ export function buildOpsChatTools(ctx: {
         status: z
           .enum(["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"])
           .describe("New status to set"),
+        acceptance_outcome: z.enum(ACCEPTANCE_OUTCOMES).optional().describe("The client's outcome when the task LEAVES for_client_approval (pm / admin): accepted, accepted_minor, major_correction or new_request. Ask the user what the client decided; never guess."),
+        acceptance_return_reason: z.enum(RETURN_REASONS).optional().describe("Required with acceptance_outcome major_correction: not_as_instructed, client_changed or new_scope"),
+        acceptance_note: z.string().optional().describe("Optional note for the client's outcome"),
       }),
-      execute: async ({ task_id, status }) => {
+      execute: async ({ task_id, status, acceptance_outcome, acceptance_return_reason, acceptance_note }) => {
+        // Task 584 — leaving for_client_approval goes through set_status_with_acceptance() (status + the client's outcome in one
+        // transaction), like the task page and MCP. Without an outcome a pm / admin gets acceptance_required and a hint.
+        const { data: current } = await supabase.from("tasks").select("status").eq("id", task_id).maybeSingle();
+        if (current?.status === FOR_CLIENT_APPROVAL && status !== FOR_CLIENT_APPROVAL) {
+          const acc = parseAcceptance(acceptance_outcome ? { outcome: acceptance_outcome, return_reason: acceptance_return_reason, note: acceptance_note } : undefined);
+          if (!acc.ok) return { error: acc.error };
+          const applied = await applyStatus(supabase, "task", task_id, status, current.status, acc.value, role, "tasks");
+          if (!applied.ok) {
+            return applied.body.error === "acceptance_required"
+              ? { error: "acceptance_required", hint: "This task is leaving For client approval. Ask the user what the client decided (accepted, accepted with minor changes, major correction, or a new request), then retry with acceptance_outcome (and acceptance_return_reason for a major correction)." }
+              : { error: applied.body.error };
+          }
+          const { data: moved, error: movedError } = await supabase.from("tasks").select("id,title,status").eq("id", task_id).single();
+          return movedError || !moved ? { error: movedError?.message ?? "Task not found or access denied" } : { updated: moved };
+        }
         // Use the RLS-scoped session client (not adminClient) so developers can only
         // update tasks in their assignees array; staff bypass RLS via their role policies.
         let q = supabase
