@@ -1,6 +1,8 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
+import { deskCan } from "@/lib/desk/permissions";
+import { parseHold } from "@/lib/desk/hold";
 import { enqueueStatusChanged } from "@/lib/stackshift-support/outbox";
 import { dispatchTicketSoon } from "@/lib/stackshift-support/dispatch";
 
@@ -19,7 +21,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data: profile } = await adminClient.from("profiles").select("role").eq("id", user.id).maybeSingle();
-  if (!["admin", "super_admin", "pm"].includes(profile?.role ?? "")) {
+  if (!(await deskCan(profile?.role, "desk.set_status"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -35,14 +37,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
   }
 
+  // Task 533 (D12) — On hold needs a reason; waiting_on_client also a note. Any other status ignores `hold`
+  // (migration 220's trigger clears hold_reason / hold_note / hold_since when status leaves on_hold).
+  const parsed = parseHold(status, body.hold);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 422 });
+
   // Task 446 — previous status, for the StackShift `ticket.status_changed` event's from/to.
   const { data: before } = await adminClient.from("inbox").select("status").eq("id", ticketId).maybeSingle();
 
   const isClosed = status === "closed";
   const resolvedAt = isClosed ? new Date().toISOString() : null;
+  const holdPatch = parsed.hold ? { hold_reason: parsed.hold.reason, hold_note: parsed.hold.note } : {};
   const { data, error } = await adminClient
     .from("inbox")
-    .update({ status, resolved_at: resolvedAt })
+    .update({ status, resolved_at: resolvedAt, ...holdPatch })
     .eq("id", ticketId)
     .select("id")
     .maybeSingle();
@@ -68,5 +76,5 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json(parsed.hold ? { ok: true, hold_saved: true } : { ok: true });
 }

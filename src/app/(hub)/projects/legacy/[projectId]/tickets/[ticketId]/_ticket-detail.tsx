@@ -1,6 +1,10 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { toast } from "sonner";
+import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, Loader2 } from "lucide-react";
 import {
@@ -81,12 +85,9 @@ export default function TicketDetailClient({
   // timer access. Neither: fully read-only. Mirrors getTaskEditPermission's shape but is its own
   // function — see src/lib/tickets/permissions.ts for why.
   const perm = getTicketEditPermission(currentUserRole, currentUserId, ticket, perms);
-  // Task 285 — delete now follows the same tier as every other field (`canEditDetails`): the
-  // creator-developer or admin/pm/super_admin. Previously hardcoded to admin/pm/super_admin-only
-  // (Decision 4, task 234) because issues_pm_write RLS granted no developer delete policy at
-  // all, even for a creator — migration 111 (task 285) added `issues_developer_delete`, scoped
-  // to `created_by = auth.uid()`, closing that gap.
-  const canDelete = perm.canEditDetails;
+  // Task 285 / 509e — delete is its own key now (`tickets.delete`: pm all, creator-developer by default); it no longer rides on
+  // the edit tier. Who a ticket is assigned to is `tickets.assign`.
+  const canDelete = perm.canDelete;
 
   const [title, setTitle] = useState(() => decodeHtmlEntities(ticket.title));
   const [description, setDescription] = useState(ticket.description ?? "");
@@ -120,6 +121,27 @@ export default function TicketDetailClient({
   const goToTickets = useCallback(() => {
     if (project.project_id) router.push(`/projects/legacy/${project.project_id}/tickets`);
   }, [project.project_id, router]);
+
+  // Task 523 — a pm / admin leaving for_client_approval says what the client said; the outcome rides along in the PATCH.
+  // Cancelling leaves the status where it was. A developer is never asked (D5).
+  const { ask: askOutcome, dialog: acceptanceDialog, patchStatus } = useAcceptanceGate();
+  async function changeStatus(next: typeof status) {
+    const prev = status;
+    if (next === prev) return;
+    const ans = await askOutcome({ from: prev, to: next, role: currentUserRole, subject: `${ticket.display_id ?? "Ticket"} · ${title}` });
+    if (!ans.proceed) return;
+    setStatus(next);
+    try {
+      const res = await patchStatus(`/api/v2/tickets/${ticket.id}`, { status: next }, ans, `${ticket.display_id ?? "Ticket"} · ${title}`);
+      if (res.ok) return;
+      const err = (await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`;
+      setStatus(prev);
+      toast.error(err === "acceptance_required" ? "Say what the client decided to move this out of For client approval." : `Couldn't change the status. ${err}`);
+    } catch {
+      setStatus(prev);
+      toast.error("Couldn't change the status. Check your connection.");
+    }
+  }
 
   const saveField = useCallback(
     async (patch: Partial<Ticket>) => {
@@ -247,8 +269,7 @@ export default function TicketDetailClient({
                     value={status}
                     onChange={(e) => {
                       const next = e.target.value;
-                      setStatus(next);
-                      void saveField({ status: next });
+                      void changeStatus(next);
                     }}
                     disabled={!perm.canChangeStatus}
                     className={`${inputClass} bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
@@ -257,6 +278,7 @@ export default function TicketDetailClient({
                       <option key={s} value={s}>{STATUS_LABEL[s as TaskStatus] ?? s}</option>
                     ))}
                   </select>
+                  {acceptanceDialog}
                 </Meta>
 
                 <Meta label="Severity">
@@ -283,22 +305,25 @@ export default function TicketDetailClient({
                     nameById={Object.fromEntries(
                       assigneeProfiles.map((p) => [p.id, { full_name: p.full_name, avatar_url: p.avatar_url }])
                     )}
-                    editable={perm.canEditDetails}
+                    editable={perm.canAssign}
                     onChange={saveAssignees}
                   />
                 </Meta>
 
                 <Meta label="Due date">
-                  <input
-                    type="date"
+                  <DueDateInput
+                    entity="ticket"
+                    entityId={ticket.id}
+                    label={`${ticket.display_id ?? ticket.prefix ?? "Ticket"} · ${title}`}
                     value={dueDate}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setDueDate(next);
-                      void saveField({ due_date: next || null });
-                    }}
                     disabled={!perm.canEditDetails}
                     className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                    showCorrection
+                    onSave={async (next, dc) => {
+                      const r = await patchDueDate(`/api/v2/tickets/${ticket.id}`, next, dc);
+                      if (r === null) setDueDate(next ?? "");
+                      return r;
+                    }}
                   />
                 </Meta>
 

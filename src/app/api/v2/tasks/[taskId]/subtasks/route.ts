@@ -7,6 +7,8 @@ import { MAX_SUBTASK_DEPTH } from "@/lib/tasks/subtask-tree";
 import { getTaskEditPermission } from "@/lib/tasks/permissions";
 import { loadPermissions } from "@/lib/permissions/load";
 import { milestoneForTasklist } from "@/lib/tasks/phase-tasklist";
+import { loadTaskHours } from "@/lib/tasks/hours-totals";
+import { adminClient } from "@/lib/supabase/admin";
 
 // GET /api/v2/tasks/[taskId]/subtasks  — children of a task
 export async function GET(
@@ -32,21 +34,11 @@ export async function GET(
       all.push(...(data ?? []));
       ids = (data ?? []).map((t) => t.id);
     }
-    // Task 470 — hours logged per subtask for the Subtasks table. Paged: PostgREST caps a response at 1000 rows.
-    const hours = new Map<string, number>();
-    const taskIds = all.map((t) => t.id);
-    for (let from = 0; taskIds.length > 0; from += 1000) {
-      const { data, error } = await supabase
-        .from("time_logs")
-        .select("task_id, hours")
-        .in("task_id", taskIds)
-        .order("id")
-        .range(from, from + 999);
-      if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-      for (const l of data ?? []) if (l.task_id) hours.set(l.task_id, (hours.get(l.task_id) ?? 0) + Number(l.hours));
-      if (!data || data.length < 1000) break;
-    }
-    return NextResponse.json(all.map((t) => ({ ...t, logged_hours: hours.get(t.id) ?? 0 })));
+    // Task 470 — hours logged per subtask for the Subtasks table. Task 509d: totals come from task_hours_totals() so a
+    // developer still sees the whole total of a subtask whose individual log rows they cannot read.
+    const { hours, error: hoursError } = await loadTaskHours(supabase, all.map((t) => t.id));
+    if (hoursError) return NextResponse.json({ error: hoursError }, { status: 400 });
+    return NextResponse.json(all.map((t) => ({ ...t, logged_hours: hours[t.id] ?? 0 })));
   }
 
   const { data, error } = await supabase
@@ -139,11 +131,13 @@ export async function POST(
     }
   }
   // Anyone assigned to a subtask is also added to the parent. Done before the insert so a refused
-  // parent update (RLS) stops the whole request.
+  // parent update stops the whole request.
   const parentAssignees: string[] = parent.assignees ?? [];
   const missing = assignees.filter((id) => !parentAssignees.includes(id));
   if (missing.length > 0) {
-    const { data: updated, error: updErr } = await supabase
+    // Task 509d — written with the service role: the caller already passed canAddSubtask above, and an assignee-only
+    // developer (who may add subtasks) has no `tasks.assign` on the parent, which tasks_guard_update (migration 214) enforces.
+    const { data: updated, error: updErr } = await adminClient
       .from("tasks")
       .update({ assignees: [...parentAssignees, ...missing] })
       .eq("id", taskId)

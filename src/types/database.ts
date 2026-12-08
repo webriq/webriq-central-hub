@@ -427,6 +427,131 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Task 512 (migration 219): written by the log trigger and the RPCs only; no client writes.
+      deadline_changes: {
+        Row: {
+          id: number;
+          entity_type: "task" | "ticket" | "project_phase" | "project_deliverable";
+          entity_id: string;
+          old_date: string | null;
+          new_date: string | null;
+          reason: "scope_change" | "client_delay" | "internal" | "baseline_correction" | null;
+          note: string | null;
+          linked_task_id: string | null;
+          recorded_at: string;
+          recorded_by: string | null;
+          reason_set_at: string | null;
+          decision: "approve" | "acknowledge" | "reject" | null;
+          decision_note: string | null;
+          approved_by: string | null;
+          approved_at: string | null;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      // Task 511 (migration 217): filled by triggers only (SECURITY DEFINER log_status_event); no client writes.
+      status_events: {
+        Row: {
+          id: number;
+          entity_type: "task" | "inbox" | "ticket" | "project_phase" | "project_deliverable";
+          entity_id: string;
+          from_status: string | null;
+          to_status: string | null;
+          reason: string | null;
+          note: string | null;
+          actor_id: string | null;
+          at: string;
+        };
+        Insert: Record<string, never>;
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      // Task 523 (migration 223): inserts go through set_status_with_acceptance() or the outcomes POST; no update or delete.
+      acceptance_reviews: {
+        Row: {
+          id: string;
+          entity_type: "task" | "ticket";
+          entity_id: string;
+          exit_event_id: number;
+          submission_no: number;
+          outcome: "accepted" | "accepted_minor" | "major_correction" | "new_request";
+          return_reason: "not_as_instructed" | "client_changed" | "new_scope" | null;
+          note: string | null;
+          recorded_by: string | null;
+          recorded_at: string;
+        };
+        Insert: {
+          exit_event_id: number;
+          outcome: "accepted" | "accepted_minor" | "major_correction" | "new_request";
+          return_reason?: "not_as_instructed" | "client_changed" | "new_scope" | null;
+          note?: string | null;
+          recorded_by?: string | null;
+          entity_type?: "task" | "ticket";
+          entity_id?: string;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      // Task 529 (migration 227). Status changes only through set_improvement_live / verify_improvement; is_test is set by a trigger.
+      improvements: {
+        Row: {
+          id: string;
+          title: string;
+          description: string | null;
+          status: "proposed" | "live" | "verified";
+          live_at: string | null;
+          wiki_page_id: string | null;
+          evidence: string | null;
+          metric_before: string | null;
+          metric_after: string | null;
+          submitted_by: string;
+          verified_by: string | null;
+          verified_at: string | null;
+          is_test: boolean;
+          created_at: string;
+        };
+        Insert: {
+          title: string;
+          description?: string | null;
+          status?: "proposed" | "live";
+          wiki_page_id?: string | null;
+          submitted_by?: string;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
+      // Task 529 (migration 227). Written by the snapshot cron only (service_role); frozen rows can never change.
+      scorecard_snapshots: {
+        Row: {
+          id: number;
+          period_type: "day" | "quarter";
+          period: string;
+          quarter: string;
+          measure: "ontime" | "sla" | "firstpass" | "rework" | "process" | "improve" | "team";
+          good: number | null;
+          total: number | null;
+          points: number;
+          nothing_due: boolean;
+          complete: boolean | null;
+          frozen: boolean;
+          created_at: string;
+        };
+        Insert: {
+          period_type: "day" | "quarter";
+          period: string;
+          quarter: string;
+          measure: "ontime" | "sla" | "firstpass" | "rework" | "process" | "improve" | "team";
+          good?: number | null;
+          total?: number | null;
+          points: number;
+          nothing_due?: boolean;
+          complete?: boolean | null;
+          frozen?: boolean;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       role_permissions_history: {
         Row: {
           id: string;
@@ -1203,6 +1328,7 @@ export interface Database {
           tags: string[] | null;
           owner_name: string | null;
           programme_started_at: string | null;
+          kickoff_confirmed_at: string | null;
           delay_note: string | null;
           delay_note_updated_at: string | null;
           delay_note_updated_by: string | null;
@@ -1246,6 +1372,7 @@ export interface Database {
           tags?: string[] | null;
           owner_name?: string | null;
           programme_started_at?: string | null;
+          kickoff_confirmed_at?: string | null;
           delay_note?: string | null;
           delay_note_updated_at?: string | null;
           delay_note_updated_by?: string | null;
@@ -1289,6 +1416,7 @@ export interface Database {
           tags?: string[] | null;
           owner_name?: string | null;
           programme_started_at?: string | null;
+          kickoff_confirmed_at?: string | null;
           delay_note?: string | null;
           delay_note_updated_at?: string | null;
           delay_note_updated_by?: string | null;
@@ -1592,6 +1720,7 @@ export interface Database {
           assignees: string[] | null;
           created_by: string | null;
           due_date: string | null;
+          baseline_due_date: string | null; // task 512 (migration 219)
           due_time: string | null;
           notes: string | null;
           created_at: string;
@@ -1617,6 +1746,7 @@ export interface Database {
           assignees?: string[] | null;
           created_by?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           due_time?: string | null;
           notes?: string | null;
           created_at?: string;
@@ -1642,6 +1772,7 @@ export interface Database {
           assignees?: string[] | null;
           created_by?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           due_time?: string | null;
           notes?: string | null;
           updated_at?: string;
@@ -2233,6 +2364,9 @@ export interface Database {
           status: string;
           assignees: string[] | null;
           due_date: string | null;
+          baseline_due_date: string | null; // task 512 (migration 219)
+          risk_level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null; // task 524 (migration 228)
+          risk_raised_at: string | null;
           start_date: string | null;
           due_time: string | null;
           start_time: string | null;
@@ -2270,6 +2404,9 @@ export interface Database {
           status?: string;
           assignees?: string[] | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
           start_date?: string | null;
           due_time?: string | null;
           start_time?: string | null;
@@ -2307,6 +2444,9 @@ export interface Database {
           status?: string;
           assignees?: string[] | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
           start_date?: string | null;
           due_time?: string | null;
           start_time?: string | null;
@@ -2429,6 +2569,7 @@ export interface Database {
           description: string | null;
           start_date: string | null;
           due_date: string | null;
+          baseline_due_date: string | null; // task 512 (migration 219)
           status: "planned" | "active" | "completed" | "skipped" | "bypassed";
           position: number | null;
           day_start: number | null;
@@ -2450,6 +2591,7 @@ export interface Database {
           description?: string | null;
           start_date?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           status?: "planned" | "active" | "completed" | "skipped" | "bypassed";
           position?: number | null;
           day_start?: number | null;
@@ -2471,6 +2613,7 @@ export interface Database {
           description?: string | null;
           start_date?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           status?: "planned" | "active" | "completed" | "skipped" | "bypassed";
           position?: number | null;
           day_start?: number | null;
@@ -2511,6 +2654,7 @@ export interface Database {
           owner_label: string | null;
           start_date: string | null;
           due_date: string | null;
+          baseline_due_date: string | null;
           status: "pending" | "in_progress" | "done";
           completed_at: string | null;
           source: "manual" | "programme" | "zoho_import";
@@ -2532,6 +2676,7 @@ export interface Database {
           owner_label?: string | null;
           start_date?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           status?: "pending" | "in_progress" | "done";
           completed_at?: string | null;
           source?: "manual" | "programme" | "zoho_import";
@@ -2552,6 +2697,7 @@ export interface Database {
           owner_label?: string | null;
           start_date?: string | null;
           due_date?: string | null;
+          baseline_due_date?: string | null;
           status?: "pending" | "in_progress" | "done";
           completed_at?: string | null;
           source?: "manual" | "programme" | "zoho_import";
@@ -2883,6 +3029,11 @@ export interface Database {
           requester_profile_id: string | null;
           sla_due_at: string | null;
           first_response_at: string | null;
+          risk_level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null; // task 524 (migration 228)
+          risk_raised_at: string | null;
+          hold_reason: string | null;
+          hold_note: string | null;
+          hold_since: string | null;
           resolved_at: string | null;
           classification_id: string | null;
           external_id: string | null;
@@ -2923,6 +3074,11 @@ export interface Database {
           requester_profile_id?: string | null;
           sla_due_at?: string | null;
           first_response_at?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
+          hold_reason?: string | null;
+          hold_note?: string | null;
+          hold_since?: string | null;
           resolved_at?: string | null;
           classification_id?: string | null;
           external_id?: string | null;
@@ -2963,6 +3119,11 @@ export interface Database {
           requester_profile_id?: string | null;
           sla_due_at?: string | null;
           first_response_at?: string | null;
+          risk_level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands" | null;
+          risk_raised_at?: string | null;
+          hold_reason?: string | null;
+          hold_note?: string | null;
+          hold_since?: string | null;
           resolved_at?: string | null;
           classification_id?: string | null;
           external_id?: string | null;
@@ -4555,6 +4716,183 @@ export interface Database {
         Update: { priority?: "low" | "normal" | "high" | "critical"; hours?: number; updated_at?: string };
         Relationships: [];
       };
+      sla_policies: {
+        Row: {
+          severity: "low" | "normal" | "high" | "critical";
+          response_value: number;
+          response_unit: "window_minutes" | "business_days";
+          resolution_value: number;
+          resolution_unit: "window_minutes" | "business_days";
+          window_start: string;
+          window_end: string;
+          timezone: string;
+          updated_at: string;
+          updated_by: string | null;
+        };
+        Insert: {
+          severity: "low" | "normal" | "high" | "critical";
+          response_value: number;
+          response_unit: "window_minutes" | "business_days";
+          resolution_value: number;
+          resolution_unit: "window_minutes" | "business_days";
+          window_start?: string;
+          window_end?: string;
+          timezone?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Update: {
+          severity?: "low" | "normal" | "high" | "critical";
+          response_value?: number;
+          response_unit?: "window_minutes" | "business_days";
+          resolution_value?: number;
+          resolution_unit?: "window_minutes" | "business_days";
+          window_start?: string;
+          window_end?: string;
+          timezone?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      checklist_templates: {
+        Row: {
+          id: string;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          active: boolean;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          active?: boolean;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          work_type?: "support_fix" | "stackshift_i_build" | "general_task";
+          lines?: Json;
+          active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      spot_checks: {
+        Row: {
+          month: string;
+          drawn_at: string;
+          due_on: string;
+          population: number;
+          sample_size: number;
+        };
+        Insert: {
+          month: string;
+          drawn_at?: string;
+          due_on: string;
+          population: number;
+          sample_size: number;
+        };
+        Update: {
+          month?: string;
+          drawn_at?: string;
+          due_on?: string;
+          population?: number;
+          sample_size?: number;
+        };
+        Relationships: [];
+      };
+      spot_check_items: {
+        Row: {
+          id: string;
+          month: string;
+          entity_type: "task" | "inbox" | "project_deliverable";
+          entity_id: string;
+          project_id: string | null;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          auto: Json;
+          results: Json;
+          note: string | null;
+          passed: boolean | null;
+          reviewer_id: string | null;
+          reviewed_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          month: string;
+          entity_type: "task" | "inbox" | "project_deliverable";
+          entity_id: string;
+          project_id?: string | null;
+          work_type: "support_fix" | "stackshift_i_build" | "general_task";
+          lines: Json;
+          auto?: Json;
+          results?: Json;
+          note?: string | null;
+          passed?: boolean | null;
+          reviewer_id?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          month?: string;
+          entity_type?: "task" | "inbox" | "project_deliverable";
+          entity_id?: string;
+          project_id?: string | null;
+          work_type?: "support_fix" | "stackshift_i_build" | "general_task";
+          lines?: Json;
+          auto?: Json;
+          results?: Json;
+          note?: string | null;
+          passed?: boolean | null;
+          reviewer_id?: string | null;
+          reviewed_at?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      escalation_rules: {
+        Row: {
+          level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands"; recipient_roles: string[]; recipient_profile_ids: string[]; channels: string[]; is_active: boolean;
+          updated_at: string; updated_by: string | null;
+        };
+        Insert: {
+          level: "stale" | "high_risk" | "critical" | "overdue" | "all_hands"; recipient_roles?: string[]; recipient_profile_ids?: string[]; channels?: string[]; is_active?: boolean;
+          updated_at?: string; updated_by?: string | null;
+        };
+        Update: {
+          level?: "stale" | "high_risk" | "critical" | "overdue" | "all_hands"; recipient_roles?: string[]; recipient_profile_ids?: string[]; channels?: string[]; is_active?: boolean;
+          updated_at?: string; updated_by?: string | null;
+        };
+        Relationships: [];
+      };
+      escalation_settings: {
+        Row: { id: boolean; go_live_date: string | null; email_mode: "off" | "dry_run" | "live"; email_send_cap: number; updated_at: string; updated_by: string | null };
+        Insert: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; updated_at?: string; updated_by?: string | null };
+        Update: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; updated_at?: string; updated_by?: string | null };
+        Relationships: [];
+      };
+      escalation_log: {
+        Row: {
+          id: number; run_at: string; scope: "daily" | "allhands"; kind: "raise" | "digest" | "email" | "cap_exceeded" | "run";
+          entity_type: "task" | "inbox" | null; entity_id: string | null; old_level: string | null; new_level: string | null;
+          recipient_ids: string[]; channels: string[]; email_mode: string | null; dry_run: boolean; status: "ok" | "failed"; recipient_id: string | null; digest_day: string | null; detail: Json;
+        };
+        Insert: {
+          id?: number; run_at?: string; scope: "daily" | "allhands"; kind: "raise" | "digest" | "email" | "cap_exceeded" | "run";
+          entity_type?: "task" | "inbox" | null; entity_id?: string | null; old_level?: string | null; new_level?: string | null;
+          recipient_ids?: string[]; channels?: string[]; email_mode?: string | null; dry_run?: boolean; status?: "ok" | "failed"; recipient_id?: string | null; digest_day?: string | null; detail?: Json;
+        };
+        Update: {
+          id?: number; run_at?: string; scope?: "daily" | "allhands"; kind?: "raise" | "digest" | "email" | "cap_exceeded" | "run";
+          entity_type?: "task" | "inbox" | null; entity_id?: string | null; old_level?: string | null; new_level?: string | null;
+          recipient_ids?: string[]; channels?: string[]; email_mode?: string | null; dry_run?: boolean; status?: "ok" | "failed"; recipient_id?: string | null; digest_day?: string | null; detail?: Json;
+        };
+        Relationships: [];
+      };
       validation_logs: {
         Row: {
           id: string;
@@ -5006,6 +5344,48 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      // Task 512 — migration 219.
+      set_due_date: {
+        Args: { p_entity_type: string; p_entity_id: string; p_due_date: string | null; p_reason?: string | null; p_note?: string | null; p_linked_task_id?: string | null; p_require_reason?: boolean };
+        Returns: Json;
+      };
+      set_status_with_acceptance: {
+        Args: { p_entity_type: string; p_entity_id: string; p_status: string; p_outcome?: string | null; p_return_reason?: string | null; p_note?: string | null; p_require_outcome?: boolean };
+        Returns: Json;
+      };
+      // Task 525 — migration 229.
+      spot_check_mark_line: {
+        Args: { p_item: string; p_line?: string | null; p_result?: string | null; p_note?: string | null };
+        Returns: Json;
+      };
+      correct_baseline: {
+        Args: { p_entity_type: string; p_entity_id: string; p_new_date: string; p_note: string };
+        Returns: Json;
+      };
+      set_improvement_live: {
+        Args: { p_id: string };
+        Returns: Json;
+      };
+      verify_improvement: {
+        Args: { p_id: string; p_evidence: string; p_metric_before: string; p_metric_after: string; p_wiki_page_id?: string | null };
+        Returns: Json;
+      };
+      decide_deadline_change: {
+        Args: { p_id: number; p_decision: string; p_note?: string | null };
+        Returns: undefined;
+      };
+      apply_programme_kickoff: {
+        Args: { p_project_id: string; p_started_at: string; p_kickoff_date: string; p_patches: Json; p_reason?: string | null; p_note?: string | null; p_require_reason?: boolean };
+        Returns: Json;
+      };
+      apply_programme_dates: {
+        Args: { p_project_id: string; p_patches: Json; p_reason?: string | null; p_note?: string | null; p_require_reason?: boolean };
+        Returns: Json;
+      };
+      add_deadline_reason: {
+        Args: { p_id: number; p_reason: string; p_note?: string | null; p_linked_task_id?: string | null };
+        Returns: undefined;
+      };
       stackshift_rate_limit_hit: {
         Args: { p_site: string; p_window?: string };
         Returns: number;

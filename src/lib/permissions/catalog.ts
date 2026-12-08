@@ -16,8 +16,8 @@ export type Scope = (typeof SCOPES)[number];
 export type PermissionParams = { statuses: string[] };
 
 /** Areas whose RLS moved onto `my_permission()`, each with a marker function (`<area>_rls_converted()`) and its migration. */
-export type RlsArea = "projects" | "customers";
-export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203 };
+export type RlsArea = "projects" | "customers" | "desk" | "tasks" | "tickets";
+export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 211, tasks: 214, tickets: 216 };
 
 export type PermissionDef = {
   key: string;
@@ -54,10 +54,28 @@ const MCP_DEV = { pm: "all", developer: "all" } as const;
 
 export const PERMISSIONS = [
   // ── Tasks (src/lib/tasks/permissions.ts) ──
+  // Task 509d PR 2 — every tasks.* key is also enforced by RLS (migration 214: tasks_update + tasks_guard_update, tasks_delete), so
+  // each widens only once it is applied (`rlsGated: "tasks"`). Only pm and developer may be widened to (tasks_staff_read lets nobody
+  // else read a task); `tasks.assignee_status` has no `all` scope, its widest grant is `own` (assignee).
   { key: "tasks.edit", area: "Tasks", label: "Edit task details and set any status", own: "tasks they created",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
-  { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses) and add subtasks", own: "tasks assigned to them",
-    scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
+  { key: "tasks.assignee_status", area: "Tasks", label: "Assignees change status (listed statuses), reorder and add subtasks", own: "tasks assigned to them",
+    scopes: ["own", "none"], defaults: only({ developer: "own" }), ceiling: only({ pm: "own", developer: "own" }), rlsGated: "tasks", params: { statuses: ASSIGNEE_STATUSES } },
+  // Task 509d — delete, move and assign used to hang off the edit tier (`tasks.edit`). Defaults = that tier.
+  { key: "tasks.delete", area: "Tasks", label: "Delete tasks (and their subtasks)", own: "tasks they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
+  { key: "tasks.move", area: "Tasks", label: "Move tasks to another list, phase or parent (assignees may still reorder within a list)", own: "tasks they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
+  { key: "tasks.assign", area: "Tasks", label: "Change who a task is assigned to", own: "tasks they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tasks" },
+
+  // ── Time logs (task 509d). `all` = every entry; `own` = the user's own entries plus entries on tasks and tickets that list them
+  // as assignee (migration 214: time_logs_staff_read). Marketing and client stay refused by the time-log API. ──
+  { key: "timelogs.view_all", area: "Time logs", label: "See everyone's time logs (Time Logs page and export)", own: "their own entries and entries on work assigned to them",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", hr: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all", hr: "all" }), rlsGated: "tasks" },
+  // Task 509e — the "source" of a time-log entry (timer or manual) in the task and ticket Time Logs tabs. App-only (no RLS).
+  { key: "timelogs.view_source", area: "Time logs", label: "See where a time-log entry came from (timer or manual) in the task and ticket Time Logs tabs",
+    scopes: ["all", "none"], defaults: only({ pm: "all", hr: "all" }), ceiling: only({ pm: "all", developer: "all", hr: "all" }) },
 
   // ── Projects (task 509a). Defaults = the pre-509 hard-coded role lists. A widening ceiling applies per key;
   // keys with `rlsGated` also need migration 201 (RLS on projects / project phases / deliverables). ──
@@ -102,11 +120,35 @@ export const PERMISSIONS = [
   { key: "customers.manage_assets", area: "Customers", label: "Add and upload customer assets (who can see an asset stays per-asset)",
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
 
+  // ── Desk (task 509c). Defaults = the pre-509 admin/super_admin/pm lists (Inbox pages, ticket actions). All five keys are
+  // enforced by RLS too (migration 211), so they widen only once it is applied. Only `developer` may be widened to: the pages also read
+  // contacts, accounts, desk_agents and attachments (+ the ticket-attachments bucket), whose staff-read RLS is admin/pm/developer, so marketing / hr
+  // would see an empty Desk. `client` stays none (client isolation).
+  // The StackShift operator routes and pages (outbox replay, parity sign-off, step-down) stay hard-coded admin-only. ──
+  { key: "desk.view_inbox", area: "Desk", label: "View the Desk Inbox, ticket threads, contacts and accounts",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.reply", area: "Desk", label: "Reply to a customer and resend the notification",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.set_status", area: "Desk", label: "Change a Desk ticket's status",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.add_note", area: "Desk", label: "Add internal notes to a Desk ticket",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+  { key: "desk.delete_restore", area: "Desk", label: "Delete and restore Desk tickets and messages",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+
   // ── Tickets (src/lib/tickets/permissions.ts) ──
+  // Task 509e — every tickets.* key is also enforced by RLS (migration 216: tickets_update + tickets_guard_update, tickets_delete),
+  // so each widens only once it is applied (`rlsGated: "tickets"`). Only pm and developer may be widened to (tickets_staff_read lets
+  // nobody else read a ticket); `tickets.assignee_status` has no `all` scope, its widest grant is `own` (assignee). Delete and assign
+  // used to ride on the edit tier (`tickets.edit`); defaults = that tier. Creating tickets stays admin/super_admin/pm (not a key).
   { key: "tickets.edit", area: "Tickets", label: "Edit ticket details and set any status", own: "tickets they created",
-    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }) },
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tickets" },
   { key: "tickets.assignee_status", area: "Tickets", label: "Assignees change status (listed statuses)", own: "tickets assigned to them",
-    scopes: ["own", "none"], defaults: only({ developer: "own" }), params: { statuses: ASSIGNEE_STATUSES } },
+    scopes: ["own", "none"], defaults: only({ developer: "own" }), ceiling: only({ pm: "own", developer: "own" }), rlsGated: "tickets", params: { statuses: ASSIGNEE_STATUSES } },
+  { key: "tickets.delete", area: "Tickets", label: "Delete tickets", own: "tickets they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tickets" },
+  { key: "tickets.assign", area: "Tickets", label: "Change who a ticket is assigned to", own: "tickets they created",
+    scopes: ["all", "own", "none"], defaults: only({ pm: "all", developer: "own" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "tickets" },
 
   // ── Programme (src/app/api/projects/[projectId]/programme/{phase,generic-phase}/route.ts + the Timeline) ──
   { key: "programme.start", area: "Programme", label: "Start a programme from the Timeline, or start/schedule it at a later phase",
@@ -134,6 +176,16 @@ export const PERMISSIONS = [
   { key: "nav.time_logs", area: "Sidebar", label: "Show Time Logs", scopes: ["all", "none"], defaults: allBut("marketing", "client") },
   { key: "nav.hr", area: "Sidebar", label: "Show HR", scopes: ["all", "none"], defaults: allBut("client") },
   { key: "nav.drive", area: "Sidebar", label: "Show Drive", scopes: ["all", "none"], defaults: allBut("client") },
+  // Task 520: the score is team-wide (R19), so every staff role sees the link; the page lands with task 521.
+  { key: "nav.team_performance", area: "Sidebar", label: "Show Team Performance", scopes: ["all", "none"], defaults: allBut("client") },
+
+  // ── Team Performance (task 512; 520 adds the other performance.* keys). Enforced in the database by decide_deadline_change()
+  // (migration 219) as well as by the decision route: the caller must also not own the project nor have recorded the change.
+  // No ceiling: it can be narrowed (pm → none) but not widened. ──
+  { key: "performance.approve_exception", area: "Team Performance", label: "Approve or acknowledge deadline changes", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  // Task 520. Same shape as approve_exception: no ceiling, so a role can be narrowed (pm → none) but never widened.
+  { key: "performance.spot_check", area: "Team Performance", label: "Do the monthly process spot-check", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
+  { key: "performance.verify_improvement", area: "Team Performance", label: "Verify an improvement", scopes: ["all", "none"], defaults: only({ pm: "all" }) },
 ] as const satisfies readonly PermissionDef[];
 
 export type PermissionKey = (typeof PERMISSIONS)[number]["key"];

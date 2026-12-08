@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, PhaseProgrammeStateRow, ProjectDeliverableRow, ProjectPhaseRow } from "@/types/database";
 import { materialiseDates, type DatePatch } from "./programme-dates";
 import { inProgrammeOrder } from "./programme-status";
+import { DATE_CHANGE_REASON_REQUIRED, type DateChangeInput } from "@/lib/scorecard/deadline";
+import { mapProgrammeRpcError, type ProgrammeRpcFailure } from "./programme-rpc";
 
 // Task 429 (WP1, decision D-A) — the single data-access module for the unified programme tables. Every programme route/loader goes
 // through here instead of hand-writing `.from("customer_phases")` queries. Takes the Supabase client as a parameter: pass the
@@ -47,7 +49,8 @@ export async function loadProgramme(client: ProgrammeClient, projectId: string):
 
 /**
  * Re-derive `start_date`/`due_date` of every programme row from its stored display-scale days and `programme_started_at`.
- * Call after anything that changes `programme_started_at`. Returns how many rows changed.
+ * Returns how many rows changed. No route calls it since task 574 (the kickoff RPC writes the dates); kept for the task 429
+ * integration scripts and operator corrections.
  */
 export async function rematerialiseProgrammeDates(client: ProgrammeClient, projectId: string, programmeStartedAt: string | null): Promise<number> {
   const phases = await loadProgramme(client, projectId);
@@ -66,6 +69,65 @@ export async function rematerialiseProgrammeDates(client: ProgrammeClient, proje
   await apply("project_phases", patches.phases);
   await apply("project_deliverables", patches.deliverables);
   return patches.phases.length + patches.deliverables.length;
+}
+
+export type KickoffSaveResult =
+  | { ok: true; phases_moved: number; deliverables_moved: number; first_confirmation: boolean }
+  | { ok: false; failure: ProgrammeRpcFailure };
+
+type MovedCounts = { phases_moved?: number; deliverables_moved?: number; first_confirmation?: boolean };
+
+/**
+ * Task 532 — saves a kickoff change in ONE transaction through apply_programme_kickoff() (migration 221), called with the CALLER's
+ * client (auth.uid() is real, the RPC checks the role). `materialiseDates` stays the only date maths; the RPC's counts are
+ * authoritative. Any RPC error (including its named errors) is mapped by mapProgrammeRpcError().
+ */
+export async function saveProgrammeKickoff(
+  client: ProgrammeClient,
+  projectId: string,
+  args: { startedAt: string; kickoffYmd: string; dateChange: DateChangeInput | null }
+): Promise<KickoffSaveResult> {
+  const phases = await loadProgramme(client, projectId);
+  const patches = materialiseDates({ programmeStartedAt: args.startedAt, phases, deliverables: phases.flatMap((p) => p.deliverables) });
+  const { data, error } = await client.rpc("apply_programme_kickoff", {
+    p_project_id: projectId,
+    p_started_at: args.startedAt,
+    p_kickoff_date: args.kickoffYmd,
+    p_patches: patches,
+    p_reason: args.dateChange?.reason ?? null,
+    p_note: args.dateChange?.note ?? null,
+    p_require_reason: DATE_CHANGE_REASON_REQUIRED,
+  });
+  if (!error) {
+    const r = (data ?? {}) as MovedCounts;
+    return { ok: true, phases_moved: r.phases_moved ?? 0, deliverables_moved: r.deliverables_moved ?? 0, first_confirmation: !!r.first_confirmation };
+  }
+  return { ok: false, failure: mapProgrammeRpcError(error) };
+}
+
+export type ScheduleSaveResult = { ok: true } | { ok: false; failure: ProgrammeRpcFailure };
+
+/**
+ * Task 532 — saves one deliverable's schedule through apply_programme_dates() (migration 221, caller's client). `committed_date` is
+ * added by the route.
+ */
+export async function saveDeliverableSchedule(
+  client: ProgrammeClient,
+  projectId: string,
+  deliverableId: string,
+  schedule: { dayStart: number; dayEnd: number; startDate: string | null; dueDate: string | null },
+  dateChange: DateChangeInput | null
+): Promise<ScheduleSaveResult> {
+  const patch = { id: deliverableId, start_date: schedule.startDate, due_date: schedule.dueDate, day_start: schedule.dayStart, day_end: schedule.dayEnd };
+  const { error } = await client.rpc("apply_programme_dates", {
+    p_project_id: projectId,
+    p_patches: { deliverables: [patch] },
+    p_reason: dateChange?.reason ?? null,
+    p_note: dateChange?.note ?? null,
+    p_require_reason: DATE_CHANGE_REASON_REQUIRED,
+  });
+  if (!error) return { ok: true };
+  return { ok: false, failure: mapProgrammeRpcError(error) };
 }
 
 const PAGE = 1000; // PostgREST's default response cap — paginate every multi-project read (CLAUDE.md convention).

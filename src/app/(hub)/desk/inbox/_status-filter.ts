@@ -20,8 +20,12 @@ export const ARCHIVED_FILTER_VALUE = "archived";
 // ignored); otherwise deleted threads are always excluded. Never part of "All". Hidden until migration 185 is applied.
 export const DELETED_FILTER_VALUE = "deleted";
 
+// "On hold, no reason" (task 533, R3) — tickets on hold with no `hold_reason` (the December clean-up list). Like "Deleted" it is an
+// exclusive view: when selected the list shows ONLY `status = on_hold and hold_reason is null`. Never part of "All".
+export const HOLD_NO_REASON_FILTER_VALUE = "on_hold_no_reason";
+
 // Options that are views rather than combinable statuses (mutually exclusive with everything else, kept out of "All").
-export const VIEW_FILTER_VALUES: readonly string[] = [ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE];
+export const VIEW_FILTER_VALUES: readonly string[] = [ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE];
 
 export const STATUS_FILTER_OPTIONS = [
   { value: "open", label: "Open" },
@@ -31,7 +35,11 @@ export const STATUS_FILTER_OPTIONS = [
   { value: "overdue", label: "Overdue" },
   { value: ARCHIVED_FILTER_VALUE, label: "Archived" },
   { value: DELETED_FILTER_VALUE, label: "Deleted" },
+  { value: HOLD_NO_REASON_FILTER_VALUE, label: "On hold, no reason" },
 ] as const;
+
+// The two exclusive views that are not part of "every option checked" (Archived still is).
+export const EXCLUSIVE_ONLY_VALUES: readonly string[] = [DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE];
 
 // What the dropdown's "All" row toggles and reflects — every status EXCEPT "Archived" (and "Deleted"), so the
 // archive stays opt-in even from the "All" shortcut. Checking "Archived" therefore un-checks

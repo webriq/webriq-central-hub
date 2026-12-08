@@ -1,16 +1,14 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { adminClient } from "@/lib/supabase/admin";
-import { rematerialiseProgrammeDates } from "@/lib/programme/store";
+import { saveProgrammeKickoff } from "@/lib/programme/store";
+import { parseDateChange } from "@/lib/scorecard/deadline";
 import { canEditKickoff, kickoffTimestamp, parseKickoffDate } from "@/lib/programme/note-rules";
 
 // Task 455 — set a running programme's kickoff (projects.programme_started_at) to the PM-confirmed
 // date. admin/super_admin/pm. Only the kickoff and the derived phase/deliverable start/due dates
-// change (rematerialiseProgrammeDates), plus Onboard's (phase 1) actual_start_date, which always equals
-// the kickoff. Phase status and every other actual date are untouched. adminClient after
-// the role check: programme project_phases rows are RLS-writable by admin/super_admin/marketing only,
-// and pm needs to re-materialise them here (same pattern as the phase-tagging route).
+// change, plus Onboard's (phase 1) actual_start_date, which always equals the kickoff. Phase status and every other actual date
+// are untouched. Task 532: written by apply_programme_kickoff() (SECURITY DEFINER, role re-checked inside) in one transaction.
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ projectId: string }> }) {
   try {
     const supabase = await createClient();
@@ -43,33 +41,24 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ error: "The programme hasn't started yet — start it first" }, { status: 409 });
     }
 
-    const startedAt = kickoffTimestamp(parsed.ymd);
-    const { error } = await adminClient.from("projects").update({ programme_started_at: startedAt }).eq("id", projectId);
-    if (error) {
-      console.error("PATCH .../programme/kickoff update error:", error);
-      return NextResponse.json({ error: "Failed to update the kickoff date" }, { status: 500 });
-    }
-    try {
-      await rematerialiseProgrammeDates(adminClient, projectId, startedAt);
-    } catch (err) {
-      // The kickoff itself is saved; the derived dates are recomputed again by the next save.
-      console.error("PATCH .../programme/kickoff rematerialise error:", err);
-      return NextResponse.json({ error: "Kickoff saved, but phase dates failed to update — save again to retry" }, { status: 500 });
-    }
-    // The kickoff IS Onboard's start date (PM rule) — keep phase 1's actual_start_date in lockstep so
-    // the Status Report's "Started" column and Onboard's used/overdue days count from the kickoff.
-    const { error: onboardError } = await adminClient
-      .from("project_phases")
-      .update({ actual_start_date: parsed.ymd })
-      .eq("project_id", projectId)
-      .eq("source", "programme")
-      .eq("phase_number", 1);
-    if (onboardError) {
-      console.error("PATCH .../programme/kickoff onboard start update error:", onboardError);
-      return NextResponse.json({ error: "Kickoff saved, but the Onboard start date failed to update — save again to retry" }, { status: 500 });
-    }
+    // Task 532: a later change after the first confirmation carries { reason, note } (422 date_change_required once task 514 enforces it).
+    const dateChange = parseDateChange(body?.date_change);
+    if (!dateChange.ok) return NextResponse.json({ error: dateChange.error }, { status: 400 });
 
-    return NextResponse.json({ ok: true, programme_started_at: startedAt });
+    const startedAt = kickoffTimestamp(parsed.ymd);
+    // ONE transaction through apply_programme_kickoff() with the CALLER's client (role checked in the RPC; recorded_by = the person):
+    // programme_started_at, phase 1's actual_start_date (the kickoff IS Onboard's start date), every derived date, and on the first
+    // save the confirmation + baselines. A failure changes nothing.
+    const saved = await saveProgrammeKickoff(supabase, projectId, { startedAt, kickoffYmd: parsed.ymd, dateChange: dateChange.value });
+    if (!saved.ok) return NextResponse.json(saved.failure.body, { status: saved.failure.status });
+
+    return NextResponse.json({
+      ok: true,
+      programme_started_at: startedAt,
+      phases_moved: saved.phases_moved,
+      deliverables_moved: saved.deliverables_moved,
+      first_confirmation: saved.first_confirmation,
+    });
   } catch (err) {
     console.error("PATCH .../programme/kickoff unexpected error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

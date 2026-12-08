@@ -6,6 +6,8 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import FiledIssuesIndex, { type PaginationMeta, type FiledIssueListItem } from "./_filed-issues-index";
 import { parseStatusFilterParam, ALL_STATUS_VALUES } from "./_status-filter";
 import { applyListFilters, hasListFilters, parseListFilters, toDateKey, type ListFilterQuery } from "@/lib/list-filters/params";
+import { deskCan } from "@/lib/desk/permissions";
+import { loadTicketHours } from "@/lib/tickets/hours-totals";
 
 // Desk > Tickets (task 363) — a cross-project listing of `tickets` rows, either filed from an
 // Inbox (Desk) message via the "File a Ticket" action (task 333, linked by the
@@ -89,7 +91,7 @@ export default async function DeskFiledIssuesPage({
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   const role = profile?.role ?? null;
 
-  if (role !== "admin" && role !== "super_admin" && role !== "pm") redirect(V2_ROUTES.DASHBOARD);
+  if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
 
   const params = await searchParams;
   const page = Math.max(1, parseInt(params.page ?? "1", 10));
@@ -148,21 +150,11 @@ export default async function DeskFiledIssuesPage({
   const inboxFiledCount = inboxCountRes.count ?? 0;
   const manualCreatedCount = manualCountRes.count ?? 0;
 
-  // Total logged hours per issue — a small `.in()` lookup scoped to just this page's issue ids,
-  // not the 1000-row bulk-lookup-map pattern (CLAUDE.md's `.range()` pagination rule applies to
-  // lookups that could exceed 1000 rows; a page of ≤100 issues' time logs never approaches that).
+  // Total logged hours per issue (task 509e): through ticket_hours_totals() so a developer widened to desk.view_inbox still sees whole
+  // totals after migration 216 narrowed their direct time_logs reads (it returns only ticket_id + sum, for tickets they can read).
   const issueIds = issueRows.map((i) => i.id);
-  const hoursByIssueId = new Map<string, number>();
-  if (issueIds.length > 0) {
-    const { data: logRows } = await supabase
-      .from("time_logs")
-      .select("issue_id, hours")
-      .in("issue_id", issueIds);
-    for (const l of logRows ?? []) {
-      if (!l.issue_id) continue;
-      hoursByIssueId.set(l.issue_id, (hoursByIssueId.get(l.issue_id) ?? 0) + (l.hours ?? 0));
-    }
-  }
+  const { hours: ticketHours } = await loadTicketHours(supabase, issueIds);
+  const hoursByIssueId = new Map<string, number>(Object.entries(ticketHours));
 
   const issues: FiledIssueListItem[] = issueRows.map((i) => {
     const dueAt = ticketDueAt(i.due_date, i.due_time);

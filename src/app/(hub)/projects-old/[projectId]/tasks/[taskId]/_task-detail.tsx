@@ -1,6 +1,10 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { toast } from "sonner";
+import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, GitPullRequest, ExternalLink } from "lucide-react";
 import {
@@ -121,6 +125,31 @@ export default function TaskDetailClient({
 
   // ─── Save helpers ─────────────────────────────────────────────────────────
 
+  // Task 523 — a pm / admin leaving for_client_approval says what the client said; the outcome rides along in the PATCH.
+  // Cancelling leaves the status where it was. A developer is never asked (D5).
+  const { ask: askOutcome, dialog: acceptanceDialog } = useAcceptanceGate();
+  async function changeStatus(next: typeof status) {
+    const prev = status;
+    if (next === prev) return;
+    const ans = await askOutcome({ from: prev, to: next, role: currentUserRole, subject: `${task.display_id ?? "Task"} · ${title}` });
+    if (!ans.proceed) return;
+    setStatus(next);
+    try {
+      const res = await fetch(`/api/v2/tasks/${task.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: next, ...(ans.acceptance ? { acceptance: ans.acceptance } : {}) }),
+      });
+      if (res.ok) return;
+      const err = (await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`;
+      setStatus(prev);
+      toast.error(err === "acceptance_required" ? "Say what the client decided to move this out of For client approval." : `Couldn't change the status. ${err}`);
+    } catch {
+      setStatus(prev);
+      toast.error("Couldn't change the status. Check your connection.");
+    }
+  }
+
   const saveField = useCallback(
     async (patch: Partial<Task>) => {
       await fetch(`/api/v2/tasks/${task.id}`, {
@@ -182,7 +211,7 @@ export default function TaskDetailClient({
               className="font-heading text-[22px] font-bold text-[#0B1533] tracking-[-0.02em] outline-none resize-none leading-snug w-full border-0 focus:bg-[#F4F6FB] rounded-lg px-2 -mx-2 transition-colors read-only:focus:bg-transparent"
             />
           </div>
-          {perm.canEditDetails && (
+          {perm.canDelete && (
             <button
               onClick={() => void handleDelete()}
               className="p-2 rounded-full text-[#5F6A88] hover:text-[#C0392B] hover:bg-[#FDE8E6] cursor-pointer shrink-0 mt-1 transition-colors"
@@ -209,8 +238,7 @@ export default function TaskDetailClient({
                     value={status}
                     onChange={(e) => {
                       const next = e.target.value as TaskStatus;
-                      setStatus(next);
-                      void saveField({ status: next });
+                      void changeStatus(next);
                     }}
                     disabled={!perm.canChangeStatus}
                     className={`${inputClass} bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
@@ -219,6 +247,7 @@ export default function TaskDetailClient({
                       <option key={s} value={s}>{STATUS_LABEL[s]}</option>
                     ))}
                   </select>
+                  {acceptanceDialog}
                 </Meta>
 
                 <Meta label="Priority">
@@ -260,16 +289,19 @@ export default function TaskDetailClient({
                 </Meta>
 
                 <Meta label="Due date">
-                  <input
-                    type="date"
+                  <DueDateInput
+                    entity="task"
+                    entityId={task.id}
+                    label={`${task.display_id ?? "Task"} · ${title}`}
                     value={dueDate}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setDueDate(next);
-                      void saveField({ due_date: next || null });
-                    }}
                     disabled={!perm.canEditDetails}
                     className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                    showCorrection
+                    onSave={async (next, dc) => {
+                      const r = await patchDueDate(`/api/v2/tasks/${task.id}`, next, dc);
+                      if (r === null) setDueDate(next ?? "");
+                      return r;
+                    }}
                   />
                 </Meta>
 

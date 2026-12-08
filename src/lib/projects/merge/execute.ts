@@ -4,6 +4,7 @@ import { buildPlan } from "./plan";
 import { applyRoleRules, resolveProjectId } from "./auth";
 import { runContainers, runTasks, runTickets } from "./execute-tasks";
 import { runExtras, runFiles, runFinalize, runTimeLogs } from "./execute-files";
+import { buildProgrammeMaps } from "./programme";
 import type { Ctx } from "./execute-ctx";
 import type { Decisions, MergeEvent, MergeStep } from "./types";
 
@@ -38,7 +39,7 @@ export async function executeMerge(a: Args) {
 
   const ctx: Ctx = {
     db: a.admin, src, tgt, plan, decisions, emit: a.emit, sum: { moved: 0, merged: 0, skipped: 0 },
-    findings: new Map(plan.findings.map((f) => [f.id, f])), foldTasks: new Map(), tasksLeft: new Set(),
+    findings: new Map(plan.findings.map((f) => [f.id, f])), foldTasks: new Map(), tasksLeft: new Set(), programme: buildProgrammeMaps(src.programme, tgt.programme),
   };
   let step: MergeStep = "tasklists";
   try {

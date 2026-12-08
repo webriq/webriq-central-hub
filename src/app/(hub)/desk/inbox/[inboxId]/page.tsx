@@ -1,4 +1,5 @@
 import { redirect, notFound } from "next/navigation";
+import { isHoldReason } from "@/lib/desk/hold";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
@@ -7,6 +8,7 @@ import { V2_ROUTES } from "@/config/constants";
 import TicketDetail, { type TicketDetailData } from "./_ticket-detail";
 import type { MessageItem } from "./_conversation-thread";
 import { parseDuplicateOf } from "../_duplicate";
+import { deskCan, loadDeskAbilities } from "@/lib/desk/permissions";
 import {
   resolveContactName,
   resolveOwnerName,
@@ -100,7 +102,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const userId = claims.claims.sub as string;
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   const role = profile?.role ?? null;
-  if (role !== "admin" && role !== "super_admin" && role !== "pm") redirect(V2_ROUTES.DASHBOARD);
+  if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
+  const abilities = await loadDeskAbilities(role);
 
   const { data: ticketData, error } = await supabase
     .from("inbox")
@@ -130,6 +133,13 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   if (unreadError && !isMissingUnreadColumn(unreadError)) {
     console.error("[desk/inbox/[inboxId]] unread lookup failed:", unreadError.message);
   }
+  // Task 533 — why the ticket is on hold. A failed read is logged and shows no reason.
+  const { data: holdRow, error: holdError } = await supabase
+    .from("inbox")
+    .select("hold_reason, hold_note, hold_since")
+    .eq("id", inboxId)
+    .maybeSingle();
+  if (holdError) console.error("[desk/inbox/[inboxId]] hold lookup failed:", holdError.message);
   let deletedByName: string | null = null;
   if (deletedRow?.deleted_by) {
     const { data } = await supabase.from("profiles").select("full_name").eq("id", deletedRow.deleted_by).maybeSingle();
@@ -285,6 +295,10 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     deletedAt: deletedRow?.deleted_at ?? null,
     deletedByName,
     unreadCount: unreadRow?.unread_count ?? 0,
+    hold: isHoldReason(holdRow?.hold_reason)
+      ? { reason: holdRow.hold_reason, note: holdRow.hold_note ?? null, since: holdRow.hold_since ?? null }
+      : null,
+    abilities,
   };
 
   const messages: MessageItem[] = messageRows.map((m, idx) => {

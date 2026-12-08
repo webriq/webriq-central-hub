@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { DateChangeDialog } from "@/components/reason-dialog/date-change-dialog";
+import { isKickoffConfirmed } from "@/lib/programme/kickoff-confirmed";
+import type { DateChangeValue } from "@/lib/scorecard/date-change-client";
 import { CalendarClock, Check, Loader2, Pencil, X } from "lucide-react";
 import { canEditKickoff, canWriteDelayNotes } from "@/lib/programme/note-rules";
 import { asDisplayDay, currentDisplayDay, displayDayToDate } from "@/lib/programme/calendar";
@@ -38,6 +42,8 @@ export function ProgrammeNotesBar({
   const [kickoffDraft, setKickoffDraft] = useState("");
   const [savingKickoff, setSavingKickoff] = useState(false);
   const [kickoffError, setKickoffError] = useState<string | null>(null);
+  // Task 514 (D14): a later kickoff after the first confirmation asks for ONE reason for every date it moves (server 422 date_change_required).
+  const [kickoffAsk, setKickoffAsk] = useState<{ committed: string | null } | null>(null);
   const canNote = canWriteDelayNotes(role);
   const canKickoff = canEditKickoff(role);
 
@@ -51,27 +57,46 @@ export function ProgrammeNotesBar({
     return () => ctrl.abort();
   }, [projectId, activePhaseNumber, programmeStartedAt]);
 
-  async function saveKickoff() {
-    setSavingKickoff(true);
-    setKickoffError(null);
+  // Returns an error message to show, or null when saved (or when the reason dialog took over).
+  async function sendKickoff(dc: DateChangeValue | null): Promise<string | null> {
     try {
       const res = await fetch(`/api/projects/${projectId}/programme/kickoff`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kickoff_date: kickoffDraft }),
+        body: JSON.stringify({ kickoff_date: kickoffDraft, ...(dc ? { date_change: dc } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setKickoffError(typeof data?.error === "string" ? data.error : "Couldn't update the kickoff date");
-        return;
+        if (res.status === 422 && data?.error === "date_change_required" && !dc) {
+          setKickoffAsk({ committed: typeof data.committed_date === "string" ? data.committed_date : null });
+          return null;
+        }
+        return typeof data?.error === "string" ? data.error : "Couldn't update the kickoff date";
       }
       setEditingKickoff(false);
+      setKickoffAsk(null);
+      if (!data.first_confirmation && (data.phases_moved || data.deliverables_moved)) {
+        toast.success(`Kickoff moved: ${data.phases_moved ?? 0} phase and ${data.deliverables_moved ?? 0} deliverable dates updated`);
+      }
       onKickoffSaved();
+      return null;
     } catch {
-      setKickoffError("Couldn't update the kickoff date — check your connection");
-    } finally {
-      setSavingKickoff(false);
+      return "Couldn't update the kickoff date — check your connection";
     }
+  }
+
+  async function saveKickoff() {
+    setSavingKickoff(true);
+    setKickoffError(null);
+    // A later kickoff on a confirmed programme asks for the reason first (the server's 422 stays as the fallback).
+    if (kickoffDraft > programmeStartedAt.slice(0, 10) && (await isKickoffConfirmed(projectId))) {
+      setKickoffAsk({ committed: null });
+      setSavingKickoff(false);
+      return;
+    }
+    const err = await sendKickoff(null);
+    if (err) setKickoffError(err);
+    setSavingKickoff(false);
   }
 
   const day = currentDisplayDay(programmeStartedAt, durationDays);
@@ -184,6 +209,18 @@ export function ProgrammeNotesBar({
           )}
         </div>
       </div>
+      <DateChangeDialog
+        open={kickoffAsk !== null}
+        title="Why is the kickoff moving?"
+        label="Programme kickoff"
+        detail="Every phase and deliverable date moves with it. One reason covers all of them."
+        from={programmeStartedAt.slice(0, 10)}
+        to={kickoffDraft || null}
+        committed={kickoffAsk?.committed ?? null}
+        ownsProject={false}
+        onConfirm={(dc) => sendKickoff(dc)}
+        onClose={() => setKickoffAsk(null)}
+      />
     </div>
   );
 }

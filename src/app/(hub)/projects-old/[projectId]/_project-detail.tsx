@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useAcceptanceGate } from "@/components/reason-dialog/use-acceptance-gate";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -210,19 +211,29 @@ export default function ProjectDetail({
   }, [project.id]);
 
   // ─── Task mutations (optimistic) ─────────────────────────────────────────
+  // Task 523 — a pm / admin leaving for_client_approval says what the client said (the outcome rides along in the PATCH).
+  const { ask: askOutcome, dialog: acceptanceDialog } = useAcceptanceGate();
+
   const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
     const snapshot = tasks;
+    let acceptance;
+    if (patch.status) {
+      const cur = snapshot.find((t) => t.id === id);
+      const ans = await askOutcome({ from: cur?.status, to: patch.status, role: currentUserRole, subject: `${cur?.display_id ?? "Task"} · ${cur?.title ?? ""}` });
+      if (!ans.proceed) return false; // cancelled: the status stays where it was
+      acceptance = ans.acceptance;
+    }
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     const res = await fetch(`/api/v2/tasks/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
+      body: JSON.stringify(acceptance ? { ...patch, acceptance } : patch),
     });
     if (!res.ok) { setTasks(snapshot); return false; }
     const updated: Task = await res.json();
     setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     return true;
-  }, [tasks]);
+  }, [tasks, askOutcome, currentUserRole]);
 
   const addTask = useCallback((task: Task) => {
     setTasks((prev) => [...prev, task]);
@@ -431,6 +442,7 @@ export default function ProjectDetail({
 
   return (
     <div className="flex flex-col h-full min-h-0">
+      {acceptanceDialog}
       {/* Header */}
       <div className="px-8 pt-6 pb-0 bg-white shrink-0">
         <button

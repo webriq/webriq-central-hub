@@ -6,6 +6,8 @@ import { adminClient } from "@/lib/supabase/admin";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { runOrchestration, type OrchestrationProject } from "@/lib/pipeline/orchestrate";
+import { DATE_CHANGE_REASONS, parseDateChange } from "@/lib/scorecard/deadline";
+import { applyDueDate } from "@/lib/scorecard/set-due-date";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -173,10 +175,28 @@ export function buildOpsChatTools(ctx: {
           .optional()
           .describe("New priority"),
         due_date: z.string().optional().describe("New due date in YYYY-MM-DD format (pass empty string to clear)"),
+        date_change_reason: z.enum(DATE_CHANGE_REASONS).optional().describe("Why the due date moves: scope_change, client_delay or internal (ask the user when a baselined task's date moves later or is cleared)"),
+        date_change_note: z.string().optional().describe("Optional note for the date change"),
         labels: z.array(z.string()).optional().describe("Replace labels array (pass [] to clear)"),
         milestone_id: z.string().uuid().optional().describe("New milestone UUID (pass empty string to clear)"),
       }),
-      execute: async ({ task_id, title, description, priority, due_date, labels, milestone_id }) => {
+      execute: async ({ task_id, title, description, priority, due_date, date_change_reason, date_change_note, labels, milestone_id }) => {
+        // Task 512 — the due date goes through set_due_date() (date + reason in one transaction, logged in deadline_changes).
+        if (due_date !== undefined) {
+          if (role === "developer") {
+            // Same limit as the update below: developers only touch tasks assigned to them.
+            const { data: own } = await supabase.from("tasks").select("id").eq("id", task_id).contains("assignees", [userId]).maybeSingle();
+            if (!own) return { error: "Task not found or access denied" };
+          }
+          const dc = parseDateChange(date_change_reason ? { reason: date_change_reason, note: date_change_note } : undefined);
+          if (!dc.ok) return { error: dc.error };
+          const applied = await applyDueDate(supabase, "task", task_id, due_date || null, dc.value);
+          if (!applied.ok) {
+            return applied.body.error === "date_change_required"
+              ? { error: "date_change_required", committed_date: applied.body.committed_date ?? null, hint: "ask the user why the date moves, then retry with date_change_reason" }
+              : { error: applied.body.error };
+          }
+        }
         // Build patch with only provided fields
         const patch: Database["public"]["Tables"]["tasks"]["Update"] = {
           updated_at: new Date().toISOString(),
@@ -184,7 +204,6 @@ export function buildOpsChatTools(ctx: {
         if (title !== undefined) patch.title = title.trim();
         if (description !== undefined) patch.description = description.trim() || null;
         if (priority !== undefined) patch.priority = priority;
-        if (due_date !== undefined) patch.due_date = due_date || null;
         if (labels !== undefined) patch.labels = labels.length > 0 ? labels : null;
         if (milestone_id !== undefined) patch.milestone_id = milestone_id || null;
 

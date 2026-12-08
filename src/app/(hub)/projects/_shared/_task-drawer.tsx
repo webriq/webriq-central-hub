@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import {
   X, Trash2, Plus, Square, CheckSquare, Loader2, GitPullRequest, ExternalLink,
 } from "lucide-react";
@@ -154,11 +156,17 @@ export default function TaskDrawer({
               </select>
             </Meta>
             <Meta label="Due date">
-              <input
-                type="date"
-                value={task.due_date ?? ""}
-                onChange={(e) => onUpdate(task.id, { due_date: e.target.value || null })}
+              <DueDateInput
+                entity="task"
+                entityId={task.id}
+                label={task.title}
+                value={task.due_date}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px] text-slate-700 outline-none focus:border-slate-400"
+                onSave={async (next, dc) => {
+                  const r = await patchDueDate(`/api/v2/tasks/${task.id}`, next, dc);
+                  if (r === null) await onUpdate(task.id, { due_date: next }); // refresh the caller's copy (same value, no new change)
+                  return r;
+                }}
               />
             </Meta>
           </div>

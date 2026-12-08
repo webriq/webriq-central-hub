@@ -82,7 +82,7 @@ export function TaskSubtasks({
     [rows, extraHours],
   );
   const selectableIds = useMemo(
-    () => (rows ?? []).filter((r) => getTaskEditPermission(currentUserRole, currentUserId, r, perms).canEditDetails).map((r) => r.id),
+    () => (rows ?? []).filter((r) => getTaskEditPermission(currentUserRole, currentUserId, r, perms).canDelete).map((r) => r.id),
     [rows, currentUserRole, currentUserId, perms],
   );
   const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));

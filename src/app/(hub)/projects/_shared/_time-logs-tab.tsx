@@ -7,6 +7,8 @@ import { TimeLogsTable } from "@/app/(hub)/dashboard/timelogs/_time-logs-table";
 import { TimeLogEntryModal } from "@/app/(hub)/dashboard/timelogs/_time-log-entry-modal";
 import { SearchableSelect } from "@/app/(hub)/dashboard/timelogs/_searchable-select";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { usePermissions } from "@/components/permissions-provider";
+import { can } from "@/lib/permissions/can";
 import {
   defaultPeriod, periodToRange,
   type PeriodValue, type TimeLogEntry,
@@ -18,7 +20,6 @@ import {
 // already aggregates task-level + issue-level entries for one project). Pre-scoped to `projectId`
 // — the project-filter control from the source page is intentionally omitted since this tab's
 // scope is already fixed by which project-detail page it's rendered inside.
-const VIEW_ALL_ROLES = ["admin", "super_admin", "pm", "hr"];
 
 export function TimeLogsTab({
   projectId, currentUserId, currentUserRole,
@@ -27,16 +28,18 @@ export function TimeLogsTab({
   currentUserId: string;
   currentUserRole: string | null;
 }) {
+  // Task 509d — `timelogs.view_all` replaces the hard-coded view-all role list.
+  const viewAll = can(usePermissions(currentUserRole), "timelogs.view_all") === "all";
   const [period, setPeriod] = useState<PeriodValue>(defaultPeriod());
   const [entries, setEntries] = useState<TimeLogEntry[]>([]);
-  const [grouped, setGrouped] = useState(currentUserRole ? VIEW_ALL_ROLES.includes(currentUserRole) : false);
+  const [grouped, setGrouped] = useState(viewAll);
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [modal, setModal] = useState<"add" | TimeLogEntry | null>(null);
   const [isPending, startTransition] = useTransition();
   const [deleteTarget, setDeleteTarget] = useState<TimeLogEntry | null>(null);
 
   const canAdd = !!currentUserRole && currentUserRole !== "client" && currentUserRole !== "marketing";
-  const canFilterByUser = !!currentUserRole && VIEW_ALL_ROLES.includes(currentUserRole);
+  const canFilterByUser = viewAll;
 
   const employeeOptions = useMemo(() => {
     const seen = new Map<string, string>();

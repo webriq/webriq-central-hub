@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { RiskChip } from "@/components/risk-chip";
 import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
 import { cn } from "@/lib/utils";
 import { Mail, Loader2, Copy } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import type { TicketListItem } from "./_inbox-index";
 import { duplicateQualifier } from "./_duplicate";
+import { HOLD_REASON_CHIP } from "@/lib/desk/hold";
 
 // Task 363 (follow-up) — Ticket ID/Owner/Responded/Due Date moved to the Tickets tab
 // (`desk/tickets/_filed-issues-table.tsx`); this table keeps what's still Inbox-specific
@@ -46,11 +48,16 @@ export function InboxTable({
   onUpdateStatus,
   sendingId,
   onSendNotification,
+  canSetStatus,
+  canReply,
 }: {
   tickets: TicketListItem[];
   onUpdateStatus: (ticketId: string, status: TicketStatus) => void;
   sendingId: string | null;
   onSendNotification: (ticketId: string) => void;
+  // Task 509c — `desk.set_status` / `desk.reply`; the API enforces them, these only stop offering the control.
+  canSetStatus: boolean;
+  canReply: boolean;
 }) {
   return (
     <div className="rounded-[14px] border border-[#E2E7F2] bg-white overflow-hidden">
@@ -119,15 +126,17 @@ export function InboxTable({
           <select
             value={t.status}
             onChange={(e) => onUpdateStatus(t.ticketId, e.target.value as TicketStatus)}
+            disabled={!canSetStatus}
             className="text-[11px] font-semibold rounded-full px-2.5 py-0.5 outline-none cursor-pointer appearance-none w-fit truncate max-md:min-h-11 max-md:px-3"
             style={{ color: STATUS_STYLE[t.status].text, background: STATUS_STYLE[t.status].bg }}
           >
             {STATUS_OPTIONS.map((s) => (
               <option key={s} value={s} className="bg-white text-[#3A4565]">
-                {STATUS_LABELS[s]}
+                {s === "on_hold" && t.status === "on_hold" && t.holdReason ? `${STATUS_LABELS[s]} · ${HOLD_REASON_CHIP[t.holdReason]}` : STATUS_LABELS[s]}
               </option>
             ))}
           </select>
+          <RiskChip level={t.riskLevel} />
           </div>
           {/* Linked Ticket — reverse of the Tickets tab's "Origin" column. Links straight to the
               filed issue's detail page under Projects (no dedicated Desk-side ticket detail page
@@ -157,12 +166,12 @@ export function InboxTable({
                 <button
                   type="button"
                   onClick={() => {
-                    if (t.hasRequesterEmail && sendingId !== t.ticketId) onSendNotification(t.ticketId);
+                    if (canReply && t.hasRequesterEmail && sendingId !== t.ticketId) onSendNotification(t.ticketId);
                   }}
-                  aria-disabled={!t.hasRequesterEmail || sendingId === t.ticketId}
+                  aria-disabled={!canReply || !t.hasRequesterEmail || sendingId === t.ticketId}
                   aria-label="Send ticket notification email"
                   className={`flex h-7 w-7 items-center justify-center rounded-full transition-colors cursor-pointer max-xl:order-7 max-xl:ml-auto max-md:size-11 ${
-                    t.hasRequesterEmail
+                    canReply && t.hasRequesterEmail
                       ? "text-[#5F6A88] hover:bg-[#F0F7FF] hover:text-[#007BFF]"
                       : "text-[#5F6A88]/40 cursor-not-allowed"
                   }`}

@@ -15,20 +15,24 @@ export type NotificationPayload = {
 // predate this task; the public NotificationPayload shape here is what callers use.
 export async function createNotification(
   profileId: string,
-  payload: NotificationPayload
+  payload: NotificationPayload,
+  opts: { push?: boolean } = {}
 ): Promise<void> {
   const channelsSent = ["in_app"];
 
-  try {
-    await sendPushNotification(profileId, {
-      title: payload.title,
-      body: payload.body,
-      url: payload.url,
-    });
-    channelsSent.push("push");
-  } catch (err) {
-    // Push is best-effort — the in-app notification row is still saved below.
-    console.error("createNotification push error:", err);
+  // `push: false` (task 524: stale alerts) saves the in-app row only; callers that pass nothing still push.
+  if (opts.push !== false) {
+    try {
+      await sendPushNotification(profileId, {
+        title: payload.title,
+        body: payload.body,
+        url: payload.url,
+      });
+      channelsSent.push("push");
+    } catch (err) {
+      // Push is best-effort — the in-app notification row is still saved below.
+      console.error("createNotification push error:", err);
+    }
   }
 
   const { error } = await adminClient.from("notifications").insert({

@@ -12,9 +12,8 @@ export type PhaseTasklist =
 //   • milestoneId set  → that phase's first list (same order as the tree: position, then created_at);
 //                        none yet → create one named after the phase (D1).
 //   • milestoneId null → the project's General list (migration 183 keeps one per project).
-// Runs on the caller's session. `canCreateList` mirrors tasklists_pm_write RLS (admin | super_admin | pm);
-// the 42501 check below is the backstop if the two ever drift.
-export const LIST_CREATE_ROLES = ["admin", "super_admin", "pm"];
+// Runs on the caller's session. `canCreateList` is `projects.manage_tasklists` (task 509d; it replaced the hard-coded
+// admin | super_admin | pm list and mirrors the tasklists RLS of migration 201); the 42501 check below is the backstop.
 const PM_ONLY = { error: "Only a PM can add this phase's first task list", status: 403 } as const;
 
 export async function resolvePhaseTasklist(

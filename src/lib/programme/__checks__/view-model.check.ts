@@ -3,13 +3,13 @@ import { buildDisplayPhases, toWire, uiPhaseStatus } from "../view-model";
 import { assert, type Check } from "./_harness";
 
 const ph = (id: string, n: number, status: ProjectPhaseRow["status"], over: Partial<ProjectPhaseRow> = {}): ProjectPhaseRow => ({
-  id, project_id: "P", external_id: `programme-phase-P-${n}`, name: `Phase ${n}`, description: null, start_date: null, due_date: null, status,
+  id, project_id: "P", external_id: `programme-phase-P-${n}`, name: `Phase ${n}`, description: null, start_date: null, due_date: null, baseline_due_date: null, status,
   position: n, day_start: 1, day_end: 10, created_by: null, created_at: "", updated_at: "", phase_number: n, owner_label: null,
   actual_start_date: null, actual_completed_date: null, source: "programme", ...over,
 });
 const dl = (id: string, phase_id: string, position: number, over: Partial<ProjectDeliverableRow> = {}): ProjectDeliverableRow => ({
   id, project_id: "P", external_id: null, name: `D ${id}`, position, is_default: false, phase_id, day_start: 2, day_end: 4, created_at: "", updated_at: "",
-  deliverable_key: id, description: "desc", owner_label: "Dev", start_date: null, due_date: null, status: "pending", completed_at: null, source: "programme", ...over,
+  deliverable_key: id, description: "desc", owner_label: "Dev", start_date: null, due_date: null, baseline_due_date: null, status: "pending", completed_at: null, source: "programme", ...over,
 });
 const state = (phase_id: string, over: Partial<PhaseProgrammeStateRow> = {}): PhaseProgrammeStateRow => ({
   phase_id, wizard_data: { kickoff: { a: 1 } }, is_manual_override: true, override_note: "n", delay_note: "late", delay_note_updated_at: null, delay_note_updated_by: null, created_at: "", updated_at: "", ...over,

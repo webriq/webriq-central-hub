@@ -1,3 +1,4 @@
+import { loadTaskHours } from "@/lib/tasks/hours-totals";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeClassification } from "@/config/customer-phases";
 import { getSettingsViewer } from "@/lib/test-data";
@@ -67,7 +68,7 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
     classification = normalizeClassification(product?.classification); // task 504 — legacy alias
   }
 
-  const [milestonesRes, tasklistsRes, tasksRes, issuesRes, customerRes, profilesRes, timeLogsRes, assignableMembers, attachmentCountsRes, commentCountsRes, prefRes] = await Promise.all([
+  const [milestonesRes, tasklistsRes, tasksRes, issuesRes, customerRes, profilesRes, assignableMembers, attachmentCountsRes, commentCountsRes, prefRes] = await Promise.all([
     supabase
       .from("milestones")
       .select("*")
@@ -96,7 +97,6 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
     // selectable pool `allMembers` comes from `getAssignableMembers()` (all staff roles minus
     // the exclude list) below.
     adminClient.from("profiles").select("id, full_name, avatar_url, role").in("role", ["developer", "pm", "admin", "super_admin", "hr", "marketing"]).order("full_name", { ascending: true }),
-    supabase.from("time_logs").select("task_id, hours").eq("project_id", project.id),
     getAssignableMembers(),
     // Session client on purpose: attachments_staff_read RLS decides what the caller may count.
     // shortcut: one row per item with files, unpaged — page with .range() past 1000 such items.
@@ -114,10 +114,9 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
     profilesById[p.id] = { full_name: p.full_name ?? "", avatar_url: p.avatar_url ?? null };
   }
 
-  const hoursById: Record<string, number> = {};
-  for (const row of (timeLogsRes.data ?? [])) {
-    if (row.task_id) hoursById[row.task_id] = (hoursById[row.task_id] ?? 0) + row.hours;
-  }
+  // Task 509d — per-task totals through task_hours_totals() (a developer reads only their own and assigned rows after 214).
+  const { hours: hoursById, error: hoursError } = await loadTaskHours(supabase, (tasksRes.data ?? []).map((t) => t.id));
+  if (hoursError) console.warn("[project-detail] hours totals unavailable:", hoursError);
 
   // Degrades to no indicators until migration 178 is applied.
   if (attachmentCountsRes.error) console.warn("[project-detail] attachment counts unavailable:", attachmentCountsRes.error.message);

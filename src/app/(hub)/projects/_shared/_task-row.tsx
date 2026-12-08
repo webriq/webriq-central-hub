@@ -3,6 +3,7 @@
 // Task 470 — one task-table row, shared by the Tasks listing (`_list-view.tsx`) and the Task Details
 // Subtasks tab (`_task-subtasks.tsx`). Moved verbatim from `_list-view.tsx`.
 // Task 487 — listing redesign: optional drag handle, drop indicator, ⋯ menu, comment count, density; stronger contrast.
+import { RiskChip } from "@/components/risk-chip";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, ListTree, MessageSquare } from "lucide-react";
@@ -191,6 +192,7 @@ export function TaskRow({
             {title}
           </span>
         </Link>
+        <RiskChip level={task.risk_level} kind={(task as { kind?: string | null }).kind} />
         {rollup && (
           <span title="Closed / total subtasks" className="text-[10.5px] font-mono font-semibold text-[#3A4565] bg-[#EDF0F7] rounded-full px-1.5 py-0.5 leading-none shrink-0 tabular-nums">
             {rollup.done}/{rollup.total}
@@ -238,7 +240,7 @@ export function TaskRow({
           value={task.assignees ?? []}
           members={allMembers}
           nameById={profilesById}
-          editable={perm.canEditDetails}
+          editable={perm.canAssign}
           onChange={(ids) => void onUpdate(task.id, { assignees: ids })}
         />
       )}

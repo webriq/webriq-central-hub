@@ -17,7 +17,7 @@ export function useListDnd({ ctx, milestones, collapsed, onToggleCollapse, expan
   collapsed: Set<string>;
   onToggleCollapse: (id: string) => void;
   expandedRows: Set<string>;
-  canArrange: boolean;
+  canArrange: { group: boolean; phase: boolean };
   anywhereFor: (t: Task) => boolean;
   moves: ReturnType<typeof useTaskMoves>;
   manual: boolean;
@@ -38,7 +38,7 @@ export function useListDnd({ ctx, milestones, collapsed, onToggleCollapse, expan
       const t = byId.get(item.id);
       return !!t && !!resolveTaskMove(ctx, item.id, target, anywhereFor(t));
     }
-    if (!canArrange) return false;
+    if (!(item.kind === "group" ? canArrange.group : canArrange.phase)) return false;
     return item.kind === "group" ? !!resolveGroupMove(phases, item.id, target) : !!resolvePhaseMove(phases, item.id, target);
   }
   function drop(item: DragItem, target: DropTarget) {

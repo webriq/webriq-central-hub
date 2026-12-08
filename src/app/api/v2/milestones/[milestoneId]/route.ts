@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
+import { parseDateChange } from "@/lib/scorecard/deadline";
+import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
 
 const VALID_STATUS = ["planned", "active", "completed"] as const;
 const NAME_MAX = 200;
@@ -27,7 +29,16 @@ export async function PATCH(
     patch.name = name;
   }
   if (typeof body.description === "string") patch.description = body.description.trim() || null;
-  if ("due_date" in body) patch.due_date = body.due_date || null;
+  // Task 512 — a non-programme phase's due date goes through set_due_date() (date + reason in one transaction, logged in
+  // deadline_changes; baseline set once). Programme phases (source = 'programme') keep today's plain update: their baseline and
+  // log belong to task 532 (kickoff RPC), and set_due_date() refuses them. `dueDate` is applied after the checks below.
+  let dueDate: string | null | undefined;
+  let dateChange: ReturnType<typeof parseDateChange> | null = null;
+  if ("due_date" in body) {
+    dueDate = body.due_date || null;
+    dateChange = parseDateChange(body.date_change);
+    if (!dateChange.ok) return NextResponse.json({ error: dateChange.error }, { status: 400 });
+  }
   if ("start_date" in body) patch.start_date = body.start_date || null;
   if (typeof body.position === "number") patch.position = body.position;
   if (typeof body.status === "string") {
@@ -38,7 +49,7 @@ export async function PATCH(
   }
 
   // Task 412 — date-order check against the merged row when either date is patched.
-  if ("start_date" in patch || "due_date" in patch) {
+  if ("start_date" in patch || dueDate !== undefined) {
     const { data: current } = await supabase
       .from("milestones")
       .select("start_date, due_date")
@@ -46,9 +57,22 @@ export async function PATCH(
       .maybeSingle();
     if (!current) return NextResponse.json({ error: "Milestone not found" }, { status: 404 });
     const start = "start_date" in patch ? patch.start_date : current.start_date;
-    const due = "due_date" in patch ? patch.due_date : current.due_date;
+    const due = dueDate !== undefined ? dueDate : current.due_date;
     if (start && due && start > due) {
       return NextResponse.json({ error: "start date must be on or before due date" }, { status: 400 });
+    }
+  }
+
+  let dueDateSaved = false;
+  if (dueDate !== undefined && dateChange?.ok) {
+    const { data: phase } = await supabase.from("project_phases").select("source").eq("id", milestoneId).maybeSingle();
+    if (!phase) return NextResponse.json({ error: "Milestone not found" }, { status: 404 });
+    if (phase.source === "programme") {
+      patch.due_date = dueDate; // task 532 owns programme dates (baseline at kickoff, log); unchanged behaviour until then
+    } else {
+      const applied = await applyDueDate(supabase, "project_phase", milestoneId, dueDate, dateChange.value);
+      if (!applied.ok) return NextResponse.json(applied.body, { status: applied.status });
+      dueDateSaved = true;
     }
   }
 
@@ -61,9 +85,13 @@ export async function PATCH(
 
   if (error) {
     console.error("[api/v2/milestones/[id]] patch failed:", error.message);
+    if (dueDateSaved) {
+      const notSaved = Object.keys(patch).filter((k) => k !== "updated_at");
+      return NextResponse.json({ error: "Due date saved, but the other fields were not", saved: ["due_date"], not_saved: notSaved }, { status: 500 });
+    }
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
-  return NextResponse.json(data);
+  return NextResponse.json(dueDateSaved ? { ...data, committed_date: await loadCommittedDate(supabase, "project_phase", milestoneId) } : data);
 }
 
 // DELETE /api/v2/milestones/[milestoneId]  — delete (PM/Admin via RLS)

@@ -4,6 +4,9 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { Pencil, Trash2, Plus, Check, X, Loader2, Flag } from "lucide-react";
 import { type Milestone, type Task, formatDueDate, decodeHtmlEntities } from "../_pm-shared";
+import { DateChangeDialog } from "@/components/reason-dialog/date-change-dialog";
+import { loadDeadlineFacts, type DateChangeValue } from "@/lib/scorecard/date-change-client";
+import { committedOrBaseline, dateMove, needsReason } from "@/lib/scorecard/date-change-gate";
 
 const M_STATUS_STYLE: Record<string, { text: string; bg: string; border: string }> = {
   planned:   { text: "#64748B", bg: "#F8FAFC", border: "#E2E8F0" },
@@ -75,19 +78,53 @@ export default function MilestonePanel({
     setEditStatus((m.status as MilestoneStatus) ?? "planned");
   }
 
-  async function saveEdit(id: string) {
-    if (!editName.trim() || saving) return;
-    setSaving(true);
+  // Task 514 — a later or cleared due date on a milestone with a baseline asks for a reason first.
+  const [dateAsk, setDateAsk] = useState<{ id: string; from: string | null; to: string | null; committed: string | null; owns: boolean } | null>(null);
+
+  async function sendEdit(id: string, dc: DateChangeValue | null): Promise<string | null> {
     const res = await fetch(`/api/v2/milestones/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: editName.trim(), due_date: editDue || undefined, status: editStatus }),
-    });
+      body: JSON.stringify({
+        name: editName.trim(),
+        due_date: editDue || null,
+        status: editStatus,
+        ...(dc ? { date_change: dc } : {}),
+      }),
+    }).catch(() => null);
+    if (!res) return "Network error — changes not saved.";
     if (res.ok) {
       onUpsert(await res.json());
       setEditingId(null);
+      return null;
     }
-    setSaving(false);
+    const body = await res.json().catch(() => null);
+    if (res.status === 422 && body?.error === "date_change_required" && !dc) {
+      const from = milestones.find((m) => m.id === id)?.due_date?.slice(0, 10) ?? null;
+      setDateAsk({ id, from, to: editDue || null, committed: body.committed_date ?? null, owns: false });
+      return null;
+    }
+    return typeof body?.error === "string" ? body.error : "Could not save milestone.";
+  }
+
+  async function saveEdit(id: string) {
+    if (!editName.trim() || saving) return;
+    setSaving(true);
+    try {
+      const from = milestones.find((m) => m.id === id)?.due_date?.slice(0, 10) ?? null;
+      const to = editDue || null;
+      const move = dateMove(from ?? "", to);
+      if (move === "later" || move === "cleared") {
+        const f = await loadDeadlineFacts("project_phase", id);
+        if (f && needsReason(move, f.baseline)) {
+          setDateAsk({ id, from, to, committed: committedOrBaseline(f.committed, f.baseline), owns: f.viewerOwnsProject });
+          return;
+        }
+      }
+      await sendEdit(id, null);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deleteMilestone(id: string) {
@@ -282,6 +319,21 @@ export default function MilestonePanel({
           </tbody>
         </table>
       )}
+      <DateChangeDialog
+        open={dateAsk !== null}
+        label={dateAsk ? (milestones.find((m) => m.id === dateAsk.id)?.name ?? "Milestone") : ""}
+        from={dateAsk?.from ?? null}
+        to={dateAsk?.to ?? null}
+        committed={dateAsk?.committed ?? null}
+        ownsProject={!!dateAsk?.owns}
+        onConfirm={async (dc) => {
+          if (!dateAsk) return null;
+          const err = await sendEdit(dateAsk.id, dc);
+          if (!err) setDateAsk(null);
+          return err;
+        }}
+        onClose={() => setDateAsk(null)}
+      />
     </div>
   );
 }

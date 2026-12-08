@@ -7,9 +7,9 @@ import {
   LayoutDashboard, LayoutGrid, Inbox, Cpu, Users,
   Megaphone, BookOpen, HardDrive, Settings, ChevronLeft, ChevronDown,
   Circle, LogOut, Building2, Download, Share, X,
-  Clock, ClipboardList, ListChecks,
+  Clock, ClipboardList, ListChecks, Gauge,
 } from "lucide-react";
-import { DRIVE_LABEL, V2_ROUTES } from "@/config/constants";
+import { DRIVE_LABEL, TEAM_PERFORMANCE_PAGE_LIVE, V2_ROUTES } from "@/config/constants";
 import { isPathAllowedForDepartment } from "@/lib/auth/department-map";
 import { cn } from "@/lib/utils";
 import Image from "next/image";
@@ -19,6 +19,7 @@ import { useSelfOnlineStatus } from "@/components/presence/use-online-status";
 import { classificationTabHref, customersViewHref, isClassificationTabId, type ClassificationTabId } from "@/app/(hub)/projects/_classification-tabs";
 import { useLastTab } from "@/app/(hub)/projects/_use-last-tab";
 import { hrNavChildren } from "./hr-nav";
+import { performanceNavChildren } from "./performance-nav";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
 import { useInstallPrompt } from "@/lib/pwa/use-install-prompt";
 import { usePermissions } from "@/components/permissions-provider";
@@ -31,6 +32,8 @@ import type { PermissionKey } from "@/lib/permissions/catalog";
 function isChildActive(pathname: string, href: string): boolean {
   // "/hr" is the HR overview — it must not light up for every /hr/* sibling (task 435).
   if (href === V2_ROUTES.HR) return pathname === href;
+  // Same for the Team Performance overview (task 580): "/performance" is the prefix of every sibling page.
+  if (href === V2_ROUTES.PERFORMANCE) return pathname === href;
   return pathname === href || pathname.startsWith(href + "/");
 }
 
@@ -113,6 +116,10 @@ function getNavGroups(role: string | null, departmentName: string | null, hasDir
     // route guards and the page's own guard: admin / super_admin / pm only.
     ...(show("nav.orchestration") ? [
       { label: "Orchestration", icon: <Cpu size={18} />,             href: V2_ROUTES.ORCHESTRATION },
+    ] : []),
+    // Team Performance (task 520) — a collapsible group (task 521); children come from performance-nav.ts. Hidden until TEAM_PERFORMANCE_PAGE_LIVE is flipped.
+    ...(TEAM_PERFORMANCE_PAGE_LIVE && show("nav.team_performance") ? [
+      { label: "Team Performance", icon: <Gauge size={18} />,        href: V2_ROUTES.PERFORMANCE, children: performanceNavChildren() },
     ] : []),
     // Time Logs moved to the "Quick Links" group (task 385) — see quickLinksItems below.
   ];
@@ -283,7 +290,7 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
   const selfStatus = useSelfOnlineStatus();
   const installHint = useInstallPrompt();
   // Task 490 — live count of Desk Inbox threads with new customer messages, for the roles that can open the Inbox.
-  const inboxUnread = useInboxUnreadCount(["admin", "super_admin", "pm"].includes(userRole ?? ""));
+  const inboxUnread = useInboxUnreadCount(can(perms, "desk.view_inbox") !== "none");
   const badgeFor = (href: string) => (href === V2_ROUTES.DESK_INBOX ? inboxUnread.count : 0);
   const formatBadge = (n: number) => (n > 99 ? "99+" : String(n));
 

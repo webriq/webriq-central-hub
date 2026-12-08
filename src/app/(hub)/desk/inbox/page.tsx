@@ -4,11 +4,13 @@ import { createClient } from "@/lib/supabase/server";
 import { V2_ROUTES } from "@/config/constants";
 import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import InboxIndex, { type PaginationMeta, type TicketListItem } from "./_inbox-index";
-import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, VIEW_FILTER_VALUES } from "./_status-filter";
+import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES } from "./_status-filter";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
+import { isHoldReason } from "@/lib/desk/hold";
 import { countUnreadThreads, isMissingUnreadColumn, NOT_ARCHIVED_OR } from "@/lib/desk/inbox-unread";
 import { resolveContactName, type ContactRow } from "./_resolve";
 import { parseDuplicateOf } from "./_duplicate";
+import { deskCan, loadDeskAbilities } from "@/lib/desk/permissions";
 
 // Desk > Inbox (task 309, renamed from "Tickets" then "Mailbox" by task 363) — activates the
 // sidebar's "Desk" nav item. Mirrors `customers/page.tsx`'s exact searchParams-driven
@@ -49,6 +51,8 @@ type TicketRow = {
   requester_email: string | null;
   external_contact_id: string | null;
   status: "open" | "on_hold" | "escalated" | "closed";
+  hold_reason?: string | null; // task 533
+  risk_level?: string | null; // task 524 (migration 228)
   created_at: string;
   customers: { company_name: string } | null;
   duplicate_of: unknown; // task 443 — aliased `source_meta->duplicateOf` JSON path, not the whole source_meta
@@ -98,7 +102,8 @@ export default async function DeskInboxPage({
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
   const role = profile?.role ?? null;
 
-  if (role !== "admin" && role !== "super_admin" && role !== "pm") redirect(V2_ROUTES.DASHBOARD);
+  if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
+  const abilities = await loadDeskAbilities(role);
 
   const params = await searchParams;
   const page = Math.max(1, parseInt(params.page ?? "1", 10));
@@ -111,6 +116,8 @@ export default async function DeskInboxPage({
   const archivedChecked = statusSelected.includes(ARCHIVED_FILTER_VALUE);
   // Task 489 — "Deleted" is its own view: only soft-deleted threads, status/archive filters ignored.
   const deletedChecked = statusSelected.includes(DELETED_FILTER_VALUE);
+  // Task 533 — "On hold, no reason" is its own view (status on_hold, no hold_reason).
+  const holdNoReasonChecked = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
   const realStatuses = statusSelected.filter((s) => !VIEW_FILTER_VALUES.includes(s));
   const statusClause = buildStatusOrClause(realStatuses);
   const NO_ROW_ID = "00000000-0000-0000-0000-000000000000";
@@ -124,7 +131,7 @@ export default async function DeskInboxPage({
     let ticketsQuery = supabase
       .from("inbox")
       .select(
-        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name)${withUnread ? ", unread_count" : ""}`,
+        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name), hold_reason, risk_level${withUnread ? ", unread_count" : ""}`,
         { count: "exact" }
       )
       .order("created_at", { ascending: false });
@@ -132,13 +139,16 @@ export default async function DeskInboxPage({
 
     if (deletedChecked) {
       ticketsQuery = exclude ? ticketsQuery.not("deleted_at", "is", null) : ticketsQuery.eq("id", NO_ROW_ID);
+    } else if (holdNoReasonChecked) {
+      ticketsQuery = ticketsQuery.eq("status", "on_hold").is("hold_reason", null);
+      if (exclude) ticketsQuery = ticketsQuery.is("deleted_at", null);
     } else {
       if (statusSelected.length === 0) {
         // Explicit zero-selection ("uncheck everything") — guaranteed to match no row rather than
         // silently falling back to "all", matching the checkbox's literal state.
         ticketsQuery = ticketsQuery.eq("id", NO_ROW_ID);
-      } else if (statusSelected.length === STATUS_FILTER_OPTIONS.length - 1) {
-        // Every option checked except "Deleted" (incl. "Archived") — no status/archive filter at all.
+      } else if (STATUS_FILTER_OPTIONS.filter((o) => !EXCLUSIVE_ONLY_VALUES.includes(o.value)).every((o) => statusSelected.includes(o.value))) {
+        // Every option checked except the exclusive views "Deleted" / "On hold, no reason" (incl. "Archived") — no status/archive filter at all.
       } else if (archivedChecked) {
         // "Archived" is checked: OR the archived rows in alongside whatever real statuses are
         // selected ("Closed" + "Archived" → all closed; "Archived" alone → every archived ticket).
@@ -165,9 +175,12 @@ export default async function DeskInboxPage({
   }
 
   const runList = (withUnread: boolean) => excludingDeleted((exclude) => buildTicketsQuery(exclude, withUnread));
+  let unreadSupported = true;
   let ticketsRes = await runList(true);
-  const unreadSupported = !isMissingUnreadColumn(ticketsRes.error);
-  if (!unreadSupported) ticketsRes = await runList(false);
+  if (isMissingUnreadColumn(ticketsRes.error)) {
+    unreadSupported = false;
+    ticketsRes = await runList(false);
+  }
   // Task 443 — this page used to swallow query errors (a bad select showed an empty list with no trace).
   if (ticketsRes.error) console.error("[desk/inbox] ticket list query failed:", ticketsRes.error.message);
   const ticketRows = (ticketsRes.data ?? []) as unknown as TicketRow[];
@@ -231,6 +244,8 @@ export default async function DeskInboxPage({
     hasRequesterEmail: !!t.requester_email,
     duplicateOf: parseDuplicateOf(t.duplicate_of, t.id),
     unreadCount: t.unread_count ?? 0,
+    holdReason: isHoldReason(t.hold_reason) ? t.hold_reason : null,
+    riskLevel: t.risk_level ?? null,
   }));
 
   const paginationMeta: PaginationMeta = {
@@ -245,6 +260,8 @@ export default async function DeskInboxPage({
       paginationMeta={paginationMeta}
       deletedSupported={ticketsRes.deletedSupported}
       initialUnread={initialUnread}
+      canSetStatus={abilities.setStatus}
+      canReply={abilities.reply}
     />
   );
 }

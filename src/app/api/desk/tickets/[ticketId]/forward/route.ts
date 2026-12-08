@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
+import { deskCan } from "@/lib/desk/permissions";
 import { sendNewEmail, uploadAttachment, type UploadedAttachment } from "@/lib/zoho/mail";
 import {
   buildForwardHtml,
@@ -51,7 +52,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { data: profile } = await adminClient.from("profiles").select("role, full_name").eq("id", user.id).maybeSingle();
-  if (!["admin", "super_admin", "pm"].includes(profile?.role ?? "")) {
+  // Forwarding sends customer email, so it follows the same setting as Reply (task 509c).
+  if (!(await deskCan(profile?.role, "desk.reply"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

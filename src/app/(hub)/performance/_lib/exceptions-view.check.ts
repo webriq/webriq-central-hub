@@ -1,0 +1,60 @@
+// Run: npx tsx "src/app/(hub)/performance/_lib/exceptions-view.check.ts"
+import assert from "node:assert/strict";
+import { blockedText, dateMoveText, decidedText, errorText, loggedText, rowActions, statusPill, trackNote, type DeadlineRow } from "./exceptions-view";
+
+let n = 0;
+const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", name); };
+const row = (o: Partial<DeadlineRow> = {}): DeadlineRow => ({
+  kind: "deadline_change", id: 1, entity_type: "task", entity_id: "t", entity_title: "Booking widget", project_name: "Bayview", old_date: "2027-02-08", new_date: "2027-02-15",
+  reason: "client_delay", note: null, recorded_at: "2027-02-05T02:00:00Z", reason_set_at: "2027-02-05T02:00:00Z", decision: null, decision_note: null, approved_at: null,
+  deadline_in_force: "2027-02-08", logged_before_deadline: true, needs_reason: false, excusable: true, can_decide: true, blocked_reason: null, ...o,
+});
+
+ok("buttons: excusable rows approve, the rest acknowledge, all can reject", () => {
+  assert.deepEqual(rowActions(row()), ["approve", "reject"]);
+  assert.deepEqual(rowActions(row({ excusable: false, reason: "internal" })), ["acknowledge", "reject"]);
+});
+ok("no buttons when the viewer can't decide, it is decided, or no reason yet", () => {
+  assert.deepEqual(rowActions(row({ can_decide: false, blocked_reason: "own_project" })), []);
+  assert.deepEqual(rowActions(row({ decision: "approve" })), []);
+  assert.deepEqual(rowActions(row({ needs_reason: true, reason: null })), []);
+});
+ok("block reasons in words", () => {
+  assert.equal(blockedText(row({ can_decide: false, blocked_reason: "own_project" })), "You can't approve changes on your own project");
+  assert.equal(blockedText(row({ can_decide: false, blocked_reason: "own_change" })), "You can't approve a change you recorded");
+  assert.equal(blockedText(row()), null);
+  assert.equal(blockedText(row({ can_decide: false, needs_reason: true, reason: null })), "Waiting for a reason to be added");
+  assert.equal(blockedText(row({ decision: "approve", can_decide: false })), null);
+});
+ok("track notes", () => {
+  assert.equal(trackNote(row()), null);
+  assert.equal(trackNote(row({ excusable: false, reason: "internal" })), "Tracked, not excused");
+  assert.equal(trackNote(row({ excusable: false, logged_before_deadline: false })), "Logged too late to excuse");
+});
+ok("dates and logged text", () => {
+  assert.equal(dateMoveText(row()), "Mon, Feb 8 → Mon, Feb 15");
+  assert.equal(dateMoveText(row({ new_date: null })), "Mon, Feb 8 → no due date");
+  assert.equal(dateMoveText(row({ old_date: null })), "no date → Mon, Feb 15");
+  assert.equal(loggedText(row()), "Fri, Feb 5 · before the deadline");
+  assert.equal(loggedText(row({ logged_before_deadline: false })), "Fri, Feb 5 · after the deadline");
+  assert.equal(loggedText(row({ reason_set_at: null, logged_before_deadline: null })), "Fri, Feb 5 · no reason yet");
+});
+ok("status pill and decided line", () => {
+  assert.equal(statusPill(row()).text, "Pending");
+  assert.equal(statusPill(row({ needs_reason: true })).text, "Needs a reason");
+  assert.equal(statusPill(row({ decision: "approve" })).text, "Approved");
+  assert.equal(statusPill(row({ decision: "acknowledge" })).text, "Acknowledged");
+  assert.equal(statusPill(row({ decision: "reject" })).text, "Rejected");
+  assert.equal(decidedText(row()), null);
+  assert.equal(decidedText(row({ decision: "approve", approved_by_name: "Ana", approved_at: "2027-02-06T01:00:00Z" })), "Approved by Ana, Sat, Feb 6");
+});
+ok("server errors shown inline", () => {
+  assert.equal(errorText(403, { error: "own_project" }), "You can't approve changes on your own project.");
+  assert.equal(errorText(403, { error: "own_change" }), "You can't approve a change you recorded.");
+  assert.match(errorText(403, null), /permission/);
+  assert.match(errorText(409, null), /already decided/);
+  assert.match(errorText(422, { error: "wrong_pairing" }), /doesn't fit/);
+  assert.match(errorText(422, { error: "not_decidable" }), /can't be decided/);
+  assert.equal(errorText(400, { error: "boom" }), "boom");
+});
+console.log(`${n} groups passed`);

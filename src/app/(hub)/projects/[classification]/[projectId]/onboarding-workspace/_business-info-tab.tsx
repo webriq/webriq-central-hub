@@ -1,14 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { Plus, Trash2, X, Check, Loader2, FolderOpen, Eye, Download } from "lucide-react";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { AssetFolder, AssetRow } from "./_wizard-v2-types";
 import { textMuted, textPrimary, cardCls, fieldLabelCls, fieldInputCls, formatFileSize, uploaderByLabel, RichTextField, IconTip } from "./_shared-ui";
 import { FileTypeTile, FilePreviewModal } from "./_file-previews";
-
-// Matches ../_onboarding-wizard.tsx's ContactEntry shape exactly.
-type ContactEntry = { fullName: string; position: string; email: string; phone: string; socialMedia: string };
+import { initialKickoffState, kickoffJson, kickoffPayload, type ContactEntry } from "./_kickoff-save";
 
 function isValidEmail(v: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
@@ -211,34 +209,49 @@ function KickoffFields({ data, canEdit, onSave, customerId, notesFiles, onOpenFo
   notesFiles: AssetRow[];
   onOpenFolder: (folderName: string) => void;
 }) {
-  const [contacts, setContacts] = useState<ContactEntry[]>((data.contacts as ContactEntry[]) ?? []);
-  const [websiteUrl, setWebsiteUrl] = useState<string>((data.websiteUrl as string) ?? "");
+  const [initial] = useState(() => initialKickoffState(data));
+  const [contacts, setContacts] = useState<ContactEntry[]>(initial.contacts);
+  const [websiteUrl, setWebsiteUrl] = useState<string>(initial.websiteUrl);
   // At least one visible row by default — an empty array left just the "+ Add another URL"
   // button with nothing to add "another" to (reported bug: no way to enter the first URL).
-  const savedCompetitorUrls = data.competitorUrls as string[] | undefined;
-  const [competitorUrls, setCompetitorUrls] = useState<string[]>(savedCompetitorUrls?.length ? savedCompetitorUrls : [""]);
-  const [businessFacts, setBusinessFacts] = useState<string>((data.businessFacts as string) ?? "");
+  const [competitorUrls, setCompetitorUrls] = useState<string[]>(initial.competitorUrls);
+  const [businessFacts, setBusinessFacts] = useState<string>(initial.businessFacts);
   const { status, setStatus, savedAt, setSavedAt } = useSaveStatus();
-  const lastSaved = useRef(JSON.stringify({ contacts, websiteUrl, competitorUrls, businessFacts }));
+  // Task 575 — autosave only after a real user edit. The baseline goes through the same normalisation as every payload
+  // (_kickoff-save.ts), so an untouched form can never look dirty; `touched` is the second guard (set by the input handlers only).
+  const lastSaved = useRef(kickoffJson(initial));
+  const touched = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onSaveRef = useRef(onSave);
+  useEffect(() => { onSaveRef.current = onSave; });
+  const edit = <T,>(set: Dispatch<SetStateAction<T>>) => (v: SetStateAction<T>) => { touched.current = true; set(v); };
+  const editContacts = edit(setContacts);
+  const editWebsiteUrl = edit(setWebsiteUrl);
+  const editCompetitorUrls = edit(setCompetitorUrls);
+  const editBusinessFacts = edit(setBusinessFacts);
 
   useEffect(() => {
-    const payload = { contacts, websiteUrl, competitorUrls: competitorUrls.map((u) => u.trim()).filter(Boolean), businessFacts };
+    if (!touched.current) return;
+    const payload = kickoffPayload({ contacts, websiteUrl, competitorUrls, businessFacts });
     const json = JSON.stringify(payload);
     if (json === lastSaved.current) return;
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
+      // Marked as sent when the request STARTS, so a parent re-render while it is in flight cannot schedule an identical second PATCH.
+      // On failure the previous value is restored (the error shows; the next real edit retries, there is no automatic retry).
+      const previous = lastSaved.current;
+      lastSaved.current = json;
       setStatus("saving");
-      onSave(payload)
-        .then(() => { lastSaved.current = json; setStatus("saved"); setSavedAt(new Date()); })
-        .catch(() => setStatus("error"));
+      onSaveRef.current(payload)
+        .then(() => { setStatus("saved"); setSavedAt(new Date()); })
+        .catch(() => { lastSaved.current = previous; setStatus("error"); });
     }, 1500);
     return () => { if (timer.current) clearTimeout(timer.current); };
-  }, [contacts, websiteUrl, competitorUrls, businessFacts, onSave, setStatus, setSavedAt]);
+  }, [contacts, websiteUrl, competitorUrls, businessFacts, setStatus, setSavedAt]);
 
-  const updateContact = (i: number, patch: Partial<ContactEntry>) => setContacts((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)));
-  const removeContact = (i: number) => setContacts((prev) => prev.filter((_, j) => j !== i));
-  const addContact = () => setContacts((prev) => [...prev, { fullName: "", position: "", email: "", phone: "", socialMedia: "" }]);
+  const updateContact = (i: number, patch: Partial<ContactEntry>) => editContacts((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const removeContact = (i: number) => editContacts((prev) => prev.filter((_, j) => j !== i));
+  const addContact = () => editContacts((prev) => [...prev, { fullName: "", position: "", email: "", phone: "", socialMedia: "" }]);
   const miniInputCls = cn(
     "w-full text-[13px] rounded-[9px] px-3 py-2.5 border-[1.5px] outline-none transition-[border-color,box-shadow] duration-150 font-[inherit]",
     "bg-white border-[#E2E7F2] text-[#0B1533] placeholder:text-[#5F6A88] focus:border-[#007BFF] focus:shadow-[0_0_0_3px_rgba(0,123,255,0.14)]"
@@ -324,7 +337,7 @@ function KickoffFields({ data, canEdit, onSave, customerId, notesFiles, onOpenFo
                 )}
                 <input
                   value={websiteUrl}
-                  onChange={(e) => setWebsiteUrl(e.target.value)}
+                  onChange={(e) => editWebsiteUrl(e.target.value)}
                   placeholder="https://www.yourdomain.com"
                   disabled={!canEdit}
                   className={cn(fieldInputCls, websiteInitial && "pl-8", websiteValid && "pr-8 border-[#177E48]")}
@@ -339,7 +352,7 @@ function KickoffFields({ data, canEdit, onSave, customerId, notesFiles, onOpenFo
                   <div key={i} className="flex gap-2">
                     <input
                       value={url}
-                      onChange={(e) => setCompetitorUrls((prev) => prev.map((u, j) => (j === i ? e.target.value : u)))}
+                      onChange={(e) => editCompetitorUrls((prev) => prev.map((u, j) => (j === i ? e.target.value : u)))}
                       placeholder="https://www.competitordomain.com"
                       disabled={!canEdit}
                       className={cn(fieldInputCls, "flex-1")}
@@ -348,7 +361,7 @@ function KickoffFields({ data, canEdit, onSave, customerId, notesFiles, onOpenFo
                       <IconTip label="Remove">
                         <button
                           type="button"
-                          onClick={() => setCompetitorUrls((prev) => prev.filter((_, j) => j !== i))}
+                          onClick={() => editCompetitorUrls((prev) => prev.filter((_, j) => j !== i))}
                           aria-label={`Remove URL ${i + 1}`}
                           className="w-9 h-9 shrink-0 rounded-[9px] border border-[#E2E7F2] flex items-center justify-center text-[#5F6A88] bg-transparent cursor-pointer hover:border-[#C0392B] hover:text-[#C0392B] transition-colors"
                         >
@@ -360,7 +373,7 @@ function KickoffFields({ data, canEdit, onSave, customerId, notesFiles, onOpenFo
                 ))}
               </div>
               {canEdit && (
-                <button type="button" onClick={() => setCompetitorUrls((prev) => [...prev, ""])} className="mt-2 w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#0063D6] border border-dashed border-[#A8C6F5] rounded-full py-2 bg-transparent cursor-pointer hover:bg-[#F0F7FF] hover:border-[#007BFF] transition-colors">
+                <button type="button" onClick={() => editCompetitorUrls((prev) => [...prev, ""])} className="mt-2 w-full inline-flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#0063D6] border border-dashed border-[#A8C6F5] rounded-full py-2 bg-transparent cursor-pointer hover:bg-[#F0F7FF] hover:border-[#007BFF] transition-colors">
                   <Plus size={13} /> Add another URL
                 </button>
               )}
@@ -373,7 +386,7 @@ function KickoffFields({ data, canEdit, onSave, customerId, notesFiles, onOpenFo
           label="Business facts"
           description="History, services, value proposition, target customers."
           value={businessFacts}
-          onChange={setBusinessFacts}
+          onChange={editBusinessFacts}
           placeholder="Start typing, or paste from your notes…"
           disabled={!canEdit}
           maxLength={2000}

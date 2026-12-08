@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { DueDateInput } from "@/components/reason-dialog/due-date-input";
+import { patchDueDate } from "@/lib/scorecard/date-change-client";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Trash2, Loader2, Flag } from "lucide-react";
 import {
@@ -233,15 +235,18 @@ export default function MilestoneDetailClient({
                 </Meta>
 
                 <Meta label="Due date">
-                  <input
-                    type="date"
+                  <DueDateInput
+                    entity="project_phase"
+                    entityId={milestone.id}
+                    label={name}
                     value={dueDate}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setDueDate(next);
-                      void saveField({ due_date: next || null });
-                    }}
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px] text-slate-700 outline-none focus:border-slate-400"
+                    showCorrection
+                    onSave={async (next, dc) => {
+                      const r = await patchDueDate(`/api/v2/milestones/${milestone.id}`, next, dc);
+                      if (r === null) setDueDate(next ?? "");
+                      return r;
+                    }}
                   />
                 </Meta>
 
