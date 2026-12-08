@@ -1,7 +1,7 @@
 // Task 524 — checks for escalation.ts.   npx tsx src/lib/scorecard/escalation.check.ts
 import { RISK_CLEARED_STATUSES, CLOSED_STATUSES } from "../list-filters/params";
 import {
-  ALL_HANDS_BUSINESS_HOURS_ONLY, ALL_HANDS_WHEN, businessDaysUntil, gateAllHands, inAllHandsHours, isAllHandsWindow, isBusinessDay, isClearedStatus, isAllHandsEscalatable, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert, RISK_LEVELS,
+  ALL_HANDS_BUSINESS_HOURS_ONLY, ALL_HANDS_WHEN, allHandsBusinessHoursOnly, businessDaysUntil, gateAllHands, inAllHandsHours, isAllHandsWindow, isBusinessDay, isClearedStatus, isAllHandsEscalatable, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert, RISK_LEVELS,
   type EscalationItem, type RiskLevel,
 } from "./escalation";
 
@@ -130,12 +130,19 @@ eq("07:00 Manila Monday is Sunday 23:00Z: still Monday in Manila → yes", isBus
 eq("Friday 23:30Z is Saturday Manila → no", isBusinessDay(new Date("2027-01-08T23:30:00Z"), none), false);
 
 // ── task 582: All hands raises only in business hours (Mon–Fri 07:00–19:00 Manila, not on HR holidays) ──
-eq("the switch is on for Q1 2027", ALL_HANDS_BUSINESS_HOURS_ONLY, true);
-eq("the rule text follows the switch", ALL_HANDS_WHEN.includes("Mon–Fri 07:00–19:00 Manila"), true);
-const win = (local: string, h: ReadonlySet<string> = none) => isAllHandsWindow(M(local), h);
-eq("Tue 06:59:59 → out", isAllHandsWindow(new Date(M("2027-01-12T07:00").getTime() - 1000), none), false);
+// task 583: the switch comes from NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY, default on.
+const envNow = process.env.NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY;
+eq(`the switch matches the env as parsed (env ${JSON.stringify(envNow ?? null)})`, ALL_HANDS_BUSINESS_HOURS_ONLY, allHandsBusinessHoursOnly(envNow));
+eq("the rule text follows the switch", ALL_HANDS_WHEN.includes(ALL_HANDS_BUSINESS_HOURS_ONLY ? "Mon–Fri 07:00–19:00 Manila" : "at any time of day"), true);
+for (const [raw, want] of [[undefined, true], [null, true], ["", true], ["true", true], ["TRUE", true], ["1", true], ["0", true], ["no", true], ["fasle", true],
+  ["false", false], ["FALSE", false], ["False", false], [" false ", false], ["false\n", false]] as const) {
+  eq(`env parse ${JSON.stringify(raw)} → ${want ? "on" : "off"}`, allHandsBusinessHoursOnly(raw), want);
+}
+// The window and carry-over cases pass the switch ON explicitly, so they hold whatever the env says.
+const win = (local: string, h: ReadonlySet<string> = none) => isAllHandsWindow(M(local), h, true);
+eq("Tue 06:59:59 → out", isAllHandsWindow(new Date(M("2027-01-12T07:00").getTime() - 1000), none, true), false);
 eq("Tue 07:00:00 → in", win("2027-01-12T07:00"), true);
-eq("Tue 18:59:59 → in", isAllHandsWindow(new Date(M("2027-01-12T19:00").getTime() - 1000), none), true);
+eq("Tue 18:59:59 → in", isAllHandsWindow(new Date(M("2027-01-12T19:00").getTime() - 1000), none, true), true);
 eq("Tue 19:00:00 → out", win("2027-01-12T19:00"), false);
 eq("Tue 12:00 → in", win("2027-01-12T12:00"), true);
 eq("Tue 00:00 → out", win("2027-01-12T00:00"), false);
@@ -143,7 +150,7 @@ eq("Sat 10:00 → out", win("2027-01-09T10:00"), false);
 eq("Sun 10:00 → out", win("2027-01-10T10:00"), false);
 eq("holiday Wed 10:00 → out", win("2027-01-13T10:00", new Set(["2027-01-13"])), false);
 eq("the day after the holiday, Thu 10:00 → in", win("2027-01-14T10:00", new Set(["2027-01-13"])), true);
-eq("Manila hours, not UTC: Tue 07:00 Manila = Mon 23:00Z → in", isAllHandsWindow(new Date("2027-01-11T23:00:00Z"), none), true);
+eq("Manila hours, not UTC: Tue 07:00 Manila = Mon 23:00Z → in", isAllHandsWindow(new Date("2027-01-11T23:00:00Z"), none, true), true);
 eq("hours test alone ignores the calendar: Sat 10:00 → in hours", inAllHandsHours(M("2027-01-09T10:00")), true);
 eq("switch off: Sat 03:00 → in", isAllHandsWindow(M("2027-01-09T03:00"), none, false), true);
 eq("switch off: holiday 23:00 → in", isAllHandsWindow(M("2027-01-13T23:00"), new Set(["2027-01-13"]), false), true);
@@ -159,7 +166,7 @@ eq("gate: a clear (null) out of window → pass", gateAllHands(null, "all_hands"
 const raise = (createdLocal: string, nowLocal: string, h: ReadonlySet<string> = none) => {
   const now = M(nowLocal);
   const next = riskLevel(ticket({ createdAt: M(createdLocal).toISOString() }), now, h);
-  return next === "all_hands" ? gateAllHands(next, null, isAllHandsWindow(now, h)) : next;
+  return next === "all_hands" ? gateAllHands(next, null, isAllHandsWindow(now, h, true)) : next;
 };
 eq("created Mon 23:00: Tue 01:00 → hold", raise("2027-01-11T23:00", "2027-01-12T01:00"), "hold");
 eq("created Mon 23:00: Tue 06:59 → hold", raise("2027-01-11T23:00", "2027-01-12T06:59"), "hold");

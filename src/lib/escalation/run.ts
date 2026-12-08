@@ -5,7 +5,7 @@ import { sendEscalationEmail } from "@/lib/email/escalation-email";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import {
-  gateAllHands, inAllHandsHours, isAllHandsEscalatable, isAllHandsWindow, isBusinessDay, isClearedStatus, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert,
+  ALL_HANDS_BUSINESS_HOURS_ONLY, gateAllHands, inAllHandsHours, isAllHandsEscalatable, isAllHandsWindow, isBusinessDay, isClearedStatus, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert,
   type EscalationItem, type RiskLevel,
 } from "@/lib/scorecard/escalation";
 import { manilaDate } from "@/lib/scorecard/deadline";
@@ -33,6 +33,8 @@ export type RunSummary = {
   inApp: number;
   email: { mode: EmailMode; action: string; recipients: number };
   noRecipients: { level: RiskLevel; entityType: "task" | "inbox"; id: string }[];
+  /** Task 583: the deployed All hands business-hours switch (NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY), on every result. */
+  allHandsBusinessHoursOnly: boolean;
   /** Task 582: critical tickets past 2 hours whose All hands raise waits for business hours (set only when > 0). */
   allHandsHeld?: number;
 };
@@ -227,7 +229,7 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
   const now = opts.now ?? new Date();
   const summary: RunSummary = {
     scope: opts.scope, dryRun: opts.dryRun, evaluated: 0, raised: [], changed: 0, inApp: 0,
-    email: { mode: "off", action: "none", recipients: 0 }, noRecipients: [],
+    email: { mode: "off", action: "none", recipients: 0 }, noRecipients: [], allHandsBusinessHoursOnly: ALL_HANDS_BUSINESS_HOURS_ONLY,
   };
   try {
     const settings = await loadSettings();
@@ -376,7 +378,7 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
       } else if (action === "cap_exceeded") {
         logs.push({ ...base, kind: "cap_exceeded", dry_run: false, detail: { recipients: emailTargets.length, cap: settings.email_send_cap } });
       }
-      logs.push({ ...base, kind: "run", dry_run: false, detail: { evaluated: summary.evaluated, changed: summary.changed, raised: summary.raised.length, in_app: summary.inApp, email: summary.email, no_recipients: summary.noRecipients.length, digests_lost: lost.size } });
+      logs.push({ ...base, kind: "run", dry_run: false, detail: { evaluated: summary.evaluated, changed: summary.changed, raised: summary.raised.length, in_app: summary.inApp, email: summary.email, no_recipients: summary.noRecipients.length, digests_lost: lost.size, all_hands_business_hours_only: summary.allHandsBusinessHoursOnly } });
       await writeLog(logs);
       return summary;
     } catch (err) {
