@@ -9,7 +9,7 @@ import { TargetLink } from "./target-link";
 
 const HREF: Record<DecisionLine["target"], string> = {
   exceptions: `${V2_ROUTES.PERFORMANCE}/exceptions`,
-  outcomes: `${V2_ROUTES.PERFORMANCE}/exceptions?tab=outcomes`,
+  outcomes: `${V2_ROUTES.PERFORMANCE}/exceptions#outcomes`,
   "spot-checks": `${V2_ROUTES.PERFORMANCE}/spot-checks`,
   improvements: `${V2_ROUTES.PERFORMANCE}/improvements`,
 };

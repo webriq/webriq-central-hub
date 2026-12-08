@@ -8,8 +8,8 @@ export type PerformanceNavChild = { key: string; label: string; href: string; li
 
 export const PERFORMANCE_CHILDREN: readonly PerformanceNavChild[] = [
   { key: "overview", label: "Overview", href: V2_ROUTES.PERFORMANCE, live: true },
-  { key: "escalations", label: "Escalations", href: `${V2_ROUTES.PERFORMANCE}/escalations`, live: false },
-  { key: "exceptions", label: "Exceptions", href: `${V2_ROUTES.PERFORMANCE}/exceptions`, live: false },
+  { key: "escalations", label: "Escalations", href: `${V2_ROUTES.PERFORMANCE}/escalations`, live: true },
+  { key: "exceptions", label: "Exceptions", href: `${V2_ROUTES.PERFORMANCE}/exceptions`, live: true },
   { key: "spot-checks", label: "Spot-checks", href: `${V2_ROUTES.PERFORMANCE}/spot-checks`, live: true },
   { key: "improvements", label: "Improvements", href: `${V2_ROUTES.PERFORMANCE}/improvements`, live: true },
   { key: "quarters", label: "Quarter history", href: `${V2_ROUTES.PERFORMANCE}/quarters`, live: true },
@@ -23,8 +23,8 @@ export function performanceNavChildren(): { label: string; href: string }[] {
   return PERFORMANCE_CHILDREN.filter((c) => c.live).map(({ label, href }) => ({ label, href }));
 }
 
-/** Pages that are link targets from the overview but are not sidebar entries. 526 flips both when it ships /performance/[measure] and the outcomes list. */
-export const PERFORMANCE_EXTRA_PAGES_LIVE = { measures: false, outcomes: false } as const;
+/** Pages that are link targets from the overview but are not sidebar entries (526: /performance/[measure] and the outcomes list). */
+export const PERFORMANCE_EXTRA_PAGES_LIVE = { measures: true, outcomes: true } as const;
 
 /** Is the page behind this overview link built? Used so the overview shows plain text, not a dead link. */
 export function isPerformanceTargetLive(target: "measures" | "outcomes" | "escalations" | "exceptions" | "spot-checks" | "improvements" | "quarters"): boolean {

@@ -52,6 +52,7 @@ type TicketRow = {
   external_contact_id: string | null;
   status: "open" | "on_hold" | "escalated" | "closed";
   hold_reason?: string | null; // task 533
+  risk_level?: string | null; // task 524 (migration 228)
   created_at: string;
   customers: { company_name: string } | null;
   duplicate_of: unknown; // task 443 — aliased `source_meta->duplicateOf` JSON path, not the whole source_meta
@@ -130,7 +131,7 @@ export default async function DeskInboxPage({
     let ticketsQuery = supabase
       .from("inbox")
       .select(
-        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name), hold_reason${withUnread ? ", unread_count" : ""}`,
+        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name), hold_reason, risk_level${withUnread ? ", unread_count" : ""}`,
         { count: "exact" }
       )
       .order("created_at", { ascending: false });
@@ -244,6 +245,7 @@ export default async function DeskInboxPage({
     duplicateOf: parseDuplicateOf(t.duplicate_of, t.id),
     unreadCount: t.unread_count ?? 0,
     holdReason: isHoldReason(t.hold_reason) ? t.hold_reason : null,
+    riskLevel: t.risk_level ?? null,
   }));
 
   const paginationMeta: PaginationMeta = {

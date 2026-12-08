@@ -126,7 +126,7 @@ export default function TicketDetailClient({
 
   // Task 523 — a pm / admin leaving for_client_approval says what the client said; the outcome rides along in the PATCH.
   // Cancelling leaves the status where it was. A developer is never asked (D5).
-  const { ask: askOutcome, dialog: acceptanceDialog } = useAcceptanceGate();
+  const { ask: askOutcome, dialog: acceptanceDialog, patchStatus } = useAcceptanceGate();
   async function changeStatus(next: typeof status) {
     const prev = status;
     if (next === prev) return;
@@ -134,11 +134,7 @@ export default function TicketDetailClient({
     if (!ans.proceed) return;
     setStatus(next);
     try {
-      const res = await fetch(`/api/v2/tickets/${ticket.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: next, ...(ans.acceptance ? { acceptance: ans.acceptance } : {}) }),
-      });
+      const res = await patchStatus(`/api/v2/tickets/${ticket.id}`, { status: next }, ans, `${ticket.display_id ?? "Ticket"} · ${title}`);
       if (res.ok) return;
       const err = (await res.json().catch(() => null))?.error ?? `HTTP ${res.status}`;
       setStatus(prev);

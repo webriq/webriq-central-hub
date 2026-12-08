@@ -45,6 +45,8 @@ export type TicketListItem = {
   unreadCount: number;
   // Task 533 — why the ticket is on hold (null when not on hold, or no reason).
   holdReason: HoldReason | null;
+  // Task 526 — the escalation level (524); null when none.
+  riskLevel: string | null;
 };
 
 export type PaginationMeta = { page: number; pageSize: number; total: number };

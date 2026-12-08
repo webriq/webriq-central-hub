@@ -49,18 +49,37 @@ export type AcceptanceAsk = {
 };
 export type AcceptanceAnswer = { proceed: true; acceptance?: AcceptanceInput } | { proceed: false };
 
-export function useAcceptanceGate(isDark = false) {
+/** `confirmLabel` is the dialog's confirm button; the default suits the status writers (the move happens right after). */
+export function useAcceptanceGate(isDark = false, confirmLabel = "Record and move") {
   const [open, setOpen] = useState<{ subject: ReactNode } | null>(null);
   const [openKey, setOpenKey] = useState(0);
   const resolver = useRef<((a: AcceptanceAnswer) => void) | null>(null);
 
-  function ask(a: AcceptanceAsk): Promise<AcceptanceAnswer> {
-    if (a.from !== FOR_CLIENT_APPROVAL || a.to === FOR_CLIENT_APPROVAL || !mustGiveOutcome(a.role)) return Promise.resolve({ proceed: true });
+  function show(subject: ReactNode): Promise<AcceptanceAnswer> {
     return new Promise((resolve) => {
       resolver.current = resolve;
       setOpenKey((k) => k + 1);
-      setOpen({ subject: a.subject });
+      setOpen({ subject });
     });
+  }
+  function ask(a: AcceptanceAsk): Promise<AcceptanceAnswer> {
+    if (a.from !== FOR_CLIENT_APPROVAL || a.to === FOR_CLIENT_APPROVAL || !mustGiveOutcome(a.role)) return Promise.resolve({ proceed: true });
+    return show(a.subject);
+  }
+  /**
+   * Task 526 — sends the status PATCH. If the route still answers 422 `acceptance_required` (a role the UI didn't expect to ask), it opens the
+   * prompt then and sends once more with the outcome. Cancelling returns the original 422 response, so the caller reverts as for any failure.
+   */
+  async function patchStatus(url: string, body: Record<string, unknown>, ans: AcceptanceAnswer, subject: ReactNode): Promise<Response> {
+    const post = (acceptance?: AcceptanceInput) =>
+      fetch(url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(acceptance ? { ...body, acceptance } : body) });
+    const given = ans.proceed ? ans.acceptance : undefined;
+    const res = await post(given);
+    if (res.status !== 422 || given) return res;
+    const err = ((await res.clone().json().catch(() => null)) as { error?: string } | null)?.error;
+    if (err !== "acceptance_required") return res;
+    const again = await show(subject);
+    return again.proceed && again.acceptance ? post(again.acceptance) : res;
   }
   function settle(answer: AcceptanceAnswer) {
     resolver.current?.(answer);
@@ -79,7 +98,7 @@ export function useAcceptanceGate(isDark = false) {
       notePlaceholder="e.g. Wants the pricing table restructured, email Jan 22"
       noteMin={10}
       footerNote={(r) => (r ? FOOTER[r] : null)}
-      confirmLabel="Record and move"
+      confirmLabel={confirmLabel}
       isDark={isDark}
       onConfirm={async ({ reason, note }) => {
         settle({ proceed: true, acceptance: toAcceptance(reason, note) });
@@ -88,5 +107,5 @@ export function useAcceptanceGate(isDark = false) {
       onClose={() => settle({ proceed: false })}
     />
   );
-  return { ask, dialog };
+  return { ask, dialog, patchStatus };
 }

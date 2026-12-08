@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { RiskChip } from "@/components/risk-chip";
 import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
 import { cn } from "@/lib/utils";
 import { Mail, Loader2, Copy } from "lucide-react";
@@ -135,6 +136,7 @@ export function InboxTable({
               </option>
             ))}
           </select>
+          <RiskChip level={t.riskLevel} />
           </div>
           {/* Linked Ticket — reverse of the Tickets tab's "Origin" column. Links straight to the
               filed issue's detail page under Projects (no dedicated Desk-side ticket detail page
