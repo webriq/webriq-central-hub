@@ -1,7 +1,7 @@
 // Task 524 — checks for escalation.ts.   npx tsx src/lib/scorecard/escalation.check.ts
 import { RISK_CLEARED_STATUSES, CLOSED_STATUSES } from "../list-filters/params";
 import {
-  businessDaysUntil, isBusinessDay, isClearedStatus, isAllHandsEscalatable, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert, RISK_LEVELS,
+  ALL_HANDS_BUSINESS_HOURS_ONLY, ALL_HANDS_WHEN, businessDaysUntil, gateAllHands, inAllHandsHours, isAllHandsWindow, isBusinessDay, isClearedStatus, isAllHandsEscalatable, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert, RISK_LEVELS,
   type EscalationItem, type RiskLevel,
 } from "./escalation";
 
@@ -95,7 +95,7 @@ function lastActivityAt3() {
 const ticket = (o: Partial<Extract<EscalationItem, { kind: "ticket" }>>): EscalationItem => ({ kind: "ticket", status: "open", priority: "critical", createdAt: M("2027-01-09T22:00").toISOString(), resolutionDeadline: null, ...o });
 eq("critical ticket created Sat 22:00: Sun 23:59:59 → none", riskLevel(ticket({}), M("2027-01-09T23:59"), none), null);
 eq("... exactly 2 wall-clock hours later (Sun 00:00) → all_hands", riskLevel(ticket({}), M("2027-01-10T00:00"), none), "all_hands");
-eq("... all_hands any time of day (Sat 22:00 + 2h on a Saturday night)", riskLevel(ticket({ createdAt: M("2027-01-09T21:00").toISOString() }), M("2027-01-09T23:00"), none), "all_hands");
+eq("... riskLevel says all_hands at any hour (Sat 21:00 + 2h); the raise itself is gated separately (task 582)", riskLevel(ticket({ createdAt: M("2027-01-09T21:00").toISOString() }), M("2027-01-09T23:00"), none), "all_hands");
 eq("one second before 2 hours → none", riskLevel(ticket({}), new Date(M("2027-01-10T00:00").getTime() - 1000), none), null);
 eq("a non-critical ticket never goes all_hands", riskLevel(ticket({ priority: "high" }), M("2027-01-12T12:00"), none), null);
 eq("a closed ticket → none", riskLevel(ticket({ status: "closed" }), M("2027-01-12T12:00"), none), null);
@@ -128,6 +128,53 @@ eq("Monday → yes", isBusinessDay(M("2027-01-11T07:00"), none), true);
 eq("Monday holiday → no", isBusinessDay(M("2027-01-11T07:00"), new Set(["2027-01-11"])), false);
 eq("07:00 Manila Monday is Sunday 23:00Z: still Monday in Manila → yes", isBusinessDay(new Date("2027-01-10T23:00:00Z"), none), true);
 eq("Friday 23:30Z is Saturday Manila → no", isBusinessDay(new Date("2027-01-08T23:30:00Z"), none), false);
+
+// ── task 582: All hands raises only in business hours (Mon–Fri 07:00–19:00 Manila, not on HR holidays) ──
+eq("the switch is on for Q1 2027", ALL_HANDS_BUSINESS_HOURS_ONLY, true);
+eq("the rule text follows the switch", ALL_HANDS_WHEN.includes("Mon–Fri 07:00–19:00 Manila"), true);
+const win = (local: string, h: ReadonlySet<string> = none) => isAllHandsWindow(M(local), h);
+eq("Tue 06:59:59 → out", isAllHandsWindow(new Date(M("2027-01-12T07:00").getTime() - 1000), none), false);
+eq("Tue 07:00:00 → in", win("2027-01-12T07:00"), true);
+eq("Tue 18:59:59 → in", isAllHandsWindow(new Date(M("2027-01-12T19:00").getTime() - 1000), none), true);
+eq("Tue 19:00:00 → out", win("2027-01-12T19:00"), false);
+eq("Tue 12:00 → in", win("2027-01-12T12:00"), true);
+eq("Tue 00:00 → out", win("2027-01-12T00:00"), false);
+eq("Sat 10:00 → out", win("2027-01-09T10:00"), false);
+eq("Sun 10:00 → out", win("2027-01-10T10:00"), false);
+eq("holiday Wed 10:00 → out", win("2027-01-13T10:00", new Set(["2027-01-13"])), false);
+eq("the day after the holiday, Thu 10:00 → in", win("2027-01-14T10:00", new Set(["2027-01-13"])), true);
+eq("Manila hours, not UTC: Tue 07:00 Manila = Mon 23:00Z → in", isAllHandsWindow(new Date("2027-01-11T23:00:00Z"), none), true);
+eq("hours test alone ignores the calendar: Sat 10:00 → in hours", inAllHandsHours(M("2027-01-09T10:00")), true);
+eq("switch off: Sat 03:00 → in", isAllHandsWindow(M("2027-01-09T03:00"), none, false), true);
+eq("switch off: holiday 23:00 → in", isAllHandsWindow(M("2027-01-13T23:00"), new Set(["2027-01-13"]), false), true);
+
+eq("gate: all_hands from none, out of window → hold", gateAllHands("all_hands", null, false), "hold");
+eq("gate: all_hands from overdue, out of window → hold", gateAllHands("all_hands", "overdue", false), "hold");
+eq("gate: already all_hands, out of window → pass (never lowered by the clock)", gateAllHands("all_hands", "all_hands", false), "pass");
+eq("gate: all_hands in window → pass", gateAllHands("all_hands", null, true), "pass");
+for (const l of ["overdue", "critical", "high_risk", "stale"] as const) eq(`gate: ${l} out of window → pass (A3)`, gateAllHands(l, null, false), "pass");
+eq("gate: a clear (null) out of window → pass", gateAllHands(null, "all_hands", false), "pass");
+
+// Overnight carry-over: riskLevel + window, the way the run combines them.
+const raise = (createdLocal: string, nowLocal: string, h: ReadonlySet<string> = none) => {
+  const now = M(nowLocal);
+  const next = riskLevel(ticket({ createdAt: M(createdLocal).toISOString() }), now, h);
+  return next === "all_hands" ? gateAllHands(next, null, isAllHandsWindow(now, h)) : next;
+};
+eq("created Mon 23:00: Tue 01:00 → hold", raise("2027-01-11T23:00", "2027-01-12T01:00"), "hold");
+eq("created Mon 23:00: Tue 06:59 → hold", raise("2027-01-11T23:00", "2027-01-12T06:59"), "hold");
+eq("created Mon 23:00: Tue 07:00 → raises", raise("2027-01-11T23:00", "2027-01-12T07:00"), "pass");
+eq("created Mon 23:00: Tue 07:10 (first allhands run) → raises", raise("2027-01-11T23:00", "2027-01-12T07:10"), "pass");
+eq("created Tue 16:55: 18:55 → raises (inside)", raise("2027-01-12T16:55", "2027-01-12T18:55"), "pass");
+eq("created Tue 18:30: 20:30 → hold", raise("2027-01-12T18:30", "2027-01-12T20:30"), "hold");
+eq("created Tue 18:30: Wed 07:00 → raises", raise("2027-01-12T18:30", "2027-01-13T07:00"), "pass");
+eq("created Fri 18:00: Sat 12:00 → hold", raise("2027-01-15T18:00", "2027-01-16T12:00"), "hold");
+eq("created Fri 18:00: Sun 23:00 → hold", raise("2027-01-15T18:00", "2027-01-17T23:00"), "hold");
+eq("created Fri 18:00: Mon 07:00 → raises", raise("2027-01-15T18:00", "2027-01-18T07:00"), "pass");
+eq("created Fri 18:00, Monday a holiday: Mon 07:00 → hold", raise("2027-01-15T18:00", "2027-01-18T07:00", new Set(["2027-01-18"])), "hold");
+eq("created Fri 18:00, Monday a holiday: Tue 07:00 → raises", raise("2027-01-15T18:00", "2027-01-19T07:00", new Set(["2027-01-18"])), "pass");
+eq("created Tue 05:30: 07:00 → nothing yet (1.5 wall-clock hours)", raise("2027-01-12T05:30", "2027-01-12T07:00"), null);
+eq("created Tue 05:30: 07:30 → raises (2 wall-clock hours)", raise("2027-01-12T05:30", "2027-01-12T07:30"), "pass");
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log("escalation: all checks passed");

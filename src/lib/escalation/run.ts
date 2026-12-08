@@ -5,7 +5,7 @@ import { sendEscalationEmail } from "@/lib/email/escalation-email";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import {
-  isAllHandsEscalatable, isBusinessDay, isClearedStatus, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert,
+  gateAllHands, inAllHandsHours, isAllHandsEscalatable, isAllHandsWindow, isBusinessDay, isClearedStatus, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert,
   type EscalationItem, type RiskLevel,
 } from "@/lib/scorecard/escalation";
 import { manilaDate } from "@/lib/scorecard/deadline";
@@ -33,6 +33,8 @@ export type RunSummary = {
   inApp: number;
   email: { mode: EmailMode; action: string; recipients: number };
   noRecipients: { level: RiskLevel; entityType: "task" | "inbox"; id: string }[];
+  /** Task 582: critical tickets past 2 hours whose All hands raise waits for business hours (set only when > 0). */
+  allHandsHeld?: number;
 };
 
 type Settings = { go_live_date: string | null; email_mode: EmailMode; email_send_cap: number };
@@ -173,7 +175,8 @@ async function evaluateTasks(now: Date, goLive: string, holidays: ReadonlySet<st
   return entities;
 }
 
-async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<string>, scope: Awaited<ReturnType<typeof loadTestScope>>, only: "all" | "critical") {
+async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<string>, scope: Awaited<ReturnType<typeof loadTestScope>>, only: "all" | "critical", held: { count: number }) {
+  const inWindow = isAllHandsWindow(now, holidays);
   const today = manilaDate(now.toISOString());
   const rows = await fetchAll<InboxRow>("inbox", (from, to) =>
     adminClient.from("inbox").select("id, ticket_id, subject, priority, status, created_at, customer_id, hold_reason, risk_level, risk_raised_at")
@@ -188,6 +191,11 @@ async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<
     let next = riskLevel(item, now, holidays);
     // all_hands is judged by created_at >= go-live, not a committed date (manager decision).
     if (next === "all_hands" && !isAllHandsEscalatable(r.created_at, goLive)) next = riskLevel({ ...item, priority: "normal" }, now, holidays);
+    // Task 582: outside business hours a new all_hands waits; the ticket keeps its due level meanwhile.
+    if (gateAllHands(next, r.risk_level, inWindow) === "hold") {
+      held.count++;
+      next = riskLevel({ ...item, priority: "normal" }, now, holidays);
+    }
     return {
       entityType: "inbox", id: r.id, title: `${r.ticket_id}: ${r.subject}`, href: ticketHref(r.id), projectId: null, assignees: [],
       isTest: !!r.customer_id && testCustomers.has(r.customer_id), old: r.risk_level, oldRaisedAt: r.risk_raised_at, next,
@@ -228,14 +236,20 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
     if (!settings.go_live_date) return { ...summary, skipped: "escalation is off (no go-live date)" };
     const today = manilaDate(now.toISOString());
     if (opts.scope === "daily" && !isBusinessDay(now, await loadHolidaySet(today, today))) return { ...summary, skipped: "not a business day" };
+    // Task 582: the all-hands run does nothing outside business hours (the pure hour test first, so most off-hours runs read nothing).
+    if (opts.scope === "allhands" && !isAllHandsWindow(now, inAllHandsHours(now) ? await loadHolidaySet(today, today) : new Set())) {
+      return { ...summary, skipped: "outside business hours (All hands raises Mon–Fri 07:00–19:00 Manila, not on HR holidays)" };
+    }
 
     const holidays = await loadHolidaySet(addDays(today, -400), today);
     const scope = await loadTestScope();
+    const held = { count: 0 };
     const entities = [
       ...(opts.scope === "daily" ? await evaluateTasks(now, settings.go_live_date, holidays, scope) : []),
-      ...(await evaluateTickets(now, settings.go_live_date, holidays, scope, opts.scope === "daily" ? "all" : "critical")),
+      ...(await evaluateTickets(now, settings.go_live_date, holidays, scope, opts.scope === "daily" ? "all" : "critical", held)),
     ];
     summary.evaluated = entities.length;
+    if (held.count > 0) summary.allHandsHeld = held.count;
 
     // The all-hands run only raises all_hands; clearing and lowering are the daily run's job.
     const considered = opts.scope === "allhands" ? entities.filter((e) => e.next === "all_hands" && rankOf(e.old) < rankOf("all_hands")) : entities;

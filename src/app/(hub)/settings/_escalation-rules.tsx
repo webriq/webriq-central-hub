@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { SharePicker, type SharePerson, type ShareRoleOption, type ShareSelection } from "@/components/share-picker";
 import { neverReaches } from "@/lib/escalation/list";
 import type { Channel, EmailMode, RecipientRole, Rule } from "@/lib/escalation/plan";
-import type { RiskLevel } from "@/lib/scorecard/escalation";
+import { ALL_HANDS_WHEN, type RiskLevel } from "@/lib/scorecard/escalation";
 
 // Task 524 — Settings › Escalation: who is told at each risk level (recipient roles + named people through the Share Picker, channels,
 // on/off) and the run settings (go-live date, email mode, send cap). Every change PATCHes /api/v2/settings/escalation-rules at once.
@@ -19,7 +19,7 @@ const LEVELS: { level: RiskLevel; label: string; when: string }[] = [
   { level: "high_risk", label: "High risk", when: "2 business days or less to the committed date." },
   { level: "critical", label: "Critical", when: "1 business day or less to the committed date, or due today." },
   { level: "overdue", label: "Overdue", when: "Past the committed date. One digest per person per day while it stays overdue." },
-  { level: "all_hands", label: "All hands", when: "A critical Desk ticket still unresolved 2 hours after it was created, at any time of day." },
+  { level: "all_hands", label: "All hands", when: ALL_HANDS_WHEN },
 ];
 const ROLE_OPTIONS: ShareRoleOption[] = [
   { value: "assignees", label: "Assignees" },
