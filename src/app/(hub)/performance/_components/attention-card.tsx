@@ -5,7 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SectionCard } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
-import { LEVEL_WORD, fmtDay, type AttentionRow } from "../_lib/overview-view";
+import { attentionPill, fmtDay, type AttentionRow } from "../_lib/overview-view";
 import { TargetLink } from "./target-link";
 
 const LEVEL_CLASS: Record<string, string> = {
@@ -28,16 +28,17 @@ export function AttentionCard({ rows, hidden, total }: { rows: AttentionRow[]; h
       ) : (
         <ul className="divide-y divide-slate-100">
           {shown.map((r) => (
-            <li key={`${r.type}:${r.id}`} className="py-2.5 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-center gap-2">
-                {r.level && <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-semibold", LEVEL_CLASS[r.level] ?? "bg-slate-100 text-slate-600")}>{LEVEL_WORD[r.level] ?? r.level}</span>}
-                {r.href ? <Link href={r.href} className="min-w-0 truncate text-[13px] font-medium text-slate-900 hover:underline">{r.title}</Link> : <span className="min-w-0 truncate text-[13px] font-medium text-slate-900">{r.title}</span>}
+            <li key={`${r.type}:${r.id}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+              {(() => { const pill = attentionPill(r); return pill && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", pill.level ? (LEVEL_CLASS[pill.level] ?? "bg-slate-100 text-slate-600") : "bg-slate-100 text-slate-600")}>{pill.text}</span>; })()}
+              <div className="min-w-0 flex-1">
+                {r.href ? <Link href={r.href} className="block truncate text-[13px] font-medium text-slate-900 hover:underline">{r.title}</Link> : <span className="block truncate text-[13px] font-medium text-slate-900">{r.title}</span>}
+                <div className="flex gap-x-2 text-[11px] text-slate-500">
+                  {r.display_id && <span className="font-mono">{r.display_id}</span>}
+                  {r.display_id && r.project && <span aria-hidden="true">·</span>}
+                  {r.project && <span className="truncate">{r.project}</span>}
+                </div>
               </div>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500">
-                {r.display_id && <span className="font-mono">{r.display_id}</span>}
-                {r.project && <span className="truncate">{r.project}</span>}
-                {r.due && <span>Due {fmtDay(r.due)}</span>}
-              </div>
+              {r.due && <span className="shrink-0 text-[12px] text-slate-500">due {fmtDay(r.due)}</span>}
             </li>
           ))}
         </ul>

@@ -6,7 +6,8 @@ import Link from "next/link";
 import { PERFORMANCE_RULES_HREF } from "../../_components/performance-nav";
 import { REFRESH_MS, isStale, monitorMode, totalOf, type AttentionRow, type OverviewData } from "../_lib/overview-view";
 import { VitalSignsMonitor } from "./vital-signs-monitor";
-import { MeasureTiles } from "./measure-tiles";
+import { StatusBar } from "./status-bar";
+import { QuarterSelect } from "./quarter-select";
 import { AttentionCard } from "./attention-card";
 import { DecisionsCard } from "./decisions-card";
 import { MeasuresTable } from "./measures-table";
@@ -68,12 +69,18 @@ export function PerformanceOverview() {
   const q = data?.quarter ?? null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="font-heading text-[22px] font-semibold text-slate-900">Team performance</h1>
-        <p className="text-[13px] text-slate-500">
-          {q ? `${q.label} · week ${q.week} of ${q.weeks} · ` : ""}live, recalculates every 5 minutes · tracks the team, never individuals · <Link href={PERFORMANCE_RULES_HREF} className="text-[#0063D6] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">How the score works</Link>
-        </p>
+    <div className="flex flex-col gap-[18px]">
+      <div className="flex flex-col gap-3 min-[900px]:flex-row min-[900px]:items-start min-[900px]:justify-between">
+        <div className="min-w-0 flex-1">
+          <h1 className="font-heading text-[22px] font-semibold text-slate-900">Team performance</h1>
+          <p className="text-[13px] text-slate-500">
+            {q ? `${q.label} · week ${q.week} of ${q.weeks} · ` : ""}live, recalculates every 5 minutes · tracks the team, never individuals · <Link href={PERFORMANCE_RULES_HREF} className="text-[#0063D6] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">How the score works</Link>
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <StatusBar state={mode === "live" ? (data?.state ?? null) : null} />
+          <QuarterSelect current={q ? { key: q.key, label: q.label } : null} computedAt={data?.computed_at ?? null} />
+        </div>
       </div>
 
       <VitalSignsMonitor data={data} mode={mode} loading={loading} onRetry={() => void load()} />
@@ -85,11 +92,9 @@ export function PerformanceOverview() {
         </p>
       )}
 
-      {data && <MeasureTiles measures={data.measures} />}
-
       <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-2">
         <AttentionCard rows={attention} hidden={data?.hidden_count ?? 0} total={esc.length > 0 ? Math.max(escTotal, esc.length) : (data?.attention_total ?? attention.length)} />
-        <DecisionsCard decisions={data?.decisions ?? null} />
+        <DecisionsCard decisions={data?.decisions ?? null} phase={q?.phase ?? null} />
       </div>
 
       {data && data.measures.length > 0 && <MeasuresTable data={data} />}
