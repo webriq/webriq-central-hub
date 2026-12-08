@@ -32,11 +32,18 @@ const isBusinessDate = (ymd: string, holidays: ReadonlySet<string>) => {
 /** True on Mon–Fri outside the HR holidays (Manila date of `now`): the daily run only works on these. */
 export const isBusinessDay = (now: Date, holidays: ReadonlySet<string>) => isBusinessDate(manilaDate(now.toISOString()), holidays);
 
+/** Task 583 — parses NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY. Default ON: only "false" (trimmed, any case) turns it off, so an unset or mistyped value never lets All hands raise at night. */
+export function allHandsBusinessHoursOnly(raw: string | null | undefined): boolean {
+  return (raw ?? "").trim().toLowerCase() !== "false";
+}
+
 /**
  * Task 582 — Q1 2027 (Allen, 2026-12-08): All hands is raised only inside business hours, the SLA calendar (sla-deadline.ts:
- * Mon–Fri, not an HR holiday, 07:00–19:00 Manila). Set false to let All hands raise at any hour again (R10 as built in 524).
+ * Mon–Fri, not an HR holiday, 07:00–19:00 Manila). Task 583: driven by the env var NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY (default on);
+ * set it to false and redeploy to let All hands raise at any hour again (R10 as built in 524). NEXT_PUBLIC_ because the rule text below is
+ * shown in a Client Component; the literal process.env access lets Next inline it at build time on both sides.
  */
-export const ALL_HANDS_BUSINESS_HOURS_ONLY = true;
+export const ALL_HANDS_BUSINESS_HOURS_ONLY = allHandsBusinessHoursOnly(process.env.NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY);
 
 /** The All hands rule as shown to people (Settings, the Escalations page); follows the switch. */
 export const ALL_HANDS_WHEN = ALL_HANDS_BUSINESS_HOURS_ONLY
