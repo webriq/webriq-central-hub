@@ -11,9 +11,12 @@ export const PERFORMANCE_CHILDREN: readonly PerformanceNavChild[] = [
   { key: "escalations", label: "Escalations", href: `${V2_ROUTES.PERFORMANCE}/escalations`, live: false },
   { key: "exceptions", label: "Exceptions", href: `${V2_ROUTES.PERFORMANCE}/exceptions`, live: false },
   { key: "spot-checks", label: "Spot-checks", href: `${V2_ROUTES.PERFORMANCE}/spot-checks`, live: true },
-  { key: "improvements", label: "Improvements", href: `${V2_ROUTES.PERFORMANCE}/improvements`, live: false },
-  { key: "quarters", label: "Quarter history", href: `${V2_ROUTES.PERFORMANCE}/quarters`, live: false },
+  { key: "improvements", label: "Improvements", href: `${V2_ROUTES.PERFORMANCE}/improvements`, live: true },
+  { key: "quarters", label: "Quarter history", href: `${V2_ROUTES.PERFORMANCE}/quarters`, live: true },
 ];
+
+/** Task 530 — the rules page ("How the score works"): not a sidebar entry; linked from the overview header and each measure page. */
+export const PERFORMANCE_RULES_HREF = `${V2_ROUTES.PERFORMANCE}/rules`;
 
 /** Sidebar children: only the pages that exist. */
 export function performanceNavChildren(): { label: string; href: string }[] {

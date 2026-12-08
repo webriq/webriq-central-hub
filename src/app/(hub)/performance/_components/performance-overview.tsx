@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import Link from "next/link";
+import { PERFORMANCE_RULES_HREF } from "../../_components/performance-nav";
 import { REFRESH_MS, isStale, monitorMode, totalOf, type AttentionRow, type OverviewData } from "../_lib/overview-view";
 import { VitalSignsMonitor } from "./vital-signs-monitor";
 import { MeasureTiles } from "./measure-tiles";
@@ -70,7 +72,7 @@ export function PerformanceOverview() {
       <div>
         <h1 className="font-heading text-[22px] font-semibold text-slate-900">Team performance</h1>
         <p className="text-[13px] text-slate-500">
-          {q ? `${q.label} · week ${q.week} of ${q.weeks} · ` : ""}live, recalculates every 5 minutes · tracks the team, never individuals
+          {q ? `${q.label} · week ${q.week} of ${q.weeks} · ` : ""}live, recalculates every 5 minutes · tracks the team, never individuals · <Link href={PERFORMANCE_RULES_HREF} className="text-[#0063D6] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">How the score works</Link>
         </p>
       </div>
 
