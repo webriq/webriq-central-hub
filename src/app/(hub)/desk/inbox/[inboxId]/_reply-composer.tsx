@@ -144,6 +144,9 @@ export default function ReplyComposer({
   sendDisabled,
   onSend,
   onCancel,
+  placeholder = "Write a reply to send to the customer…",
+  hint = "Threads onto the latest message — the customer receives it as a reply.",
+  sendLabel = "Send",
 }: {
   fromAddress: string | null;
   recipients: ReplyRecipients;
@@ -157,6 +160,10 @@ export default function ReplyComposer({
   sendDisabled: boolean;
   onSend: () => void;
   onCancel: () => void;
+  // Task 572 — the Forward composer reuses this one with its own copy.
+  placeholder?: string;
+  hint?: React.ReactNode;
+  sendLabel?: string;
 }) {
   const [showCc, setShowCc] = useState(recipients.cc.length > 0);
   const [showBcc, setShowBcc] = useState(recipients.bcc.length > 0);
@@ -227,7 +234,7 @@ export default function ReplyComposer({
         key={editorKey}
         onChange={onChange}
         onEmptyChange={onEmptyChange}
-        placeholder="Write a reply to send to the customer…"
+        placeholder={placeholder}
         disabled={editorDisabled}
       />
 
@@ -237,9 +244,7 @@ export default function ReplyComposer({
         ) : recipientsEditable && recipients.to.length === 0 ? (
           <span className="text-[11px] text-[#5F6A88]">Add at least one To recipient.</span>
         ) : (
-          <span className="text-[11px] text-[#5F6A88]">
-            Threads onto the latest message — the customer receives it as a reply.
-          </span>
+          <span className="text-[11px] text-[#5F6A88]">{hint}</span>
         )}
         <div className="flex items-center gap-2 shrink-0 max-md:justify-end">
           <button
@@ -254,7 +259,7 @@ export default function ReplyComposer({
             disabled={sendDisabled}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full bg-[#007BFF] text-white text-[12px] font-medium hover:bg-[#0066D6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
-            {saving ? "Sending…" : "Send"}
+            {saving ? "Sending…" : sendLabel}
           </button>
         </div>
       </div>

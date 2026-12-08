@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronDown, Loader2, MessageSquare, Reply, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, Forward, Loader2, MessageSquare, Reply, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Chip } from "../../../dashboard/_components/dashboard-shared";
 import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
@@ -247,7 +247,7 @@ export default function TicketDetail({
   // Task 324 — the compose surface. "reply" replaces the message list with a full email
   // composer; "comment" shows the internal-note editor above the list. Auto-set to
   // "comment" when the Comments view is opened.
-  const [composerMode, setComposerMode] = useState<"none" | "reply" | "comment">("none");
+  const [composerMode, setComposerMode] = useState<"none" | "reply" | "comment" | "forward">("none");
 
   const [noteBody, setNoteBody] = useState("");
   const [noteEmpty, setNoteEmpty] = useState(true);
@@ -268,6 +268,18 @@ export default function TicketDetail({
   const [replyRecipients, setReplyRecipients] = useState<ReplyRecipients>(defaultRecipients);
   // Direct StackShift tickets reply through the outbox, not email — recipients don't apply.
   const recipientsEditable = ticket.channel !== "stackshift";
+
+  // Task 572 — Forward: the whole public thread (forwardMessageId null) or one thread message, to
+  // recipients staff type in (never pre-filled with the sender). The note is optional.
+  const emptyRecipients = (): ReplyRecipients => ({ to: [], cc: [], bcc: [] });
+  const [forwardMessageId, setForwardMessageId] = useState<string | null>(null);
+  const [forwardNote, setForwardNote] = useState("");
+  const [forwardRecipients, setForwardRecipients] = useState<ReplyRecipients>(emptyRecipients);
+  const [forwardSaving, setForwardSaving] = useState(false);
+  const [forwardError, setForwardError] = useState<string | null>(null);
+  const [forwardEditorKey, setForwardEditorKey] = useState(0);
+  const threadCount = messages.filter((m) => m.kind === "thread").length;
+  const forwardMessage = forwardMessageId ? messages.find((m) => m.id === forwardMessageId) : undefined;
 
   const threads = messages.filter((m) => m.kind === "thread");
   const comments = messages.filter((m) => m.kind === "comment");
@@ -424,6 +436,48 @@ export default function TicketDetail({
       setReplyError(e instanceof Error ? e.message : "Failed to send reply");
     } finally {
       setReplySaving(false);
+    }
+  }
+
+  function openForward(messageId: string | null) {
+    setForwardMessageId(messageId);
+    setForwardError(null);
+    setComposerMode("forward");
+  }
+
+  function resetForward() {
+    setForwardNote("");
+    setForwardError(null);
+    setForwardEditorKey((k) => k + 1);
+    setForwardRecipients(emptyRecipients());
+    setForwardMessageId(null);
+  }
+
+  async function handleSendForward() {
+    if (forwardRecipients.to.length === 0) {
+      setForwardError("Add at least one To recipient");
+      return;
+    }
+    setForwardSaving(true);
+    setForwardError(null);
+    try {
+      const res = await fetch(`/api/desk/tickets/${ticket.inboxId}/forward`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...forwardRecipients, note: forwardNote, messageId: forwardMessageId }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? `HTTP ${res.status}`);
+      }
+      toast.success(`Forwarded to ${forwardRecipients.to.join(", ")}`);
+      resetForward();
+      setComposerMode("none");
+      router.refresh();
+    } catch (e) {
+      setForwardError(e instanceof Error ? e.message : "Failed to forward");
+    } finally {
+      setForwardSaving(false);
     }
   }
 
@@ -664,6 +718,20 @@ export default function TicketDetail({
                         <Reply size={13} /> Reply
                       </button>
                     )}
+                    {ticket.abilities.reply && (convView === "conversations" || convView === "threads") && threadCount > 0 && (
+                      <button
+                        onClick={() => openForward(null)}
+                        aria-label="Forward the whole conversation"
+                        className={cn(
+                          ACTION_BTN_BASE,
+                          composerMode === "forward"
+                            ? "bg-[#007BFF] text-white"
+                            : cn(ACTION_BTN_IDLE, "hover:border-[#A8C6F5]")
+                        )}
+                      >
+                        <Forward size={13} /> Forward
+                      </button>
+                    )}
                     {ticket.abilities.addNote && (convView === "conversations" || convView === "comments") && (
                       <button
                         onClick={() => setComposerMode("comment")}
@@ -710,6 +778,53 @@ export default function TicketDetail({
                       handleCancelReply();
                       setComposerMode("none");
                     }}
+                  />
+                </div>
+              ) : composerMode === "forward" ? (
+                <div className="px-5 py-4">
+                  <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
+                    <span className="font-semibold text-[#0B1533]">
+                      {forwardMessage ? (
+                        <>
+                          Forwarding the message from {forwardMessage.authorName},{" "}
+                          <LocalDateTime iso={forwardMessage.createdAt} options={DATE_TIME_FULL} />
+                        </>
+                      ) : (
+                        `Forwarding the whole conversation (${threadCount} message${threadCount === 1 ? "" : "s"})`
+                      )}
+                    </span>
+                    {forwardMessage && (
+                      <button
+                        type="button"
+                        onClick={() => setForwardMessageId(null)}
+                        disabled={forwardSaving}
+                        className="text-[12px] text-[#007BFF] hover:underline disabled:opacity-40"
+                      >
+                        Forward the whole conversation instead
+                      </button>
+                    )}
+                  </div>
+                  <ReplyComposer
+                    fromAddress={fromAddress}
+                    recipients={forwardRecipients}
+                    onRecipientsChange={setForwardRecipients}
+                    recipientsEditable
+                    editorKey={forwardEditorKey}
+                    onChange={setForwardNote}
+                    onEmptyChange={() => {}}
+                    saving={forwardSaving}
+                    error={forwardError}
+                    // Not disabled on an empty To: clicking Send blurs the To input, which commits a typed address
+                    // first (same as Reply); handleSendForward still rejects an empty To.
+                    sendDisabled={forwardSaving}
+                    onSend={handleSendForward}
+                    onCancel={() => {
+                      resetForward();
+                      setComposerMode("none");
+                    }}
+                    placeholder="Add a note (optional)…"
+                    hint="Sent as a new email with the original attachments. A private note records who it went to."
+                    sendLabel="Forward"
                   />
                 </div>
               ) : (
@@ -759,6 +874,7 @@ export default function TicketDetail({
                     messages={shownMessages}
                     copyAttachmentUrl={copyAttachmentUrl}
                     canDeleteMessages={canDeleteMessages}
+                    onForward={ticket.abilities.reply ? openForward : undefined}
                   />
                 </>
               )}

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, ExternalLink, Download, Link2, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, Download, Forward, Link2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Chip } from "../../../dashboard/_components/dashboard-shared";
@@ -235,6 +235,7 @@ function MessageCard({
   onToggle,
   copyAttachmentUrl,
   canDelete,
+  onForward,
 }: {
   inboxId: string;
   ticketDbId: string;
@@ -244,6 +245,7 @@ function MessageCard({
   onToggle: () => void;
   copyAttachmentUrl: (attachmentId: string) => void;
   canDelete: boolean;
+  onForward?: (messageId: string) => void;
 }) {
   const m = message;
   const tint = isOutboundReply(m)
@@ -288,6 +290,17 @@ function MessageCard({
         {m.authorType === "client" && (
           <ThreadMessageActions subject={subject} message={m} ticketDbId={ticketDbId} />
         )}
+        {/* Task 572 — any thread message (customer or staff) can be forwarded; Private notes can't. */}
+        {onForward && m.kind === "thread" && (
+          <button
+            type="button"
+            onClick={() => onForward(m.id)}
+            aria-label={`Forward the message from ${m.authorName}`}
+            className="inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 max-md:min-h-11 rounded-full border border-[#E2E7F2] bg-white text-[12px] font-medium text-[#3A4565] hover:border-[#A8C6F5] hover:text-[#0B1533] transition-colors cursor-pointer"
+          >
+            <Forward size={13} className="text-[#5F6A88]" /> Forward
+          </button>
+        )}
         {canDelete && <MessageDeleteControl inboxId={inboxId} messageId={m.id} />}
       </div>
 
@@ -325,6 +338,7 @@ export default function ConversationThread({
   messages,
   copyAttachmentUrl,
   canDeleteMessages,
+  onForward,
 }: {
   inboxId: string;
   ticketDbId: string;
@@ -332,6 +346,7 @@ export default function ConversationThread({
   messages: MessageItem[];
   copyAttachmentUrl: (attachmentId: string) => void;
   canDeleteMessages: boolean;
+  onForward?: (messageId: string) => void;
 }) {
   // Collapsed by default like Zoho Desk (task 323) — only the newest message (index 0,
   // since the parent passes newest-first) starts expanded. The parent keys this component
@@ -380,6 +395,7 @@ export default function ConversationThread({
             onToggle={() => toggle(m.id)}
             copyAttachmentUrl={copyAttachmentUrl}
             canDelete={canDeleteMessages}
+            onForward={onForward}
           />
         ))}
       </div>
