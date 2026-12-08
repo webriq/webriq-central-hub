@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { mapDeadlineRpcError } from "@/lib/scorecard/deadline-rpc";
+import { guardPerformance } from "@/lib/scorecard/guard";
 
 const DECISIONS = ["approve", "acknowledge", "reject"] as const;
 
@@ -10,10 +11,11 @@ const DECISIONS = ["approve", "acknowledge", "reject"] as const;
 // rows and acknowledge with the rest (422 otherwise). Excusable = scope_change / client_delay whose reason was logged on or before the
 // deadline IN FORCE when the change was made (rule B, migration 224): the baseline moved by the entity's earlier APPROVED extensions, so a
 // chained extension can be approved only after its predecessor. Same rule as committedDate() in src/lib/scorecard/deadline.ts.
+// Task 581: guardPerformance() first (session, staff role, nav.team_performance), like every Team Performance route; the RPC still re-checks.
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const guard = await guardPerformance();
+  if (guard instanceof NextResponse) return guard;
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
   if (!/^\d{1,18}$/.test(id)) return NextResponse.json({ error: "Invalid id" }, { status: 400 });

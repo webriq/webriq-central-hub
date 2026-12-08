@@ -4,6 +4,7 @@ import { guardPerformance } from "@/lib/scorecard/guard";
 import { viewerProjectFilter } from "@/lib/scorecard/visibility";
 import { MeasureUnavailable } from "@/lib/scorecard/paginate";
 import { loadMissingOutcomes } from "@/lib/scorecard/measures/missing-outcomes";
+import { scoreUnavailable } from "@/lib/scorecard/score-error";
 import { parseAcceptance } from "@/lib/scorecard/acceptance";
 
 const PER_PAGE = 50;
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
     all = await loadMissingOutcomes();
   } catch (e) {
     if (e instanceof MeasureUnavailable) return NextResponse.json({ items: [], hidden_count: 0, page, per_page: PER_PAGE, total: 0, unavailable: true });
-    throw e;
+    return scoreUnavailable("api/performance/outcomes", e); // task 581: a failed read (incl. the test scope) → JSON 503, not a bare 500
   }
   const filter = await viewerProjectFilter(guard.userId, guard.role);
   const visible = all.filter((r) => filter === null || filter.has(r.project_id));

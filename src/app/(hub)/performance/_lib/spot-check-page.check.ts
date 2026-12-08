@@ -1,7 +1,7 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/spot-check-page.check.ts"
 import assert from "node:assert/strict";
 import {
-  ALL_HIDDEN_LINE, NOT_REVIEWER_LINE, REVIEWER_RULE, autoReasonText, canSaveNote, clampMonth, drawnLine, emptyKind, errorText, headerTitle, hiddenLine, itemMode,
+  ALL_HIDDEN_LINE, NOT_REVIEWER_LINE, OWN_TICKET_LINE, REVIEWER_RULE, autoReasonText, canSaveNote, clampMonth, drawnLine, emptyKind, errorText, headerTitle, hiddenLine, itemMode,
   monthNav, workTypeLabel, noteDirty, noteRequired, notDrawnLine, pillText, pillTone, planClick, progressText, quarterLine, resultOf, reviewerLine, setLine, shortDate, withPending,
   type SpotData, type SpotItem, type SpotLine,
 } from "./spot-check-page";
@@ -145,6 +145,13 @@ ok("error texts", () => {
   assert.equal(errorText("own_project"), "You're on this project, so another reviewer marks it.");
   assert.match(errorText("note_required"), /note is required/);
   assert.match(errorText(undefined), /Couldn't save/);
+});
+
+ok("own_ticket (task 581): toggles disabled with the reason; locked still wins; error text", () => {
+  assert.equal(itemMode({ can_mark: false, blocked_reason: "own_ticket" }, false), "own_ticket");
+  assert.equal(itemMode({ can_mark: false, blocked_reason: "own_ticket" }, true), "readonly");
+  assert.equal(errorText("own_ticket"), OWN_TICKET_LINE);
+  assert.equal(OWN_TICKET_LINE, "You worked on this ticket, so another reviewer marks it.");
 });
 
 console.log(`${n} ok`);

@@ -1,7 +1,7 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/overview-view.check.ts"
 import assert from "node:assert/strict";
 import {
-  decisionRows, attentionPill, quarterOptions, statusBarActive, statusBarLabel, tileTarget, tileValue, tilePoints, measureSubline, targetWords, PAST_QUARTERS_SELECTABLE, deltaView, peakFraction, totalOf, isStale, monitorLabel, monitorMode, quarterEndLine, readoutLabel, resultText, tileState, barPercent, pointsText,
+  mergeAttention, ATTENTION_SHOWN, decisionRows, attentionPill, quarterOptions, statusBarActive, statusBarLabel, tileTarget, tileValue, tilePoints, measureSubline, targetWords, PAST_QUARTERS_SELECTABLE, deltaView, peakFraction, totalOf, isStale, monitorLabel, monitorMode, quarterEndLine, readoutLabel, resultText, tileState, barPercent, pointsText,
   type OverviewData, type OverviewMeasure,
 } from "./overview-view";
 
@@ -136,5 +136,21 @@ ok("trace peak: below 60 keeps visible beats", () => {
 ok("total of counts", () => {
   assert.equal(totalOf({ critical: 2, overdue: 1840, stale: 0 }), 1842);
   assert.equal(totalOf(undefined), 0);
+});
+ok("needs attention: escalated first, then own rows not already listed, capped at 20 (task 581)", () => {
+  const r = (type: string, id: string, level: string | null = null) => ({ level, type, id, display_id: null, title: id, project: null, due: null, href: null });
+  const esc = [r("task", "a", "critical"), r("ticket", "b", "overdue")];
+  const own = [r("ticket", "b"), r("task", "c"), r("deliverable", "a")];
+  const m = mergeAttention(esc, 2, own, 3);
+  assert.deepEqual(m.rows.map((x) => `${x.type}:${x.id}`), ["task:a", "ticket:b", "task:c", "deliverable:a"]);
+  assert.equal(m.rows[0].level, "critical");
+  assert.equal(m.total, 4); // 2 escalated + 3 own − 1 duplicate
+  const none = mergeAttention([], 0, own, 7);
+  assert.deepEqual(none.rows.map((x) => x.id), ["b", "c", "a"]);
+  assert.equal(none.total, 7);
+  const many = mergeAttention(Array.from({ length: 15 }, (_, i) => r("task", `e${i}`, "stale")), 40, Array.from({ length: 10 }, (_, i) => r("task", `o${i}`)), 10);
+  assert.equal(many.rows.length, ATTENTION_SHOWN);
+  assert.equal(many.rows[15].id, "o0");
+  assert.equal(many.total, 50);
 });
 console.log(`${n} groups passed`);

@@ -5,7 +5,8 @@ import { can } from "@/lib/permissions/can";
 import { manilaDate } from "./deadline";
 import { viewerProjectFilter } from "./visibility";
 import { describeEntities } from "./spot-check-describe";
-import { isLocked, itemState, monthKey, quarterOf, reviewerBlock, shiftMonth, type ItemState, type SpotEntityType, type TemplateLine } from "./spot-check";
+import { isLocked, itemState, monthKey, quarterOf, reviewerBlock, shiftMonth, type ItemState, type ReviewerBlock, type SpotEntityType, type TemplateLine } from "./spot-check";
+import { threadsHandledBy } from "./spot-check-handled";
 import type { Database } from "@/types/database";
 
 // Task 525 — the GET /api/performance/spot-checks payload. Rows are read with the CALLER's session (RLS: staff read), so a viewer without
@@ -16,7 +17,7 @@ type ItemRow = Database["public"]["Tables"]["spot_check_items"]["Row"];
 
 export type SpotCheckItemView = {
   id: string; entity_type: SpotEntityType; entity_id: string; display_id: string | null; title: string; work_type: string;
-  project: string | null; href: string | null; can_mark: boolean; blocked_reason: null | "own_project" | "not_reviewer";
+  project: string | null; href: string | null; can_mark: boolean; blocked_reason: ReviewerBlock | null;
   lines: { key: string; label: string; required: boolean; result: "pass" | "fail" | null; auto: boolean; auto_reason: string | null }[];
   note: string | null; result: ItemState;
 };
@@ -54,13 +55,19 @@ export async function loadSpotCheckView(client: SupabaseClient<Database>, userId
     const { data } = await adminClient.from("project_members").select("project_id").eq("user_id", userId).in("project_id", projectIds.slice(i, i + 150));
     for (const m of data ?? []) mine.add(m.project_id);
   }
+  // Task 581 — Desk threads this viewer wrote on (own_ticket). A failed read blocks every Desk item for them (fail closed).
+  const inboxIds = visible.filter((r) => r.entity_type === "inbox").map((r) => r.entity_id);
+  const handled = await threadsHandledBy(userId, inboxIds).catch((e) => {
+    console.error("[spot-check-view] handled-thread read failed, Desk items blocked:", e instanceof Error ? e.message : e);
+    return new Set(inboxIds);
+  });
   const described = await describeEntities(visible);
 
   const items: SpotCheckItemView[] = visible.map((r) => {
     const lines = (r.lines as TemplateLine[]) ?? [];
     const results = (r.results as Record<string, "pass" | "fail">) ?? {};
     const auto = (r.auto as Record<string, string>) ?? {};
-    const block = reviewerBlock(role, !!r.project_id && mine.has(r.project_id), keyGranted);
+    const block = reviewerBlock(role, !!r.project_id && mine.has(r.project_id), keyGranted, r.entity_type === "inbox" && handled.has(r.entity_id));
     const d = described.get(`${r.entity_type}:${r.entity_id}`);
     return {
       id: r.id, entity_type: r.entity_type, entity_id: r.entity_id, display_id: d?.display_id ?? null, title: d?.title ?? "", work_type: r.work_type,

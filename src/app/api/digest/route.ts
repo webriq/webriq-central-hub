@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { generateDigest } from "@/lib/ai/digest";
+import { TestScopeError } from "@/lib/test-recipients";
 
 const BodySchema = z.object({
   type: z.enum(["pm", "dev"]).default("pm"),
@@ -33,7 +34,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Validation failed", issues: parsed.error.issues }, { status: 400 });
   }
 
-  const record = await generateDigest(parsed.data.type);
+  // Task 581 — the test scope fails closed: no digest rather than one that counts test companies.
+  const record = await generateDigest(parsed.data.type).catch((err: unknown) => {
+    if (!(err instanceof TestScopeError)) throw err;
+    console.error("[digest] test scope unavailable, digest skipped:", err.message);
+    return "scope_unavailable" as const;
+  });
+  if (record === "scope_unavailable") {
+    return NextResponse.json({ error: "Digest skipped: test data could not be excluded. Try again." }, { status: 503 });
+  }
   if (!record) {
     return NextResponse.json({ error: "Digest generation failed — check server logs" }, { status: 500 });
   }
