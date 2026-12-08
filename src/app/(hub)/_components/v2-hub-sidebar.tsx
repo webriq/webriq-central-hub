@@ -32,6 +32,8 @@ import type { PermissionKey } from "@/lib/permissions/catalog";
 function isChildActive(pathname: string, href: string): boolean {
   // "/hr" is the HR overview — it must not light up for every /hr/* sibling (task 435).
   if (href === V2_ROUTES.HR) return pathname === href;
+  // Same for the Team Performance overview (task 580): "/performance" is the prefix of every sibling page.
+  if (href === V2_ROUTES.PERFORMANCE) return pathname === href;
   return pathname === href || pathname.startsWith(href + "/");
 }
 
