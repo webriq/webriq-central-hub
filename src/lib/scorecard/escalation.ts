@@ -5,11 +5,13 @@
 //   high_risk  ≤ 2 business days to the committed date
 //   critical   ≤ 1 business day to it (due today counts)
 //   overdue    past it
-//   all_hands  inbox ticket, priority critical, unresolved 2 wall-clock hours after creation, any time of day (R10)
+//   all_hands  inbox ticket, priority critical, unresolved 2 wall-clock hours after creation (R10). Q1 2027 (task 582): RAISED only
+//              Mon–Fri 07:00–19:00 Manila outside HR holidays (ALL_HANDS_BUSINESS_HOURS_ONLY); one that passes 2 hours outside that
+//              window raises at the first run inside the next one. riskLevel() still says all_hands; gateAllHands() decides when it may raise.
 // The highest applicable level is stored: all_hands > overdue > critical > high_risk > stale.
 import { RISK_CLEARED_STATUSES } from "@/lib/list-filters/params";
 import { manilaDate } from "./deadline";
-import { slaDeadline } from "./sla-deadline";
+import { DEFAULT_SLA_WINDOW, slaDeadline } from "./sla-deadline";
 import { toSlaSeverity } from "./severity";
 
 export const RISK_LEVELS = ["stale", "high_risk", "critical", "overdue", "all_hands"] as const;
@@ -29,6 +31,39 @@ const isBusinessDate = (ymd: string, holidays: ReadonlySet<string>) => {
 };
 /** True on Mon–Fri outside the HR holidays (Manila date of `now`): the daily run only works on these. */
 export const isBusinessDay = (now: Date, holidays: ReadonlySet<string>) => isBusinessDate(manilaDate(now.toISOString()), holidays);
+
+/**
+ * Task 582 — Q1 2027 (Allen, 2026-12-08): All hands is raised only inside business hours, the SLA calendar (sla-deadline.ts:
+ * Mon–Fri, not an HR holiday, 07:00–19:00 Manila). Set false to let All hands raise at any hour again (R10 as built in 524).
+ */
+export const ALL_HANDS_BUSINESS_HOURS_ONLY = true;
+
+/** The All hands rule as shown to people (Settings, the Escalations page); follows the switch. */
+export const ALL_HANDS_WHEN = ALL_HANDS_BUSINESS_HOURS_ONLY
+  ? "A critical Desk ticket still unresolved 2 hours after it was created. Raised only Mon–Fri 07:00–19:00 Manila, not on HR holidays; one that passes 2 hours outside those hours raises at 07:00 when business hours next start."
+  : "A critical Desk ticket still unresolved 2 hours after it was created, at any time of day.";
+
+const manilaMinute = (now: Date) => Math.floor((((now.getTime() + 8 * 3_600_000) % 86_400_000) + 86_400_000) % 86_400_000 / 60_000);
+
+/** Inside the SLA clock window, [07:00, 19:00) Manila (19:00:00 is out, as in the SLA clamp). Pure: no calendar. */
+export const inAllHandsHours = (now: Date) => {
+  const m = manilaMinute(now);
+  return m >= DEFAULT_SLA_WINDOW.startMinute && m < DEFAULT_SLA_WINDOW.endMinute;
+};
+
+/** May All hands raise at `now`? Always when the switch is off; otherwise a business day (the one calendar line) inside the hours. */
+export function isAllHandsWindow(now: Date, holidays: ReadonlySet<string>, businessHoursOnly: boolean = ALL_HANDS_BUSINESS_HOURS_ONLY): boolean {
+  if (!businessHoursOnly) return true;
+  return inAllHandsHours(now) && isBusinessDay(now, holidays);
+}
+
+/**
+ * Task 582 — holds a NEW all_hands raise outside the window. An item already at all_hands is never lowered by the clock (that would be
+ * a lower outside the daily job, and re-alert at 07:00); every other level passes unchanged.
+ */
+export function gateAllHands(next: RiskLevel | null, old: RiskLevel | null | undefined, inWindow: boolean): "pass" | "hold" {
+  return next === "all_hands" && old !== "all_hands" && !inWindow ? "hold" : "pass";
+}
 
 const addDay = (ymd: string) => new Date(Date.parse(`${ymd}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 

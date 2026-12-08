@@ -1,5 +1,6 @@
 // Task 526 — pure view logic for /performance/escalations.
 import { fmtDay } from "./overview-view";
+import { ALL_HANDS_WHEN } from "@/lib/scorecard/escalation";
 
 export const ESC_FILTERS = [
   { key: "all", label: "All" },
@@ -46,5 +47,5 @@ export const LADDER_NOTE = [
   "High risk: 2 business days left to the committed date.",
   "Critical: 1 business day left, or due today.",
   "Overdue: past the committed date; included in the daily digest.",
-  "All hands: a Critical Desk ticket still unresolved 2 real hours after it was created.",
+  `All hands: ${ALL_HANDS_WHEN}`, // task 582: follows ALL_HANDS_BUSINESS_HOURS_ONLY
 ] as const;
