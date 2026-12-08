@@ -1,32 +1,31 @@
 "use client";
 
-import { ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { SectionCard } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
-import { isPerformanceTargetLive } from "../../_components/performance-nav";
-import { decisionLines, type DecisionLine, type Decisions } from "../_lib/overview-view";
+import { decisionRows, type DecisionRow, type Decisions, type PhaseName } from "../_lib/overview-view";
 import { TargetLink } from "./target-link";
 
-const HREF: Record<DecisionLine["target"], string> = {
+const HREF: Record<DecisionRow["target"], string> = {
   exceptions: `${V2_ROUTES.PERFORMANCE}/exceptions`,
   outcomes: `${V2_ROUTES.PERFORMANCE}/exceptions#outcomes`,
   "spot-checks": `${V2_ROUTES.PERFORMANCE}/spot-checks`,
   improvements: `${V2_ROUTES.PERFORMANCE}/improvements`,
 };
+const BADGE: Record<DecisionRow["tone"], string> = { ok: "bg-[#E3F6EC] text-[#177E48]", warn: "bg-[#FFF3D6] text-[#8A5A00]", neutral: "bg-slate-100 text-slate-700" };
 
-export function DecisionsCard({ decisions }: { decisions: Decisions | null }) {
+// Task 579 — prototype rows: count badge left, label, grey note right. A null count is "Not available yet", never 0.
+export function DecisionsCard({ decisions, phase }: { decisions: Decisions | null; phase: PhaseName | null }) {
   return (
     <SectionCard title="Waiting on a decision">
       <ul className="divide-y divide-slate-100">
-        {decisionLines(decisions).map((l) => (
-          <li key={l.key} className="py-2.5 first:pt-0 last:pb-0">
-            <TargetLink target={l.target} href={HREF[l.target]} idleClassName="flex items-center justify-between gap-3 text-[13px]" className="flex min-h-11 items-center justify-between gap-3 text-[13px] hover:text-[#0063D6] focus-visible:outline-2 focus-visible:outline-[#007BFF] md:min-h-0">
-              <span className="min-w-0">
-                <span className={l.unavailable ? "text-slate-500" : "font-medium text-slate-900"}>{l.text}</span>
-                {l.unavailable && <span className="ml-2 text-[11px] text-slate-500">Not available yet</span>}
-                {l.detail && <span className="block text-[11px] text-slate-500">{l.detail}</span>}
-              </span>
-              {isPerformanceTargetLive(l.target) && <ChevronRight size={14} className="shrink-0 text-slate-400" aria-hidden="true" />}
+        {decisionRows(decisions, phase).map((r) => (
+          <li key={r.key} className="py-2.5 first:pt-0 last:pb-0">
+            <TargetLink target={r.target} href={HREF[r.target]} idleClassName="flex items-center gap-3 text-[13px]" className="flex min-h-11 items-center gap-3 text-[13px] hover:text-[#0063D6] focus-visible:outline-2 focus-visible:outline-[#007BFF] md:min-h-0">
+              {r.badge && <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums", BADGE[r.tone])}>{r.badge}</span>}
+              <span className={cn("min-w-0 flex-1", r.unavailable ? "text-slate-500" : "font-medium text-slate-900")}>{r.label}</span>
+              {r.unavailable && <span className="shrink-0 text-[11px] text-slate-500">Not available yet</span>}
+              {r.note && <span className="shrink-0 text-right text-[12px] text-slate-500">{r.note}</span>}
             </TargetLink>
           </li>
         ))}

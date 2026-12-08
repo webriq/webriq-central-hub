@@ -25,6 +25,7 @@ function builder(table: string) {
   Object.assign(b, {
     select: (cols?: string) => { void cols; return self(); },
     eq: (c: string, v: unknown) => { filters.push((r) => r[c] === v); return self(); },
+    neq: (c: string, v: unknown) => { filters.push((r) => r[c] !== v); return self(); },
     is: (c: string, v: null) => { filters.push((r) => (r[c] ?? null) === v); return self(); },
     in: (c: string, vs: unknown[]) => { filters.push((r) => vs.includes(r[c])); return self(); },
     not: (c: string, op: string, list: string) => {
@@ -214,6 +215,48 @@ async function main() {
     const gone = await loadDecisions();
     eq("decisions: missing table is null (not measured), never zero", [gone.exceptions_pending, gone.exceptions_awaiting_reason], [null, null]);
     missing = new Set();
+
+    // 579: "logged after the deadline" = the reason was set after the deadline in force (T2's baseline is 2027-01-10).
+    tables.deadline_changes = [dc(120, "T2", "client_delay")];
+    tables.deadline_changes[0].reason_set_at = M("2027-01-12T10:00");
+    const lateOne = await loadDecisions(period, now);
+    eq("decisions: a reason logged after the deadline counts as late", [lateOne.exceptions_pending, lateOne.exceptions_late], [1, 1]);
+    tables.deadline_changes[0].reason_set_at = M("2027-01-09T10:00");
+    const inTime = await loadDecisions(period, now);
+    eq("decisions: a reason logged in time is not late", [inTime.exceptions_pending, inTime.exceptions_late], [1, 0]);
+    tables.deadline_changes = saved;
+
+    // 579: client outcomes to record, and those that left approval in the last 7 days
+    const savedEvents = tables.status_events;
+    tables.status_events = [
+      ...savedEvents,
+      { id: 900, entity_type: "task", entity_id: "T1", from_status: "for_client_approval", to_status: "closed", actor_id: null, at: M("2027-01-30T10:00") },
+      { id: 901, entity_type: "task", entity_id: "T1", from_status: "for_client_approval", to_status: "open", actor_id: null, at: M("2027-01-05T10:00") },
+    ];
+    const out = await loadDecisions(period, now);
+    eq("decisions: outcomes not recorded, and this week's", [out.outcomes_missing, out.outcomes_missing_week], [2, 1]);
+    tables.status_events = savedEvents;
+
+    // 579: the latest spot-check draw not after today, and improvements verified in the period
+    tables.spot_checks = [{ month: "2027-01", due_on: "2027-01-12", drawn_at: M("2027-01-01T00:30") }];
+    tables.spot_check_items = [
+      { id: "i1", month: "2027-01", reviewed_at: M("2027-01-05T10:00") }, { id: "i2", month: "2027-01", reviewed_at: M("2027-01-06T10:00") }, { id: "i3", month: "2027-01", reviewed_at: null },
+      { id: "i4", month: "2026-12", reviewed_at: M("2027-01-06T10:00") },
+    ];
+    tables.improvements = [
+      { id: "m1", status: "verified", verified_at: M("2027-01-15T10:00"), is_test: false }, { id: "m2", status: "verified", verified_at: M("2026-12-15T10:00"), is_test: false },
+      { id: "m3", status: "live", verified_at: null, is_test: false }, { id: "m4", status: "live", verified_at: null, is_test: true },
+    ];
+    const more = await loadDecisions(period, now);
+    eq("decisions: spot-check reviewed of drawn, due date", more.spot_check, { month: "2027-01", reviewed: 2, total: 3, due_on: "2027-01-12" });
+    eq("decisions: improvements verified in the period, live not yet verified (test rows excluded)", more.improvements, { verified: 1, live: 1 });
+    const before = await loadDecisions(period, new Date(M("2026-12-20T00:00")));
+    eq("decisions: no spot-check drawn yet is \"none\" (not unavailable)", before.spot_check, "none");
+    missing = new Set(["spot_checks", "improvements", "status_events"]);
+    const gone2 = await loadDecisions(period, now);
+    eq("decisions: missing tables are null, never zero", [gone2.spot_check, gone2.improvements, gone2.outcomes_missing, gone2.outcomes_missing_week], [null, null, null, null]);
+    missing = new Set();
+    delete tables.spot_checks; delete tables.spot_check_items; delete tables.improvements;
     tables.deadline_changes = saved;
   }
 

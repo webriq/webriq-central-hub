@@ -61,11 +61,11 @@ async function compute(periodKey: string, kind: Period["kind"], start: string, e
     }),
   );
   const holidays = await loadHolidaySet(start, manilaDate(now.toISOString()) > end ? manilaDate(now.toISOString()) : end).catch(() => new Set<string>());
-  return { computed_at: now.toISOString(), period, phase: quarterPhase(period, now, [...holidays]), results, decisions: await loadDecisions() };
+  return { computed_at: now.toISOString(), period, phase: quarterPhase(period, now, [...holidays]), results, decisions: await loadDecisions(period) };
 }
 
-// v2: firstpass / rework / improve registered (task 529), so cached v1 entries without them are not reused.
-const cached = unstable_cache(compute, ["scorecard-v2"], { revalidate: SCORECARD_CACHE_SECONDS, tags: ["scorecard"] });
+// v3 (task 579): the decisions block gained fields, so cached v2 entries are not reused. (v2: firstpass / rework / improve registered, task 529.)
+const cached = unstable_cache(compute, ["scorecard-v3"], { revalidate: SCORECARD_CACHE_SECONDS, tags: ["scorecard"] });
 
 /** Task 529 — the same computation WITHOUT the 5-minute cache, for the snapshot cron (it must store fresh numbers). */
 export function computeScorecard(period: Period): Promise<Scorecard> {
@@ -105,5 +105,5 @@ async function frozenScorecard(period: Period, now: Date): Promise<Scorecard | n
     results[r.measure] = { good: Number(r.good ?? 0), total: Number(r.total ?? 0), items: [], attention: [] };
   }
   const holidays = await loadHolidaySet(period.start, manilaDate(now.toISOString())).catch(() => new Set<string>());
-  return { computed_at: frozen.frozen_at, period, phase: quarterPhase(period, now, [...holidays]), results, decisions: await loadDecisions() };
+  return { computed_at: frozen.frozen_at, period, phase: quarterPhase(period, now, [...holidays]), results, decisions: await loadDecisions(period) };
 }

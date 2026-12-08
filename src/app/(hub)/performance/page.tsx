@@ -19,7 +19,7 @@ export default async function PerformancePage() {
   const role = profile?.role ?? "";
   if (!role || role === "client" || can(await loadPermissions(role), "nav.team_performance") === "none") redirect(V2_ROUTES.DASHBOARD);
   return (
-    <div className="mx-auto w-full max-w-7xl p-4 md:p-6">
+    <div className="w-full p-[clamp(16px,3vw,36px)]">
       <PerformanceOverview />
     </div>
   );
