@@ -1,7 +1,7 @@
 // Task 524 — checks for escalation.ts.   npx tsx src/lib/scorecard/escalation.check.ts
 import { RISK_CLEARED_STATUSES, CLOSED_STATUSES } from "../list-filters/params";
 import {
-  ALL_HANDS_BUSINESS_HOURS_ONLY, ALL_HANDS_WHEN, allHandsBusinessHoursOnly, businessDaysUntil, gateAllHands, inAllHandsHours, isAllHandsWindow, isBusinessDay, isClearedStatus, isAllHandsEscalatable, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert, RISK_LEVELS,
+  ALL_HANDS_BUSINESS_HOURS_ONLY, ALL_HANDS_WHEN, allHandsBusinessHoursOnly, businessDaysUntil, gateAllHands, inAllHandsHours, isAllHandsWindow, isBusinessDay, isClearedStatus, isRiskCleared, isAllHandsEscalatable, isEscalatable, lastActivity, rankOf, riskLevel, shouldAlert, RISK_LEVELS,
   type EscalationItem, type RiskLevel,
 } from "./escalation";
 
@@ -60,6 +60,17 @@ eq("in_progress and overdue → overdue", at("2027-01-20T07:00", task({ status: 
 eq("open and overdue → overdue", at("2027-01-20T07:00", task({ status: "open" })), "overdue");
 eq("the cleared list holds every CLOSED status", CLOSED_STATUSES.every((s) => isClearedStatus(s)), true);
 eq("the cleared list is the named constant", RISK_CLEARED_STATUSES.length, 8);
+
+// ── isRiskCleared: the run's clear rule, one definition (task 587) ──
+for (const status of RISK_CLEARED_STATUSES) eq(`task ${status} → isRiskCleared`, isRiskCleared("task", status), true);
+eq("task Ready_For_QA (mixed case) → cleared", isRiskCleared("task", "Ready_For_QA"), true);
+for (const status of ["open", "in_progress", "on_hold", "", null, undefined]) eq(`task ${String(status)} → not cleared`, isRiskCleared("task", status), false);
+eq("ticket closed → cleared", isRiskCleared("ticket", "closed"), true);
+eq("ticket Closed → cleared", isRiskCleared("ticket", "Closed"), true);
+for (const status of ["open", "on_hold", "done", "ready_for_qa", "cancelled", null]) eq(`ticket ${String(status)} → not cleared (the run only clears closed)`, isRiskCleared("ticket", status), false);
+for (const status of ["ready_for_qa", "closed", "open", "in_progress"]) {
+  eq(`riskLevel agrees with isRiskCleared for task ${status}`, at("2027-01-20T07:00", task({ status })) === null, isRiskCleared("task", status));
+}
 
 // ── stale: exactly 2 business days of no activity ──
 const stale = (lastActivityAt: string, committed: string | null = null): EscalationItem => task({ status: "in_progress", committed, lastActivityAt: M(lastActivityAt).toISOString() });

@@ -57,6 +57,8 @@ export async function GET() {
     // `level` is always null here: loader rows have no risk level (escalated rows come from /api/performance/escalations).
     attention: limited.rows.slice(0, ATTENTION_MAX).map((r) => ({ level: null, ...r })),
     attention_total: limited.rows.length,
+    // Task 587: the same rows counted by kind, so the Needs attention footer can name what the non-escalation rows are.
+    attention_by_kind: limited.rows.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.kind]: (acc[r.kind] ?? 0) + 1 }), {}),
     hidden_count: limited.hidden_count,
     decisions: card.decisions,
   });

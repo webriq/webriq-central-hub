@@ -68,7 +68,7 @@ export function PerformanceOverview() {
 
   const stale = isStale(data?.computed_at ?? null, now, failed);
   const mode = monitorMode(data, loading && !data, stale);
-  const merged = mergeAttention(esc, escTotal, data?.attention ?? [], data?.attention_total ?? data?.attention.length ?? 0);
+  const merged = mergeAttention(esc, escTotal, data?.attention ?? [], data?.attention_total ?? data?.attention.length ?? 0, undefined, data?.attention_by_kind ?? {});
   const q = data?.quarter ?? null;
 
   return (
@@ -96,7 +96,7 @@ export function PerformanceOverview() {
       )}
 
       <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-2">
-        <AttentionCard rows={merged.rows} hidden={Math.max(data?.hidden_count ?? 0, escHidden)} total={merged.total} />
+        <AttentionCard rows={merged.rows} hidden={Math.max(data?.hidden_count ?? 0, escHidden)} escalations={merged.escalations} others={merged.others} othersByKind={merged.othersByKind} />
         <DecisionsCard decisions={data?.decisions ?? null} phase={q?.phase ?? null} />
       </div>
 

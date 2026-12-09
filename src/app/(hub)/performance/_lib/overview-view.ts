@@ -20,17 +20,46 @@ export type OverviewData = {
   computed_at: string;
   quarter: { key: string; label: string; ends_on: string; new_day: boolean; week: number; weeks: number; days_left: number; phase: PhaseName; provisional_until: string | null } | null;
   score: number | null; state: ScoreStateKey | null; below_minimum?: boolean | null; complete: boolean; delta: number | null;
-  measures: OverviewMeasure[]; attention: AttentionRow[]; attention_total?: number; hidden_count: number; decisions: Decisions | null;
+  measures: OverviewMeasure[]; attention: AttentionRow[]; attention_total?: number; attention_by_kind?: Record<string, number>; hidden_count: number; decisions: Decisions | null;
 };
 /** Task 581 (578 item 6) — the Needs attention list: escalated rows first (risk level, in the escalations API's order, highest first), then
  *  the overview's own rows (holds with no reason, unconfirmed kickoffs, R8 flags) that aren't already listed, capped at `max`. */
 export const ATTENTION_SHOWN = 20;
 export function mergeAttention(
   esc: readonly AttentionRow[], escTotal: number, own: readonly AttentionRow[], ownTotal: number, max = ATTENTION_SHOWN,
-): { rows: AttentionRow[]; total: number } {
+  ownByKind: Readonly<Record<string, number>> = {},
+): { rows: AttentionRow[]; total: number; escalations: number; others: number; othersByKind: Record<string, number> } {
   const seen = new Set(esc.map((r) => `${r.type}:${r.id}`));
   const rest = own.filter((r) => !seen.has(`${r.type}:${r.id}`));
-  return { rows: [...esc, ...rest].slice(0, max), total: Math.max(escTotal, esc.length) + ownTotal - (own.length - rest.length) };
+  const escalations = Math.max(escTotal, esc.length);
+  const others = ownTotal - (own.length - rest.length);
+  // Task 587: per-kind counts of the non-escalation rows, less the rows already listed as escalations.
+  const othersByKind: Record<string, number> = { ...ownByKind };
+  for (const r of own) if (!rest.includes(r) && r.kind && othersByKind[r.kind]) othersByKind[r.kind]--;
+  return { rows: [...esc, ...rest].slice(0, max), total: escalations + others, escalations, others, othersByKind };
+}
+
+/** Task 587 — short labels for the overview's own (non-escalation) attention rows, in the overview route's order. */
+export const ATTENTION_KIND_LABEL: Record<string, string> = {
+  hold_without_reason: "hold without a reason", kickoff_unconfirmed: "kickoff not confirmed", r8_flag: "no due date",
+};
+const n0 = (v: number) => v.toLocaleString("en-US");
+
+/**
+ * Task 587 — the Needs attention footer. The card lists escalations first, then the other rows; the footer counts each group on its own line
+ * so the non-escalation rows are never called escalations. `shown` = rows on the card. Empty when every row is shown.
+ */
+export function attentionFooter(shown: number, escalations: number, others: number, byKind: Readonly<Record<string, number>> = {}): string[] {
+  const shownEsc = Math.min(shown, escalations);
+  const shownOthers = Math.min(shown - shownEsc, others);
+  const lines: string[] = [];
+  if (shownEsc < escalations) lines.push(`Showing ${n0(shownEsc)} of ${n0(escalations)} ${escalations === 1 ? "escalation" : "escalations"}`);
+  if (shownOthers < others) {
+    const kinds = Object.keys(ATTENTION_KIND_LABEL).filter((k) => (byKind[k] ?? 0) > 0).map((k) => `${ATTENTION_KIND_LABEL[k]}: ${n0(byKind[k])}`).join(" · ");
+    const noun = `${escalations > 0 ? "other " : ""}${others === 1 ? "item" : "items"}`;
+    lines.push(`${shownOthers > 0 ? `Showing ${n0(shownOthers)} of ` : ""}${n0(others)} ${noun}${kinds ? ` (${kinds})` : ""}`);
+  }
+  return lines;
 }
 
 export const totalOf = (counts: unknown): number => (counts && typeof counts === "object" ? Object.values(counts as Record<string, unknown>).reduce<number>((s, v) => s + (typeof v === "number" ? v : 0), 0) : 0);
