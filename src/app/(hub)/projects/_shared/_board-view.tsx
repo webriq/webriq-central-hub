@@ -213,7 +213,7 @@ function CardBody({ task, dragging, attachmentCount }: { task: Task; dragging?: 
       <div className="flex items-start gap-2">
         <span className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: p.dot }} />
         <p className="text-[13px] font-medium text-[#0B1533] leading-snug flex-1">{decodeHtmlEntities(task.title)}</p>
-        <RiskChip level={task.risk_level} kind={(task as { kind?: string | null }).kind} />
+        <RiskChip level={task.risk_level} kind={(task as { kind?: string | null }).kind} type="task" status={task.status} />
       </div>
       {(due || attachmentCount || task.github_pr_url || (task.labels && task.labels.length > 0)) && (
         <div className="flex items-center gap-2 mt-2.5 pl-3.5 flex-wrap">
