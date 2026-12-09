@@ -1,11 +1,12 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { V2_ROUTES } from "@/config/constants";
-import { DEFAULT_CLASSIFICATION_TAB, classificationTabHref, labelForTab } from "@/app/(hub)/projects/_classification-tabs";
+import { DEFAULT_CLASSIFICATION_TAB, classificationTabHref, isClassificationTabId, labelForTab } from "@/app/(hub)/projects/_classification-tabs";
 import { getDeletedProjectSummary } from "@/app/(hub)/projects/_shared/_get-deleted-project-summary";
 import DeletedProjectView from "@/app/(hub)/projects/_shared/_deleted-project-view";
 import RecordProjectView from "@/app/(hub)/projects/_shared/_record-project-view";
 import { allowedProjectSlugs, getProjectShell } from "./_project-shell";
+import MovedToast from "./_moved-toast";
 
 // Task 474 — project pages live at /projects/<slug>/<projectId>/…. <slug> must be one of the
 // project's own classification tabs ("unclassified" when it has none); any other slug redirects to
@@ -48,6 +49,8 @@ export default async function ProjectLayout({
     <>
       {/* Task 416 — only a live (non-deleted) project counts as "opened". */}
       {project && <RecordProjectView projectId={projectId} />}
+      {/* Task 592 — "moved from Legacy" notice; never on unclassified pages (legacy never redirects there). */}
+      {isClassificationTabId(classification) && <MovedToast label={labelForTab(classification)} />}
       {children}
     </>
   );
