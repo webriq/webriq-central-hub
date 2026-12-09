@@ -6,6 +6,7 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import FiledIssuesIndex, { type PaginationMeta, type FiledIssueListItem } from "./_filed-issues-index";
 import { parseStatusFilterParam, ALL_STATUS_VALUES } from "./_status-filter";
 import { applyListFilters, hasListFilters, parseListFilters, toDateKey, type ListFilterQuery } from "@/lib/list-filters/params";
+import { parseDueSort } from "@/lib/list-filters/sort";
 import { deskCan } from "@/lib/desk/permissions";
 import { loadTicketHours } from "@/lib/tickets/hours-totals";
 
@@ -81,7 +82,7 @@ function overdueDays(dueAt: string | null): number | null {
 export default async function DeskFiledIssuesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; pageSize?: string; search?: string; status?: string; due?: string; assignee?: string; project?: string }>;
+  searchParams: Promise<{ page?: string; pageSize?: string; search?: string; status?: string; due?: string; assignee?: string; project?: string; sort?: string }>;
 }) {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -105,6 +106,8 @@ export default async function DeskFiledIssuesPage({
   // `ticketAssigneeIds()`: the `assignees` array, falling back to the legacy `assignee_id`.
   const listFilters = parseListFilters(params);
   const today = toDateKey(new Date());
+  // Task 587 — `?sort=due_asc|due_desc` (Due date header): due date, then due time; undated last.
+  const dueSort = parseDueSort(params.sort);
 
   // Task 383 — the same status/search predicates apply to the main listing and both origin
   // counts below; reapplying them via this helper (structural-typed over `.eq`/`.in`/`.or`) keeps
@@ -128,14 +131,21 @@ export default async function DeskFiledIssuesPage({
 
   // Task 383 — no longer Inbox-only; manually-created tickets (`source_inbox_id IS NULL`) now
   // list here too, distinguished by the Origin column and the two counts below.
-  const issuesQuery = applyTicketFilters(
+  let issuesQuery = applyTicketFilters(
     supabase
       .from("tickets")
       .select(
         "id, title, display_id, status, severity, assignees, assignee_id, due_date, due_time, created_at, source_inbox_id, projects(project_id, external_project_id, name), inbox(id, ticket_id, subject, first_response_at)",
         { count: "exact" }
       )
-  ).order("created_at", { ascending: false });
+  );
+  if (dueSort) {
+    const ascending = dueSort === "due_asc";
+    issuesQuery = issuesQuery
+      .order("due_date", { ascending, nullsFirst: false })
+      .order("due_time", { ascending, nullsFirst: false });
+  }
+  issuesQuery = issuesQuery.order("created_at", { ascending: false });
 
   const [issuesRes, inboxCountRes, manualCountRes] = await Promise.all([
     issuesQuery.range(from, to),

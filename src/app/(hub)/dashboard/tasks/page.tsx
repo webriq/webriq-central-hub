@@ -6,8 +6,10 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import AllTasksIndex, { type AllTasksPaginationMeta, type AllTaskListItem } from "./_all-tasks-index";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
 import { applyListFilters, hasListFilters, parseListFilters, toDateKey } from "@/lib/list-filters/params";
+import { parseDueSort } from "@/lib/list-filters/sort";
 
-// Task 385 — cross-project Tasks table (all tasks from all projects, sorted by created_at DESC).
+// Task 385 — cross-project Tasks table (all tasks from all projects, sorted by created_at DESC;
+// task 587 adds an optional `?sort=` due-date order).
 // Replaces the Sprint 1A stub. Mirrors `src/app/(hub)/desk/tickets/page.tsx`'s exact shape
 // (same role gate, same pagination/search pattern, same projects join) against `tasks` instead
 // of `tickets` — Desk > Tickets is the precedent for a cross-project, non-project-scoped listing
@@ -30,7 +32,7 @@ type TaskRow = {
 export default async function TasksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; pageSize?: string; search?: string; due?: string; assignee?: string; project?: string }>;
+  searchParams: Promise<{ page?: string; pageSize?: string; search?: string; due?: string; assignee?: string; project?: string; sort?: string }>;
 }) {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -55,6 +57,8 @@ export default async function TasksPage({
   // "today" is the server's local calendar date, same as the Dev Dashboard's `localDateKey`.
   const listFilters = parseListFilters(params);
   const today = toDateKey(new Date());
+  // Task 587 — `?sort=due_asc|due_desc` (Due date header); undated tasks last either way.
+  const dueSort = parseDueSort(params.sort);
 
   const { data, count, error } = await excludingChecklist((exclude) => {
     let query = supabase
@@ -69,6 +73,7 @@ export default async function TasksPage({
       query = query.or(`title.ilike.%${esc}%,display_id.ilike.%${esc}%`);
     }
     query = applyListFilters(query, listFilters, { today });
+    if (dueSort) query = query.order("due_date", { ascending: dueSort === "due_asc", nullsFirst: false });
     return query.order("created_at", { ascending: false }).range(from, to);
   });
   // A failed query used to render as "0 tasks / No tasks yet" — log it and show an error state.
