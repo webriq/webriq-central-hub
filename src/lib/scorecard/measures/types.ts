@@ -37,4 +37,5 @@ export type MeasureUnavailableResult = { unavailable: true; reason: string };
 export type MeasureResult = MeasureOk | MeasureUnavailableResult;
 
 /** A scoring period in Manila dates (YYYY-MM-DD, inclusive), as 518's periodFor() returns. */
-export type MeasurePeriod = { start: string; end: string };
+/** `kind` is set when the period comes from the scorecard (518's Period); escalation and the spot-check draw pass just the dates. */
+export type MeasurePeriod = { start: string; end: string; kind?: string };
