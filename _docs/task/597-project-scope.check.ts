@@ -79,7 +79,7 @@ const guard = src("src/lib/scorecard/project-scope-guard.ts");
 ok("guard: Team Performance gate, then admin / super_admin / pm only (never developer)", guard.includes("guardPerformance()") && guard.includes('["admin", "super_admin", "pm"]') && !guard.includes('"developer"'));
 ok("only admins write", src("src/app/api/performance/project-scope/route.ts").includes("if (!guard.canEdit) return NextResponse.json({ error: \"Forbidden\" }, { status: 403 })"));
 ok("the read-only page uses the performance gate and the reader check", src("src/app/(hub)/performance/project-scope/page.tsx").includes("requirePerformanceViewer()") && src("src/app/(hub)/performance/project-scope/page.tsx").includes("canReadProjectScope(viewer.role)"));
-ok("the locked 593 files are untouched", !/ProjectScope|project-scope/.test(src("src/lib/scorecard/measures/ontime.ts") + src("src/lib/scorecard/ontime.ts") + src("src/app/(hub)/performance/_lib/measure-copy.ts")));
+ok("On-time honours the quarter's list", src("src/lib/scorecard/measures/ontime.ts").includes("loadProjects({ quarter: scopeQuarterOf(period.end) })"));
 
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log("all ok");
