@@ -1,0 +1,273 @@
+// Task 596 — AI triage of incoming Desk email: the server side (settings, the model call, storing the answer, the live tag, the mood alert).
+// Called by the email poll for NEW threads only. Nothing here throws: every failure is logged and the email becomes a normal ticket, exactly as
+// before 596. adminClient throughout: the poll is a cron route with no user session (same documented exception as the poll itself).
+import { generateObject } from "ai";
+import { adminClient } from "@/lib/supabase/admin";
+import type { Json } from "@/types/database";
+import { getModelConfig } from "@/lib/ai/model-config";
+import { getLanguageModel } from "@/lib/ai/providers";
+import { logLLMInvocation } from "@/lib/ai/logger";
+import { createNotification } from "@/lib/notifications";
+import { V2_ROUTES } from "@/config/constants";
+import { setTicketKind } from "./ticket-kind-server";
+import { sendMoodAlertEmail } from "@/lib/email/mood-alert-email";
+import { loadDirectory, loadTicketPmFallback } from "@/lib/escalation/run";
+import { resolveRecipients, type Rule } from "@/lib/escalation/plan";
+import {
+  buildTriagePrompt, DEFAULT_THRESHOLD, isStaffDomain, isTriageMissing, MOOD_LABEL, parseMode, parseThreshold, parseTriage, prepareTriageText,
+  routeTriage, senderDomainOf, TRIAGE_SYSTEM_PROMPT, TriageSchema, type Triage, type TriageMode, type TriageRoute,
+} from "./triage";
+
+const LAYER = "email_triage" as const;
+const CALL_TIMEOUT_MS = 8_000;
+/** Per poll run: once this much time went into triage, the remaining new threads skip the AI (fail open). */
+export const RUN_BUDGET_MS = 60_000;
+
+export type TriageSettings = { mode: TriageMode; threshold: number };
+
+/** The triage switch. Any failure, or migration 235 not applied, means `off` (the poll behaves as before 596). */
+export async function loadTriageSettings(): Promise<TriageSettings> {
+  try {
+    const { data, error } = await adminClient.from("desk_triage_settings").select("mode, nonticket_threshold").maybeSingle();
+    if (error) {
+      if (!isTriageMissing(error)) console.error("[triage] settings read failed; triage off:", error.message);
+      return { mode: "off", threshold: DEFAULT_THRESHOLD };
+    }
+    const row = (data ?? {}) as { mode?: unknown; nonticket_threshold?: unknown };
+    return { mode: parseMode(row.mode), threshold: parseThreshold(row.nonticket_threshold) };
+  } catch (err) {
+    console.error("[triage] settings read threw; triage off:", err);
+    return { mode: "off", threshold: DEFAULT_THRESHOLD };
+  }
+}
+
+type CallLog = { model: string | null; inputTokens: number; outputTokens: number; durationMs: number; status: "success" | "error" | "timeout"; error?: string };
+
+/** One new thread's triage: the answer (null = fail open), what to do with it, and the pending LLM log row. */
+export type ThreadTriage = {
+  mode: TriageMode;
+  triage: Triage | null;
+  route: TriageRoute;
+  model: string | null;
+  /** Why the AI was not called or its answer not used (for the console line), else null. */
+  skipped: string | null;
+  log: CallLog | null;
+  customerId: string | null;
+};
+
+export type TriageInput = {
+  subject: string;
+  senderAddress: string;
+  html: string | null;
+  text: string | null;
+  customerId: string | null;
+};
+
+/** A run-wide budget so a slow model can't push the poll past its time limit. */
+export function createTriageBudget(limitMs: number = RUN_BUDGET_MS) {
+  let spent = 0;
+  return {
+    exhausted: () => spent >= limitMs,
+    add: (ms: number) => { spent += ms; },
+  };
+}
+export type TriageBudget = ReturnType<typeof createTriageBudget>;
+
+/**
+ * Classifies a NEW email thread (never a reply). Never throws. `off` → not called. Empty text, a budget overrun, a timeout, a model error or an
+ * unusable answer → triage null, which routes exactly as before 596.
+ */
+export async function triageNewThread(input: TriageInput, settings: TriageSettings, budget: TriageBudget): Promise<ThreadTriage> {
+  const base = { mode: settings.mode, triage: null, model: null, log: null, customerId: input.customerId } as const;
+  if (settings.mode === "off") return { ...base, route: routeTriage(null, "off"), skipped: "off" };
+  const body = prepareTriageText({ html: input.html, text: input.text });
+  if (!body) return { ...base, route: routeTriage(null, settings.mode), skipped: "empty body" };
+  if (budget.exhausted()) return { ...base, route: routeTriage(null, settings.mode), skipped: "budget" };
+
+  const domain = senderDomainOf(input.senderAddress);
+  const start = Date.now();
+  let model: string | null = null;
+  try {
+    const config = await getModelConfig(LAYER);
+    model = config.model_id;
+    const { object, usage } = await generateObject({
+      model: getLanguageModel((config.provider ?? "anthropic") as "anthropic" | "openai", config.model_id),
+      schema: TriageSchema,
+      system: TRIAGE_SYSTEM_PROMPT,
+      prompt: buildTriagePrompt({ subject: input.subject, senderDomain: domain, senderIsStaff: isStaffDomain(domain), body }),
+      temperature: 0,
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    });
+    const durationMs = Date.now() - start;
+    budget.add(durationMs);
+    const log: CallLog = { model, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, durationMs, status: "success" };
+    const triage = parseTriage(object, `${input.subject}\n${body}`);
+    return { ...base, triage, model, log, route: routeTriage(triage, settings.mode, settings.threshold), skipped: triage ? null : "unusable answer" };
+  } catch (err) {
+    const durationMs = Date.now() - start;
+    budget.add(durationMs);
+    const message = err instanceof Error ? err.message : String(err);
+    const timedOut = /abort|timeout/i.test(message) || (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError"));
+    console.error(`[triage] model call failed (${timedOut ? "timeout" : "error"}); the email becomes a normal ticket:`, message);
+    return {
+      ...base, model, route: routeTriage(null, settings.mode), skipped: timedOut ? "timeout" : "model error",
+      log: { model: model ?? "unknown", inputTokens: 0, outputTokens: 0, durationMs, status: timedOut ? "timeout" : "error", error: message.slice(0, 500) },
+    };
+  }
+}
+
+/** Writes the one llm_invocation_logs row for this call (after the inbox insert attempt, so it carries the ticket id when there is one). */
+export async function logTriageCall(t: ThreadTriage, inboxId: string | null): Promise<void> {
+  if (!t.log) return;
+  try {
+    await logLLMInvocation({
+      customerId: t.customerId ?? undefined,
+      layer: LAYER,
+      modelUsed: t.log.model ?? "unknown",
+      inputTokens: t.log.inputTokens,
+      outputTokens: t.log.outputTokens,
+      durationMs: t.log.durationMs,
+      status: t.log.status,
+      errorMessage: t.log.error,
+      referenceId: inboxId ?? undefined,
+      referenceType: inboxId ? "inbox" : undefined,
+    });
+  } catch (err) {
+    console.error("[triage] LLM log failed:", err);
+  }
+}
+
+/**
+ * Right after the inbox insert (before the message insert, so a retried poll finds it): stores the triage row and, in live mode, 594's tag.
+ * Never throws.
+ */
+export async function recordTriage(inboxId: string, t: ThreadTriage): Promise<void> {
+  if (!t.triage || t.mode === "off") return;
+  try {
+    const row = {
+      inbox_id: inboxId,
+      ticket: t.triage.ticket,
+      reason: t.triage.reason,
+      severity: t.triage.severity,
+      mood: t.triage.mood,
+      mood_current: t.triage.mood,
+      evidence: t.triage.evidence as unknown as Json,
+      confidence: t.triage.confidence,
+      model: t.model,
+      mode: t.mode,
+      applied: t.route.applied,
+      would_alert: routeTriage(t.triage, "live").alert,
+    };
+    const { error } = await adminClient.from("inbox_triage").upsert(row, { onConflict: "inbox_id", ignoreDuplicates: true });
+    if (error) {
+      if (!isTriageMissing(error)) console.error(`[triage] storing the answer for ${inboxId} failed:`, error.message);
+      return;
+    }
+    if (t.route.kind) {
+      const r = await setTicketKind(inboxId, t.route.kind, { source: "ai", by: null });
+      if (!r.ok) console.error(`[triage] tagging ${inboxId} as ${t.route.kind} failed:`, r.reason, r.message ?? "");
+    }
+  } catch (err) {
+    console.error(`[triage] recordTriage ${inboxId} threw:`, err);
+  }
+}
+
+const ALERT_RULE: Rule = { level: "critical", recipient_roles: ["assigned_pm"], recipient_profile_ids: [], channels: ["in_app", "email"], is_active: true };
+
+/**
+ * Allen's mood rule: IRATE, or FRUSTRATED on a HIGH/CRITICAL ticket → the customer's PMs (592: the PMs of the customer's projects, else the
+ * Settings fallback), in-app plus email. Email follows escalation_settings.email_mode (off / dry_run / live). At most once per ticket
+ * (inbox_triage.alerted_at is claimed first). A test customer's ticket tells Test Users only, in-app only. Never throws.
+ */
+export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { ticketNumber: number; subject: string }): Promise<void> {
+  if (!t.route.alert || !t.triage) return;
+  try {
+    const { data: claimed, error: claimError } = await adminClient
+      .from("inbox_triage")
+      .update({ alerted_at: new Date().toISOString() })
+      .eq("inbox_id", inboxId)
+      .is("alerted_at", null)
+      .select("inbox_id");
+    if (claimError || !claimed?.length) {
+      if (claimError && !isTriageMissing(claimError)) console.error(`[triage] mood alert claim for ${inboxId} failed:`, claimError.message);
+      return;
+    }
+
+    const customerId = t.customerId;
+    const isTest = customerId ? await customerIsTest(customerId) : false;
+    const dir = await loadDirectory([], customerId ? [customerId] : []);
+    const fallback = await loadTicketPmFallback();
+    let recipients = resolveRecipients(ALERT_RULE, { projectId: null, assignees: [], customerId }, dir, fallback);
+    if (isTest === null) recipients = []; // lookup failed: tell nobody (R15)
+    else if (isTest) recipients = await testUsersAmong(recipients);
+    if (recipients.length === 0) {
+      console.warn(`[triage] mood alert for ${inboxId}: no recipients`);
+      return;
+    }
+
+    const label = `TKT-${ticket.ticketNumber}`;
+    const mood = MOOD_LABEL[t.triage.mood];
+    const quote = t.triage.evidence.mood;
+    const href = `${V2_ROUTES.DESK_INBOX}/${inboxId}`;
+    const title = `${mood} client: ${label}`;
+    const body = `${ticket.subject}${quote ? ` — “${quote}”` : ""}`;
+    for (const id of recipients) {
+      await createNotification(id, { type: "desk_mood_alert", title, body: body.slice(0, 500), url: href });
+    }
+
+    if (isTest) return; // test data: in-app only
+    const mode = await escalationEmailMode();
+    if (mode === "off") return;
+    const emails = await emailsFor(recipients);
+    for (const [id, to] of emails) {
+      if (mode === "dry_run") {
+        console.log(`[triage] mood alert email (dry run) to ${id} for ${label}`);
+        continue;
+      }
+      try {
+        await sendMoodAlertEmail(to, { label, subject: ticket.subject, mood, severity: t.triage.severity, quote, href });
+      } catch (err) {
+        console.error(`[triage] mood alert email to ${id} failed:`, err);
+      }
+    }
+  } catch (err) {
+    console.error(`[triage] mood alert for ${inboxId} threw:`, err);
+  }
+}
+
+/** true / false, or null when the lookup failed (fail closed: nobody is told). */
+async function customerIsTest(customerId: string): Promise<boolean | null> {
+  const { data, error } = await adminClient.from("customers").select("is_test").eq("customer_id", customerId).maybeSingle();
+  if (error) {
+    console.error("[triage] customer test lookup failed:", error.message);
+    return null;
+  }
+  return (data as { is_test?: boolean } | null)?.is_test === true;
+}
+
+async function testUsersAmong(ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await adminClient.from("profiles").select("id").eq("is_test_user", true).in("id", ids as string[]);
+  if (error) {
+    console.error("[triage] test-user lookup failed:", error.message);
+    return [];
+  }
+  return (data ?? []).map((r) => r.id);
+}
+
+async function escalationEmailMode(): Promise<"off" | "dry_run" | "live"> {
+  const { data, error } = await adminClient.from("escalation_settings").select("email_mode").maybeSingle();
+  if (error || !data) return "off";
+  const m = (data as { email_mode?: string }).email_mode;
+  return m === "live" || m === "dry_run" ? m : "off";
+}
+
+async function emailsFor(ids: readonly string[]): Promise<Map<string, string>> {
+  const { data, error } = await adminClient.from("hub_users").select("id, email").in("id", ids as string[]);
+  if (error) {
+    console.error("[triage] staff email lookup failed:", error.message);
+    return new Map();
+  }
+  return new Map((data ?? []).filter((r) => r.email).map((r) => [r.id, r.email as string]));
+}

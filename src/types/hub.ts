@@ -11,7 +11,8 @@ export type OrchestrationLayer =
   | "wiki_pdf_classify"
   | "wiki_pdf_transcribe"
   | "project_merge"
-  | "translate";
+  | "translate"
+  | "email_triage"; // task 596 (migration 235)
 
 export type AIProvider = "anthropic" | "openai";
 

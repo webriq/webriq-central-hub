@@ -6,6 +6,7 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import InboxIndex, { type PaginationMeta, type TicketListItem } from "./_inbox-index";
 import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES, NOT_A_TICKET_FILTER_VALUE } from "./_status-filter";
 import { isKind, isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
+import { isTriageMissing, toTriageView, TRIAGE_SELECT, type TriageView } from "@/lib/desk/triage";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { isHoldReason } from "@/lib/desk/hold";
 import { countUnreadThreads, isMissingUnreadColumn, NOT_ARCHIVED_OR } from "@/lib/desk/inbox-unread";
@@ -259,7 +260,20 @@ export default async function DeskInboxPage({
     holdReason: isHoldReason(t.hold_reason) ? t.hold_reason : null,
     riskLevel: t.risk_level ?? null,
     ticketKind: parseKind(t.not_a_ticket_kind ?? null) ?? null,
+    triage: null,
   }));
+
+  // Task 596 — AI triage for the rows on this page (staff-only table; session client so its RLS applies). Missing table = no pills.
+  const triageById = new Map<string, TriageView>();
+  if (ticketIds.length > 0) {
+    const { data: triageRows, error: triageError } = await supabase.from("inbox_triage").select(TRIAGE_SELECT).in("inbox_id", ticketIds);
+    if (triageError && !isTriageMissing(triageError)) console.error("[desk/inbox] triage lookup failed:", triageError.message);
+    for (const r of triageRows ?? []) {
+      const v = toTriageView(r);
+      if (v) triageById.set(r.inbox_id, v);
+    }
+  }
+  for (const t of tickets) t.triage = triageById.get(t.id) ?? null;
 
   const paginationMeta: PaginationMeta = {
     page,

@@ -1,4 +1,5 @@
 import { isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
+import { isTriageMissing, toTriageView, TRIAGE_SELECT } from "@/lib/desk/triage";
 import { redirect, notFound } from "next/navigation";
 import { isHoldReason } from "@/lib/desk/hold";
 import type { Metadata } from "next";
@@ -145,6 +146,9 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const { data: kindRow, error: kindError } = await supabase.from("inbox").select("not_a_ticket_kind").eq("id", inboxId).maybeSingle();
   const kindSupported = !isKindColumnMissing(kindError);
   if (kindError && kindSupported) console.error("[desk/inbox/[inboxId]] ticket type lookup failed:", kindError.message);
+  // Task 596 — the AI triage (staff-only table, session client so its RLS applies). Missing table (migration 235) = no panel.
+  const { data: triageRow, error: triageError } = await supabase.from("inbox_triage").select(TRIAGE_SELECT).eq("inbox_id", inboxId).maybeSingle();
+  if (triageError && !isTriageMissing(triageError)) console.error("[desk/inbox/[inboxId]] triage lookup failed:", triageError.message);
   let deletedByName: string | null = null;
   if (deletedRow?.deleted_by) {
     const { data } = await supabase.from("profiles").select("full_name").eq("id", deletedRow.deleted_by).maybeSingle();
@@ -306,6 +310,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     abilities,
     ticketKind: parseKind((kindRow as { not_a_ticket_kind?: string | null } | null)?.not_a_ticket_kind ?? null) ?? null,
     kindSupported,
+    triage: triageError ? null : toTriageView(triageRow),
   };
 
   const messages: MessageItem[] = messageRows.map((m, idx) => {
