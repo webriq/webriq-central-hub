@@ -1,4 +1,5 @@
 import type { MeasureKey } from "@/lib/scorecard/score";
+import { ONTIME_COUNTS_PROGRAMME_DELIVERABLES } from "@/lib/scorecard/ontime";
 
 // Task 530 (shared with 526) — the plain-language copy for each Team Performance measure. One source for the rules page
 // (/performance/rules) and the "Counts" / "Not held against us" panels on each measure page. Wording is the approved prototype's
@@ -31,14 +32,14 @@ export const MEASURE_TARGET_TEXT: Readonly<Record<MeasureKey, string>> = {
 
 export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
   ontime: {
-    counts: "Work is finished and accepted by the date we committed to.",
+    counts: "Work reaches Ready for QA (or a later step), or a ticket is closed, by the date we committed to.",
     notCountedLabel: "Not held against us",
     notCounted: "The date moves because of a scope change or client delay, recorded before the original deadline.",
     example: "The client sends content a week late and we log it, so the new date is fair.",
     howPoints:
       "The target is 90% of the items due this quarter. Points are 30 × the on-time items ÷ the target, up to 30. For example, 16 on time out of 20 due: the target is 18.0, so 16 ÷ 18.0 gives 26.7 of 30.",
     dataUsed:
-      "A task's due date and original due date (tasks.due_date, baseline_due_date) and approved deadline changes (deadline_changes). Delivery is the first move into a finished status in its history (status_events): For client approval, Closed or Done for a task, Done for a deliverable, Closed for a ticket (tasks.completed_on is a fallback). Programme deliverables and the Phase 1 date for programme checklists (project_deliverables, project_phases) count once the kickoff is confirmed (projects.kickoff_confirmed_at); Desk tickets count at their SLA resolution deadline (inbox). Not counted: cancelled items and test projects.",
+      `A task's due date and original due date (tasks.due_date, baseline_due_date) and approved deadline changes (deadline_changes). Delivery is the first move into a delivery status in its history (status_events): Ready for QA or any later step (Testing completed, For client approval, Ready to merge, Post-live QA, Closed, Done) for a task, Closed for a ticket (tasks.completed_on is a fallback). ${ONTIME_COUNTS_PROGRAMME_DELIVERABLES ? "Programme deliverables (Done) and the" : "Programme deliverables are not counted for now (their statuses are not kept up). The"} Phase 1 date for programme checklists (project_phases) counts once the kickoff is confirmed (projects.kickoff_confirmed_at); Desk tickets count at their SLA resolution deadline (inbox). Not counted: cancelled items and test projects.`,
   },
   sla: {
     counts: "We meet both the response time and the resolution time.",

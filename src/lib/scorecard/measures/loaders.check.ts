@@ -164,18 +164,19 @@ async function main() {
   eq("on-time: the excused task carries the deadline change id", byId.T3?.exception_id, 77);
   eq("on-time: R17 parent TP not an item (dated child counts)", byId.TP, undefined);
   eq("on-time: cancelled, next-month, undated, filler (1000-row loop, 2300 rows) and test-project rows are not items", ["T5", "T7", "T8", "T9", "F0", "F2299"].filter((id) => byId[id]), []);
-  eq("on-time: programme deliverable counted, manual and unconfirmed not", [byId.D1?.outcome, byId.D2, byId.D3], ["good", undefined, undefined]);
+  // Task 593: programme deliverables are off in On-time (ONTIME_COUNTS_PROGRAMME_DELIVERABLES = false): none is listed.
+  eq("on-time: no programme deliverable is listed while the switch is off", [byId.D1, byId.D2, byId.D3], [undefined, undefined, undefined]);
   eq("on-time: Phase 1 checklist task judged on Phase 1's date", byId.L1?.outcome, "late");
   eq("no history: a done task uses completed_on (good) and is noted", [byId.N1?.outcome, byId.N1?.done, byId.N1?.outcome_note], ["good", "2027-01-18", "no event history"]);
   eq("no history: a done task with no completed_on falls back to updated_at (late)", [byId.N2?.outcome, byId.N2?.done, byId.N2?.outcome_note], ["late", "2027-01-25", "no event history"]);
   eq("no history: an OPEN task never uses completed_on (late, no note)", [byId.N3?.outcome, byId.N3?.done, byId.N3?.outcome_note], ["late", null, null]);
-  eq("no history: a done programme deliverable uses completed_at", [byId.D4?.outcome, byId.D4?.done, byId.D4?.outcome_note], ["good", "2027-01-20", "no event history"]);
+  eq("no history: a done programme deliverable is not listed (switch off)", byId.D4, undefined);
   eq("no history: a done Phase 1 checklist row uses completed_on", [byId.L2?.outcome, byId.L2?.outcome_note], ["good", "Phase 1 checklist; no event history"]);
   eq("on-time: inbox K1 good, K2 late, K3 late (open past deadline), K5 good, K6 good (client hold pauses), K7 good (no event history)",
     ["K1", "K2", "K3", "K5", "K6", "K7"].map((id) => byId[id]?.outcome), ["good", "late", "late", "good", "good", "good"]);
   eq("on-time: K7 notes the missing history", byId.K7?.outcome_note, "no event history");
   eq("on-time: test-customer ticket excluded", byId.K4, undefined);
-  eq("on-time: good / total", [ot.good, ot.total], [11, 20]); // 8 tasks (T1 T2 T3 C1 T6 N1 N2 N3) + 2 deliverables + 2 checklist + 8 tickets (K8, open on hold past its deadline, is a late item)
+  eq("on-time: good / total", [ot.good, ot.total], [9, 18]); // 8 tasks (T1 T2 T3 C1 T6 N1 N2 N3) + 0 deliverables (593: switch off; was 2) + 2 checklist + 8 tickets (K8, open on hold past its deadline, is a late item)
   const kinds = (k: string) => ot.attention.filter((a) => a.kind === k).map((a) => a.id).sort();
   eq("attention: R8 flag only for the undated open leaf (C2 has a dated parent)", kinds("r8_flag"), ["T8"]);
   eq("attention: unconfirmed programme kickoff", kinds("kickoff_unconfirmed"), ["P3"]);
