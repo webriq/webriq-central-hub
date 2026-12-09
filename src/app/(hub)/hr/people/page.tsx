@@ -5,7 +5,7 @@ import { loadPersonDirectory } from "@/lib/hr/avatars";
 import { MANAGER_ROLES } from "@/lib/hr/roles";
 import { getHrViewer, isManager } from "@/lib/hr/access";
 import { todayInTz } from "@/lib/hr/dates";
-import { loadAdjustments, loadAllotmentPeriods, loadEmployees, loadLeaveTypes } from "@/lib/hr/queries";
+import { loadAdjustments, loadAllotmentPeriods, loadEmployees, loadLeaveTypes, loadOverrides } from "@/lib/hr/queries";
 import { PageShell } from "../_components/page-shell";
 import { PeopleTable } from "./_people-table";
 
@@ -15,8 +15,8 @@ export default async function PeoplePage() {
   const viewer = await getHrViewer();
   if (!viewer || !isManager(viewer)) redirect(V2_ROUTES.HR);
   const today = todayInTz();
-  const [employees, types, periods, adjustments] = await Promise.all([
-    loadEmployees(), loadLeaveTypes(), loadAllotmentPeriods(), loadAdjustments(),
+  const [employees, types, periods, adjustments, overrides] = await Promise.all([
+    loadEmployees(), loadLeaveTypes(), loadAllotmentPeriods(), loadAdjustments(), loadOverrides(),
   ]);
   const directory = await loadPersonDirectory();
   const adminIds = Object.entries(directory).filter(([, d]) => (MANAGER_ROLES as readonly string[]).includes(d.role)).map(([id]) => id);
@@ -25,9 +25,9 @@ export default async function PeoplePage() {
   return (
     <PageShell
       title="People"
-      description="Choose who each person reports to — they review that person's leave requests — and enter leave already used before the Hub, so remaining credits match from day one."
+      description="Choose who each person reports to — they review that person's leave requests. Set each start date so a new hire's Paid time off is prorated, and give anyone a custom allotment."
     >
-      <PeopleTable employees={employees} adminIds={adminIds} types={types.filter((t) => t.active)} currentPeriods={current} adjustments={adjustments} />
+      <PeopleTable employees={employees} adminIds={adminIds} types={types.filter((t) => t.active)} currentPeriods={current} adjustments={adjustments} overrides={overrides} />
     </PageShell>
   );
 }

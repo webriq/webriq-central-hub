@@ -12,6 +12,8 @@ const ICONS: Record<string, LucideIcon> = {
   personal_sick_leave: HeartPulse,
 };
 
+const SOURCE_LABEL = { prorated: "Prorated", override: "Custom" } as const;
+
 function periodLabel(c: CreditSummary): string {
   if (!c.period) return "No allotment set for this period";
   const y = (d: string) => d.slice(0, 4);
@@ -30,7 +32,12 @@ function CreditRow({ c }: { c: CreditSummary }) {
           <Icon size={17} aria-hidden />
         </span>
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold text-[#0B1533]">{c.type.name}</p>
+          <p className="flex items-center gap-2 truncate text-[13px] font-semibold text-[#0B1533]">
+            {c.type.name}
+            {c.period && c.allottedSource !== "period" && (
+              <span className="rounded-full bg-[#E5F1FF] px-2 py-0.5 text-[10px] font-semibold text-[#0063D6]">{SOURCE_LABEL[c.allottedSource]}</span>
+            )}
+          </p>
           <p className="truncate font-mono text-[10.5px] text-[#5F6A88]">{periodLabel(c)}</p>
         </div>
       </div>

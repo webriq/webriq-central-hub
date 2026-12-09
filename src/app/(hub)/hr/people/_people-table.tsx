@@ -5,27 +5,31 @@ import { useRouter } from "next/navigation";
 import { Search, Users } from "lucide-react";
 import { toast } from "sonner";
 import { formatDays } from "@/lib/hr/format";
-import type { AdjustmentRow, AllotmentPeriod, EmployeeRow, LeaveTypeRow } from "@/lib/hr/types";
+import type { AdjustmentRow, AllotmentPeriod, EmployeeRow, LeaveTypeRow, OverrideRow } from "@/lib/hr/types";
+import { DateField } from "../_components/date-field";
 import { EmptyState } from "../_components/empty-state";
 import { Panel } from "../_components/page-shell";
 import { PersonAvatar } from "../_components/person-avatar";
 import { useHrMutation } from "../_components/use-hr-mutation";
 import { btn, cellClass, fieldClass, tableHeadClass } from "../_components/ui";
 import { ManagerSelect, type ManagerOption } from "./_manager-select";
+import { AllotmentOverrideModal } from "./_allotment-override-modal";
 import { OpeningUsedModal } from "./_opening-used-modal";
 
-export function PeopleTable({ employees, adminIds, types, currentPeriods, adjustments }: {
+export function PeopleTable({ employees, adminIds, types, currentPeriods, adjustments, overrides }: {
   employees: EmployeeRow[];
   /** Employee ids whose account has an admin role — the only people offered as a reporting manager. */
   adminIds: string[];
   types: LeaveTypeRow[];
   currentPeriods: AllotmentPeriod[];
   adjustments: AdjustmentRow[];
+  overrides: OverrideRow[];
 }) {
   const router = useRouter();
   const { run } = useHrMutation();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<EmployeeRow | null>(null);
+  const [allotting, setAllotting] = useState<EmployeeRow | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const shown = useMemo(() => {
@@ -50,6 +54,15 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
       .filter(Boolean)
       .join(" · ");
 
+  async function setStartDate(emp: EmployeeRow, dateHired: string) {
+    setPendingId(emp.id);
+    const res = await run("PATCH", `/api/hr/people/${emp.id}`, { dateHired });
+    setPendingId(null);
+    if (!res.ok) return toast.error(res.error ?? "Couldn't update the start date.");
+    toast.success(`Saved ${emp.full_name}'s start date`);
+    router.refresh();
+  }
+
   async function setManager(emp: EmployeeRow, managerId: string | null) {
     setPendingId(emp.id);
     const res = await run("PATCH", `/api/hr/people/${emp.id}`, { managerId });
@@ -73,13 +86,14 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
       >
         {shown.length ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] border-collapse">
+            <table className="w-full min-w-[880px] border-collapse">
               <thead>
                 <tr>
                   <th className={`${tableHeadClass} pl-[18px]`}>Employee</th>
                   <th className={tableHeadClass}>Reporting to</th>
+                  <th className={`${tableHeadClass} w-44`}>Start date</th>
                   <th className={tableHeadClass}>Used before the Hub</th>
-                  <th className={`${tableHeadClass} w-36`}><span className="sr-only">Actions</span></th>
+                  <th className={`${tableHeadClass} w-56`}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -103,8 +117,12 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
                         onChange={(id) => setManager(e, id)}
                       />
                     </td>
+                    <td className={cellClass}>
+                      <DateField id={`start-${e.id}`} value={e.date_hired ?? ""} placeholder="Not set" onChange={(v) => { if (pendingId !== e.id) void setStartDate(e, v); }} />
+                    </td>
                     <td className={`${cellClass} font-mono text-[11px] text-[#5F6A88]`}>{usedSummary(e.id) || "—"}</td>
-                    <td className={`${cellClass} text-right`}>
+                    <td className={`${cellClass} whitespace-nowrap text-right`}>
+                      <button type="button" className={`${btn.ghost} ${btn.sm} mr-2`} onClick={() => setAllotting(e)} disabled={!currentPeriods.length}>Allotments</button>
                       <button type="button" className={`${btn.ghost} ${btn.sm} whitespace-nowrap`} onClick={() => setEditing(e)} disabled={!currentPeriods.length}>Edit used days</button>
                     </td>
                   </tr>
@@ -116,8 +134,19 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
           <EmptyState icon={Users} title="No one matches that search" hint="Try a different name or department." />
         )}
       </Panel>
-      {!currentPeriods.length && <p className="text-[12px] text-[#5F6A88]">Set an allotment for the current period on Leave credits to enter used days.</p>}
+      {!currentPeriods.length && <p className="text-[12px] text-[#5F6A88]">Set an allotment for the current period on Leave credits to set allotments or used days.</p>}
 
+      {allotting && (
+        <AllotmentOverrideModal
+          key={allotting.id}
+          employee={allotting}
+          types={types}
+          periods={currentPeriods}
+          overrides={overrides.filter((o) => o.employee_id === allotting.id)}
+          onClose={() => setAllotting(null)}
+          onSaved={() => { setAllotting(null); router.refresh(); }}
+        />
+      )}
       {editing && (
         <OpeningUsedModal
           key={editing.id}

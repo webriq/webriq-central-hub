@@ -38,7 +38,19 @@ export const decisionSchema = z.object({
 
 export const noteSchema = z.object({ body: z.string().trim().min(1, "Write a note first").max(2000) });
 
-export const managerSchema = z.object({ managerId: z.string().uuid().nullable() });
+/** PATCH /api/hr/people/[id]: reporting manager and/or start date (task 659); at least one. */
+export const employeeUpdateSchema = z
+  .object({ managerId: z.string().uuid().nullable().optional(), dateHired: ymd.nullable().optional() })
+  .refine((v) => v.managerId !== undefined || v.dateHired !== undefined, "Nothing to update");
+
+export const overrideSchema = z.object({
+  employeeId: z.string().uuid(),
+  periodId: z.string().uuid(),
+  daysAllotted: z.number().min(0).max(366),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+
+export const overrideDeleteSchema = z.object({ employeeId: z.string().uuid(), periodId: z.string().uuid() });
 
 export const adjustmentSchema = z.object({
   employeeId: z.string().uuid(),
