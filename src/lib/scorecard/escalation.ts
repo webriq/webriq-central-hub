@@ -45,10 +45,59 @@ export function allHandsBusinessHoursOnly(raw: string | null | undefined): boole
  */
 export const ALL_HANDS_BUSINESS_HOURS_ONLY = allHandsBusinessHoursOnly(process.env.NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY);
 
+/** Task 588 — the thresholds riskLevel() / dueLevel() use, named so the rule text below (and the Guide) is built from the same numbers. */
+export const STALE_AFTER_BUSINESS_DAYS = 2;
+export const HIGH_RISK_WITHIN_BUSINESS_DAYS = 2;
+export const CRITICAL_WITHIN_BUSINESS_DAYS = 1;
+export const ALL_HANDS_AFTER_HOURS = 2;
+
+/** The All hands rule as shown to people for a given switch value. */
+export const allHandsWhen = (businessHoursOnly: boolean): string =>
+  businessHoursOnly
+    ? `A critical Desk ticket still unresolved ${ALL_HANDS_AFTER_HOURS} hours after it was created. Raised only Mon–Fri 07:00–19:00 Manila, not on HR holidays; one that passes ${ALL_HANDS_AFTER_HOURS} hours outside those hours raises at 07:00 when business hours next start.`
+    : `A critical Desk ticket still unresolved ${ALL_HANDS_AFTER_HOURS} hours after it was created, at any time of day.`;
+
 /** The All hands rule as shown to people (Settings, the Escalations page); follows the switch. */
-export const ALL_HANDS_WHEN = ALL_HANDS_BUSINESS_HOURS_ONLY
-  ? "A critical Desk ticket still unresolved 2 hours after it was created. Raised only Mon–Fri 07:00–19:00 Manila, not on HR holidays; one that passes 2 hours outside those hours raises at 07:00 when business hours next start."
-  : "A critical Desk ticket still unresolved 2 hours after it was created, at any time of day.";
+export const ALL_HANDS_WHEN = allHandsWhen(ALL_HANDS_BUSINESS_HOURS_ONLY);
+
+const bd = (n: number) => `${n} business day${n === 1 ? "" : "s"}`;
+/**
+ * Task 588 — the level rules in words, built from the constants above. `when` is Settings › Escalation's wording, `short` the Escalations
+ * page's, `guide` the Team Performance Guide's. "Stale" is tasks only (a ticket never goes stale in riskLevel()); a ticket is overdue past
+ * its SLA resolution deadline, a task past its committed date.
+ */
+export const ESCALATION_RULES: readonly { level: RiskLevel; label: string; when: string; short: string; guide: string }[] = [
+  {
+    level: "stale", label: "Stale",
+    when: `In progress with no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)} (tasks only).`,
+    short: `Stale: in progress with no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)}.`,
+    guide: `Stale: a task that is in progress and has had no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)}. Tasks only.`,
+  },
+  {
+    level: "high_risk", label: "High risk",
+    when: `${bd(HIGH_RISK_WITHIN_BUSINESS_DAYS)} or less to the committed date.`,
+    short: `High risk: ${bd(HIGH_RISK_WITHIN_BUSINESS_DAYS)} left to the committed date.`,
+    guide: `High risk: ${bd(HIGH_RISK_WITHIN_BUSINESS_DAYS)} or less to the committed date (for a Desk ticket, its resolution deadline).`,
+  },
+  {
+    level: "critical", label: "Critical",
+    when: `${bd(CRITICAL_WITHIN_BUSINESS_DAYS)} or less to the committed date, or due today.`,
+    short: `Critical: ${bd(CRITICAL_WITHIN_BUSINESS_DAYS)} left, or due today.`,
+    guide: `Critical: ${bd(CRITICAL_WITHIN_BUSINESS_DAYS)} or less to the committed date, or due today.`,
+  },
+  {
+    level: "overdue", label: "Overdue",
+    when: "Past the committed date. One digest per person per day while it stays overdue.",
+    short: "Overdue: past the committed date; included in the daily digest.",
+    guide: "Overdue: a task past its committed date, or a Desk ticket past its resolution deadline. Overdue items come together in one daily digest.",
+  },
+  {
+    level: "all_hands", label: "All hands",
+    when: ALL_HANDS_WHEN,
+    short: `All hands: ${ALL_HANDS_WHEN}`,
+    guide: `All hands: ${ALL_HANDS_WHEN}`,
+  },
+];
 
 const manilaMinute = (now: Date) => Math.floor((((now.getTime() + 8 * 3_600_000) % 86_400_000) + 86_400_000) % 86_400_000 / 60_000);
 
@@ -114,8 +163,8 @@ export function isRiskCleared(kind: "task" | "ticket", status: string | null | u
 function dueLevel(today: string, committed: string, holidays: ReadonlySet<string>): RiskLevel | null {
   if (today > committed) return "overdue";
   const n = businessDaysUntil(today, committed, holidays);
-  if (n <= 1) return "critical";
-  if (n <= 2) return "high_risk";
+  if (n <= CRITICAL_WITHIN_BUSINESS_DAYS) return "critical";
+  if (n <= HIGH_RISK_WITHIN_BUSINESS_DAYS) return "high_risk";
   return null;
 }
 
@@ -132,13 +181,13 @@ export function riskLevel(item: EscalationItem, now: Date, holidays: ReadonlySet
     const since = item.lastActivityAt ?? item.createdAt ?? null;
     const stale =
       item.status.toLowerCase() === "in_progress" && since != null &&
-      now.getTime() >= Date.parse(slaDeadline({ createdAt: since, value: 2, unit: "business_days", holidays }))
+      now.getTime() >= Date.parse(slaDeadline({ createdAt: since, value: STALE_AFTER_BUSINESS_DAYS, unit: "business_days", holidays }))
         ? "stale"
         : null;
     return pick([due, stale]);
   }
   const waitingOnClient = (item.holdReason ?? "").toLowerCase() === "waiting_on_client" && item.status.toLowerCase() === "on_hold";
-  const allHands = toSlaSeverity("inbox", item.priority) === "critical" && !waitingOnClient && now.getTime() >= Date.parse(item.createdAt) + 2 * 3_600_000 ? "all_hands" : null;
+  const allHands = toSlaSeverity("inbox", item.priority) === "critical" && !waitingOnClient && now.getTime() >= Date.parse(item.createdAt) + ALL_HANDS_AFTER_HOURS * 3_600_000 ? "all_hands" : null;
   let due: RiskLevel | null = null;
   if (item.resolutionDeadline) {
     due = now.getTime() > Date.parse(item.resolutionDeadline) ? "overdue" : dueLevel(today, manilaDate(item.resolutionDeadline), holidays);

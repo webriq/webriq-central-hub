@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { SharePicker, type SharePerson, type ShareRoleOption, type ShareSelection } from "@/components/share-picker";
 import { neverReaches } from "@/lib/escalation/list";
 import type { Channel, EmailMode, RecipientRole, Rule } from "@/lib/escalation/plan";
-import { ALL_HANDS_WHEN, type RiskLevel } from "@/lib/scorecard/escalation";
+import { ESCALATION_RULES, type RiskLevel } from "@/lib/scorecard/escalation";
 
 // Task 524 — Settings › Escalation: who is told at each risk level (recipient roles + named people through the Share Picker, channels,
 // on/off) and the run settings (go-live date, email mode, send cap). Every change PATCHes /api/v2/settings/escalation-rules at once.
@@ -14,13 +14,7 @@ import { ALL_HANDS_WHEN, type RiskLevel } from "@/lib/scorecard/escalation";
 export type RuleRow = Rule;
 export type SettingsRow = { go_live_date: string | null; email_mode: EmailMode; email_send_cap: number };
 
-const LEVELS: { level: RiskLevel; label: string; when: string }[] = [
-  { level: "stale", label: "Stale", when: "In progress with no time log, comment or status change for 2 business days (tasks only)." },
-  { level: "high_risk", label: "High risk", when: "2 business days or less to the committed date." },
-  { level: "critical", label: "Critical", when: "1 business day or less to the committed date, or due today." },
-  { level: "overdue", label: "Overdue", when: "Past the committed date. One digest per person per day while it stays overdue." },
-  { level: "all_hands", label: "All hands", when: ALL_HANDS_WHEN },
-];
+const LEVELS = ESCALATION_RULES; // task 588: the rule text is built from the thresholds the run uses
 const ROLE_OPTIONS: ShareRoleOption[] = [
   { value: "assignees", label: "Assignees" },
   { value: "assigned_pm", label: "Assigned PMs" },

@@ -4,7 +4,7 @@ import { BookOpen } from "lucide-react";
 import { SectionCard } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
 import { MEASURES, MINIMUM_SCORE, TARGET_SCORE } from "@/lib/scorecard/score";
-import { MEASURE_COPY } from "../_lib/measure-copy";
+import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "../_lib/measure-copy";
 import { requirePerformanceViewer } from "../_lib/page-guard";
 
 export const metadata: Metadata = { title: "How the score works · Team Performance" };
@@ -15,15 +15,6 @@ export const dynamic = "force-dynamic";
 // Measure copy is shared with the measure pages (526) through _lib/measure-copy.ts. D8: no money amounts.
 const RULES_WIKI_PAGE_ID: string | null = null;
 const WIKI_TITLE = "How the team score works";
-
-const TARGET_TEXT: Record<string, string> = {
-  ontime: "90% on time",
-  sla: "95% within SLA",
-  firstpass: "90% accepted first time",
-  rework: "Under 10% reworked",
-  process: "90% pass the spot-check",
-  improve: "3 verified a quarter",
-};
 
 export default async function PerformanceRulesPage() {
   await requirePerformanceViewer();
@@ -56,7 +47,7 @@ export default async function PerformanceRulesPage() {
             <section key={m.key} id={m.key} aria-labelledby={`rules-${m.key}`} className="scroll-mt-20 rounded-xl border border-slate-200 bg-white shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
                 <h2 id={`rules-${m.key}`} className="text-[14px] font-semibold text-slate-900">{m.label}</h2>
-                <span className="text-[12px] text-slate-500">{m.weight} points · target {TARGET_TEXT[m.key]}</span>
+                <span className="text-[12px] text-slate-500">{m.weight} points · target {MEASURE_TARGET_TEXT[m.key]}</span>
               </div>
               <div className="grid gap-4 p-5 text-[13px] text-slate-700 min-[560px]:grid-cols-2">
                 <div>
