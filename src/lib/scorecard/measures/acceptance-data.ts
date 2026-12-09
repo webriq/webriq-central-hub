@@ -1,9 +1,8 @@
 import { adminClient } from "@/lib/supabase/admin";
-import { buildItemHref } from "@/lib/projects/deep-links";
 import { manilaDate } from "../deadline";
 import { fetchAll, fetchByIds } from "../paginate";
 import type { AcceptanceOutcome, ReturnReason } from "../acceptance";
-import { loadProjects, projectHref } from "./data";
+import { itemHref, loadProjects } from "./data";
 import { scopeQuarterOf } from "../project-scope";
 import type { MeasurePeriod } from "./types";
 
@@ -70,7 +69,7 @@ export async function loadReviews(period: MeasurePeriod): Promise<ReviewRow[]> {
       title: e.title,
       project: p.name,
       project_id: e.project_id,
-      href: buildItemHref(projectHref(p), r.entity_type, e.display_id),
+      href: itemHref(p, r.entity_type, e.display_id),
     });
   }
   return rows;

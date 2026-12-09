@@ -1,8 +1,7 @@
 import { adminClient } from "@/lib/supabase/admin";
-import { buildItemHref } from "@/lib/projects/deep-links";
 import { fetchAll, fetchByIds } from "../paginate";
 import { FOR_CLIENT_APPROVAL } from "../acceptance";
-import { loadProjects, projectHref } from "./data";
+import { itemHref, loadProjects } from "./data";
 
 // Task 523 — "Client outcomes to record": exits from for_client_approval (status_events, 217) that have no acceptance_reviews row yet
 // (a developer moved the work, or the outcome was not required yet). Team-wide and newest first; the route limits the rows per viewer
@@ -80,7 +79,7 @@ export async function loadMissingOutcomes(sinceIso?: string): Promise<MissingOut
     out.push({
       exit_event_id: e.id, type: e.entity_type === "ticket" ? "ticket" : "task", id: e.entity_id, display_id: ent.display_id, title: ent.title, project: p.name,
       project_id: ent.project_id, moved_by: e.actor_id ? names.get(e.actor_id) ?? null : null, moved_at: e.at, to_status: e.to_status,
-      href: buildItemHref(projectHref(p), e.entity_type === "ticket" ? "ticket" : "task", ent.display_id), owner_ids: owners.get(ent.project_id) ?? [],
+      href: itemHref(p, e.entity_type === "ticket" ? "ticket" : "task", ent.display_id), owner_ids: owners.get(ent.project_id) ?? [],
     });
   }
   return out.sort((a, b) => b.exit_event_id - a.exit_event_id);

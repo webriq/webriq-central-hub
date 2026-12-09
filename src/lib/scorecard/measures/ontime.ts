@@ -5,7 +5,7 @@ import { manilaDate } from "../deadline";
 import { deliveryOf, itemsFromTree, ONTIME_COUNTS_PROGRAMME_DELIVERABLES, judgeOnTime, r8Actionable, r8Flags, type StatusEventLite, type TreeRow } from "../ontime";
 import { fetchAll, fetchByIds, guardUnavailable } from "../paginate";
 import {
-  committedWithException, inboxHref, loadDeadlineChanges, loadProjects, loadStatusEvents, projectHref, taskHref, type ProjectInfo,
+  checklistHref, committedWithException, inboxHref, loadDeadlineChanges, loadProjects, loadStatusEvents, projectHref, taskHref, type ProjectInfo,
 } from "./data";
 import { loadTicketFacts, type TicketFacts } from "./inbox-facts";
 import type { AttentionCandidate, MeasureItem, MeasurePeriod, MeasureResult } from "./types";
@@ -122,7 +122,7 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
       const verdict = judgeOnTime(committed, delivered, asOf);
       if (verdict !== "good" && verdict !== "late") continue;
       const p = projects.get(c.project_id);
-      add({ type: "task", id: c.id, display_id: c.display_id, title: c.title, project: p?.name ?? null, project_id: c.project_id, committed, done: delivered ? manilaDate(delivered) : null, outcome: verdict, outcome_note: noHistory ? `Phase 1 checklist; ${NO_HISTORY}` : "Phase 1 checklist", exception_id, href: taskHref(p, c.display_id) });
+      add({ type: "task", id: c.id, display_id: c.display_id, title: c.title, project: p?.name ?? null, project_id: c.project_id, committed, done: delivered ? manilaDate(delivered) : null, outcome: verdict, outcome_note: noHistory ? `Phase 1 checklist; ${NO_HISTORY}` : "Phase 1 checklist", exception_id, href: checklistHref(p) });
     }
 
     // ── Desk Inbox tickets (D2): committed = the resolution deadline as it stands at the first close ──────────────────

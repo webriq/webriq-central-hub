@@ -2,7 +2,7 @@ import { loadProjectScope } from "../project-scope-data";
 import { countsProject } from "../project-scope";
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope, notInList } from "@/lib/test-data";
-import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
+import { buildChecklistHref, buildItemHrefOrProject, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import { committedDate, type DeadlineChangeRow } from "../deadline";
 import { fetchAll, fetchByIds } from "../paginate";
@@ -106,8 +106,16 @@ export async function loadHolidaySet(fromDate: string, toDate: string): Promise<
   return new Set(rows.map((r) => r.holiday_date));
 }
 
+// Task 599: a task without a display id (or a project page we can't build an item link for) falls back to the project link.
 export function taskHref(p: ProjectInfo | undefined, displayId: string | null) {
-  return p ? buildItemHref(buildProjectHref({ projectDisplayId: p.display_id, isLegacy: p.legacy }), "task", displayId) : null;
+  return itemHref(p, "task", displayId);
+}
+export function itemHref(p: ProjectInfo | undefined, kind: "task" | "ticket", displayId: string | null) {
+  return p ? buildItemHrefOrProject(buildProjectHref({ projectDisplayId: p.display_id, isLegacy: p.legacy }), kind, displayId) : null;
+}
+/** A Phase 1 checklist item has no task page: link to the project's Checklist tab. */
+export function checklistHref(p: ProjectInfo | undefined) {
+  return p ? buildChecklistHref(buildProjectHref({ projectDisplayId: p.display_id, isLegacy: p.legacy }), p.legacy) : null;
 }
 export function projectHref(p: ProjectInfo | undefined) {
   return p ? buildProjectHref({ projectDisplayId: p.display_id, isLegacy: p.legacy }) : null;
