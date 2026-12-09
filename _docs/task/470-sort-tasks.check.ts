@@ -10,7 +10,7 @@ assert.equal(titles(sortTasks(list, "title", "desc")), "cba");
 assert.equal(titles(sortTasks(list, "status", "asc")), "acb", "open < in_progress < closed");
 assert.equal(titles(sortTasks(list, "priority", "asc")), "acb", "critical < high < low");
 assert.equal(titles(sortTasks(list, "due_date", "asc")), "cba", "null due date sorts last");
-assert.equal(titles(sortTasks(list, "due_date", "desc")), "abc");
+assert.equal(titles(sortTasks(list, "due_date", "desc")), "bca", "task 587: undated last on desc too");
 assert.equal(titles(sortTasks([t("x", "Open", "normal", null), t("y", "closed", "normal", null)], "status", "desc", (s) => s.toLowerCase())), "yx", "normalize applied");
 assert.equal(titles(list), "bac", "input not mutated");
 

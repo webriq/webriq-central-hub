@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { Decisions, Entity, Finding, MergePlan, Resolution } from "@/lib/projects/merge/types";
 import { AssistantLine, HeadsUpList, btnGhost } from "./_merge-bits";
+import { STATUS_LABEL, type TaskStatus } from "@/app/(hub)/projects-old/_pm-shared";
 
 const SECTIONS: { entity: Entity; label: string }[] = [
   { entity: "task", label: "Tasks" },
@@ -65,7 +66,8 @@ export function StepReview({ plan, decisions, setDecisions, narration }: { plan:
             <tbody>
               {plan.statusDiff.map((s) => (
                 <tr key={s.status} className="border-t border-[#EDF0F7]">
-                  <td className="px-4 py-2 text-[#3A4565]">{s.status.replace(/_/g, " ")}</td>
+                  {/* Exact key only (no normalising): each raw value is its own row, so two must never read the same. */}
+                  <td className="px-4 py-2 text-[#3A4565]">{STATUS_LABEL[s.status as TaskStatus] ?? s.status.replace(/_/g, " ")}</td>
                   <td className="px-4 py-2 text-right font-mono">{s.source}</td>
                   <td className="px-4 py-2 text-right font-mono">{s.target}</td>
                 </tr>

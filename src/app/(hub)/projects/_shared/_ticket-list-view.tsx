@@ -12,13 +12,16 @@ import {
 } from "@/app/(hub)/projects-old/_pm-shared";
 import { getTicketEditPermission, ticketAssigneeIds } from "@/lib/tickets/permissions";
 import { compareDueDate } from "@/lib/tasks/task-sort";
+import { SortIndicator } from "@/components/list-filters/sort-indicator";
+import { cn } from "@/lib/utils";
 import { AttachmentIndicator } from "./_attachment-indicator";
 import { CopyLinkButton } from "./_copy-link-button";
 import { TaskTimerButton } from "./_task-timer-button";
 import { AssigneeMultiSelect } from "./_assignee-multi-select";
 import { usePermissions } from "@/components/permissions-provider";
 
-export type TicketSortKey = "title" | "status" | "severity" | "due_date";
+// Task 589 — "status_alpha" = Status A–Z by label (the column header); "status" stays the pipeline order (default).
+export type TicketSortKey = "title" | "status" | "status_alpha" | "severity" | "due_date";
 export type TicketSortDir = "asc" | "desc";
 
 const SEVERITY_ORDER: Record<string, number> = { "Show stopper": 0, "Critical": 1, "Major": 2, "Minor": 3, "None": 4 };
@@ -113,6 +116,7 @@ export default function TicketListView({
     let cmp = 0;
     if (sortKey === "title")         cmp = a.title.localeCompare(b.title);
     else if (sortKey === "status")   cmp = (STATUS_ORDER[normalizeStatus(a.status)] ?? 0) - (STATUS_ORDER[normalizeStatus(b.status)] ?? 0);
+    else if (sortKey === "status_alpha") cmp = normalizeStatus(a.status).localeCompare(normalizeStatus(b.status));
     else if (sortKey === "severity") cmp = (SEVERITY_ORDER[normalizeSeverity(a.severity)] ?? 4) - (SEVERITY_ORDER[normalizeSeverity(b.severity)] ?? 4);
     return cmp * dir;
   });
@@ -252,7 +256,7 @@ export default function TicketListView({
               className="w-3.5 h-3.5 rounded border-[#A8B0C8] cursor-pointer accent-[#007BFF] disabled:cursor-not-allowed disabled:opacity-40"
             />
             <SortHeader label="Ticket Name" active={sortKey === "title"} dir={sortDir} onClick={() => onToggleSort("title")} />
-            <SortHeader label="Status" active={sortKey === "status"} dir={sortDir} onClick={() => onToggleSort("status")} />
+            <SortHeader label="Status" active={sortKey === "status" || sortKey === "status_alpha"} dir={sortDir} onClick={() => onToggleSort("status_alpha")} />
             <span className="flex items-center gap-1 text-[11px] font-semibold text-[#5F6A88] uppercase tracking-wide">
               <Users size={11} /> Assignee
             </span>
@@ -384,11 +388,16 @@ function SortHeader({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className="flex items-center gap-1 text-[11px] font-semibold text-[#5F6A88] uppercase tracking-wide hover:text-[#0B1533] cursor-pointer transition-colors"
+      className={cn(
+        "group flex items-center gap-1 rounded text-[11px] font-semibold text-[#5F6A88] uppercase tracking-wide hover:text-[#0B1533] cursor-pointer transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40",
+        active && "text-[#0B1533]",
+      )}
     >
       {label}
-      {active && <span className="text-[9px]">{dir === "asc" ? "▲" : "▼"}</span>}
+      <SortIndicator active={active} dir={dir} />
     </button>
   );
 }

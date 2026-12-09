@@ -71,7 +71,8 @@ export function useTaskFilters(tasks: Task[], tasklists: Tasklist[], milestones:
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    else { setSortKey(key); setSortDir("asc"); }
+    // Task 589 — logged hours start at "most first"; every other column starts ascending.
+    else { setSortKey(key); setSortDir(key === "hours" ? "desc" : "asc"); }
   }
 
   // ─── Collapse / expand all — phases (`phase:<id>`) and task lists ─────────

@@ -10,8 +10,10 @@ import {
 import { ticketAssigneeIds } from "@/lib/tickets/permissions";
 import { AssigneeMultiSelect, type AssigneeMember } from "@/app/(hub)/projects/_shared/_assignee-multi-select";
 import { STATUS_FILTER_OPTIONS } from "./_status-filter";
-import { DueSortHeader } from "@/components/list-filters/due-sort-header";
-import type { DueSort } from "@/lib/list-filters/sort";
+import { ListSortHeader } from "@/components/list-filters/list-sort-header";
+import type { ListSort } from "@/lib/list-filters/sort";
+
+const HEADER_TEXT = "text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]";
 import type { FiledIssueListItem } from "./_filed-issues-index";
 
 // Task 363 — row rendering for the Desk > Tickets tab. Status, assignees, and severity (task 383)
@@ -64,8 +66,8 @@ export function FiledIssuesTable({
   allMembers,
   onUpdate,
   stickyTop,
-  dueSort,
-  onDueSort,
+  sort,
+  onSort,
 }: {
   issues: FiledIssueListItem[];
   allMembers: AssigneeMember[];
@@ -74,9 +76,9 @@ export function FiledIssuesTable({
   // page header above, so this table's column-header row sticks flush beneath it instead of
   // either overlapping it or scrolling away (task 383 follow-up).
   stickyTop: number;
-  // Task 587 — Due date header sort; the parent owns the URL (`?sort=`).
-  dueSort: DueSort | null;
-  onDueSort: (next: DueSort | null) => void;
+  // Tasks 587/589 — header sorts; the parent owns the URL (`?sort=`).
+  sort: ListSort | null;
+  onSort: (next: ListSort | null) => void;
 }) {
   // Task 383 follow-up — a sticky header nested inside the same `overflow-x-auto` wrapper as the
   // rows doesn't actually stick: per the CSS overflow spec, `overflow-x: auto` computes
@@ -123,18 +125,16 @@ export function FiledIssuesTable({
         className="sticky z-10 overflow-x-auto no-scrollbar bg-[#FAFBFE] rounded-t-[14px]"
       >
         <div className={`grid ${GRID_COLS} items-center gap-3 px-5 py-2.5 border-b border-[#EDF0F7]`}>
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Ticket</span>
+          {/* Tasks 587/589 — a div grid (no table/row roles), so each sort button's aria-label carries the order, not aria-sort. */}
+          <span><ListSortHeader sortKey="title" sort={sort} onSort={onSort} label="Ticket" className={HEADER_TEXT} /></span>
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Origin</span>
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Project</span>
+          <span><ListSortHeader sortKey="project" sort={sort} onSort={onSort} label="Project" className={HEADER_TEXT} /></span>
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Assignees</span>
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Status</span>
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Severity</span>
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Responded</span>
-          {/* Task 587 — a div grid (no table/row roles), so the order lives in the button's aria-label, not aria-sort. */}
-          <span>
-            <DueSortHeader sort={dueSort} onSort={onDueSort} className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]" />
-          </span>
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Created</span>
+          <span><ListSortHeader sortKey="status" sort={sort} onSort={onSort} label="Status" className={HEADER_TEXT} /></span>
+          <span><ListSortHeader sortKey="severity" sort={sort} onSort={onSort} label="Severity" className={HEADER_TEXT} /></span>
+          <span><ListSortHeader sortKey="responded" sort={sort} onSort={onSort} label="Responded" className={HEADER_TEXT} /></span>
+          <span><ListSortHeader sortKey="due" sort={sort} onSort={onSort} label="Due date" className={HEADER_TEXT} /></span>
+          <span><ListSortHeader sortKey="created" sort={sort} onSort={onSort} label="Created" className={HEADER_TEXT} /></span>
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Logged</span>
         </div>
       </div>

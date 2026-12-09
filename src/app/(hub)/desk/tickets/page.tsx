@@ -6,7 +6,8 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import FiledIssuesIndex, { type PaginationMeta, type FiledIssueListItem } from "./_filed-issues-index";
 import { parseStatusFilterParam, ALL_STATUS_VALUES } from "./_status-filter";
 import { applyListFilters, hasListFilters, parseListFilters, toDateKey, type ListFilterQuery } from "@/lib/list-filters/params";
-import { parseDueSort } from "@/lib/list-filters/sort";
+import { TICKET_SORT_KEYS, parseListSort } from "@/lib/list-filters/sort";
+import { orderBySpec, withRankFallback, type SortColumns } from "@/lib/list-filters/apply-sort";
 import { deskCan } from "@/lib/desk/permissions";
 import { loadTicketHours } from "@/lib/tickets/hours-totals";
 
@@ -24,6 +25,14 @@ import { loadTicketHours } from "@/lib/tickets/hours-totals";
 // This is a *different* route than `/desk/inbox` (the renamed old `/desk/tickets`, itself
 // renamed from "Mailbox" per user preference) — no shared query logic, no shared components
 // beyond the page-shell pattern itself.
+// Task 589 — the DB column(s) behind each Tickets header sort (`severity_rank`: migration 232; Responded = the
+// origin Inbox thread's first response, a to-one embed through `source_inbox_id`). Status is A–Z (user decision):
+// the stored values sort in the same order as their labels, and the collation ignores case.
+const TICKET_SORT_COLUMNS: SortColumns = {
+  title: ["title"], project: ["projects(name)"], status: ["status"], severity: ["severity_rank"],
+  responded: ["inbox(first_response_at)"], due: ["due_date", "due_time"],
+};
+
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Desk · Tickets" };
 
@@ -106,8 +115,8 @@ export default async function DeskFiledIssuesPage({
   // `ticketAssigneeIds()`: the `assignees` array, falling back to the legacy `assignee_id`.
   const listFilters = parseListFilters(params);
   const today = toDateKey(new Date());
-  // Task 587 — `?sort=due_asc|due_desc` (Due date header): due date, then due time; undated last.
-  const dueSort = parseDueSort(params.sort);
+  // Tasks 587/589 — `?sort=<key>_<dir>` header sorts; nulls last either way.
+  const listSort = parseListSort(params.sort, TICKET_SORT_KEYS);
 
   // Task 383 — the same status/search predicates apply to the main listing and both origin
   // counts below; reapplying them via this helper (structural-typed over `.eq`/`.in`/`.or`) keeps
@@ -131,24 +140,23 @@ export default async function DeskFiledIssuesPage({
 
   // Task 383 — no longer Inbox-only; manually-created tickets (`source_inbox_id IS NULL`) now
   // list here too, distinguished by the Origin column and the two counts below.
-  let issuesQuery = applyTicketFilters(
-    supabase
-      .from("tickets")
-      .select(
-        "id, title, display_id, status, severity, assignees, assignee_id, due_date, due_time, created_at, source_inbox_id, projects(project_id, external_project_id, name), inbox(id, ticket_id, subject, first_response_at)",
-        { count: "exact" }
-      )
-  );
-  if (dueSort) {
-    const ascending = dueSort === "due_asc";
-    issuesQuery = issuesQuery
-      .order("due_date", { ascending, nullsFirst: false })
-      .order("due_time", { ascending, nullsFirst: false });
-  }
-  issuesQuery = issuesQuery.order("created_at", { ascending: false });
+  // Only the listing orders (and so only it can need migration 232's rank fallback); the counts don't.
+  const listIssues = (sort: typeof listSort) =>
+    orderBySpec(
+      applyTicketFilters(
+        supabase
+          .from("tickets")
+          .select(
+            "id, title, display_id, status, severity, assignees, assignee_id, due_date, due_time, created_at, source_inbox_id, projects(project_id, external_project_id, name), inbox(id, ticket_id, subject, first_response_at)",
+            { count: "exact" }
+          )
+      ),
+      sort,
+      TICKET_SORT_COLUMNS,
+    ).range(from, to);
 
   const [issuesRes, inboxCountRes, manualCountRes] = await Promise.all([
-    issuesQuery.range(from, to),
+    withRankFallback(listSort, listIssues),
     applyTicketFilters(
       supabase.from("tickets").select("id", { count: "exact", head: true })
     ).not("source_inbox_id", "is", null),
