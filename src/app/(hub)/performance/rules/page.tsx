@@ -63,6 +63,10 @@ export default async function PerformanceRulesPage() {
                   <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">How the points work</h3>
                   <p className="mt-1">{c.howPoints}</p>
                 </div>
+                <div className="min-[560px]:col-span-2">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Data used</h3>
+                  <p className="mt-1">{c.dataUsed}</p>
+                </div>
               </div>
             </section>
           );

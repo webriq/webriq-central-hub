@@ -66,6 +66,10 @@ const bd = (n: number) => `${n} business day${n === 1 ? "" : "s"}`;
  * page's, `guide` the Team Performance Guide's. "Stale" is tasks only (a ticket never goes stale in riskLevel()); a ticket is overdue past
  * its SLA resolution deadline, a task past its committed date.
  */
+/** Task 591 — the data the escalation levels read (checked against escalation/run.ts), shown in the Guide. */
+export const ESCALATION_DATA_USED =
+  "A task's committed date (its due date after approved changes: tasks.due_date, baseline_due_date, deadline_changes). For Stale, its last time log, comment or status change (time_logs.date_logged, task_comments.created_at, status_events). For a Desk ticket, its SLA resolution deadline, priority, created time and hold reason (inbox.priority, created_at, status, hold_reason, with sla_policies). HR holidays set the business days (hr_holidays). Only items due on or after the go-live date escalate (escalation_settings.go_live_date). The level is kept on the item (tasks.risk_level, inbox.risk_level).";
+
 export const ESCALATION_RULES: readonly { level: RiskLevel; label: string; when: string; short: string; guide: string }[] = [
   {
     level: "stale", label: "Stale",

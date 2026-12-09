@@ -1,7 +1,7 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/guide-content.check.ts"
 import assert from "node:assert/strict";
-import { MEASURES, MINIMUM_SCORE, TARGET_SCORE, WATCH_SCORE, PROVISIONAL_BUSINESS_DAYS } from "@/lib/scorecard/score";
-import { ESCALATION_RULES } from "@/lib/scorecard/escalation";
+import { MEASURES, MINIMUM_SCORE, SCORECARD_CACHE_SECONDS, TARGET_SCORE, WATCH_SCORE, PROVISIONAL_BUSINESS_DAYS } from "@/lib/scorecard/score";
+import { ESCALATION_DATA_USED, ESCALATION_RULES } from "@/lib/scorecard/escalation";
 import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
 import { GUIDE, IMAGE_KEY_RE, guideImageKeys, guideProblems, imagePath, stepAlt, type GuideWalkthrough } from "./guide-content";
 
@@ -30,6 +30,8 @@ ok("task 588: one step per measure, with its weight, target and how the points w
     assert.ok(t.includes(`${m.weight} points`), m.key);
     assert.ok(t.toLowerCase().includes(MEASURE_TARGET_TEXT[m.key].toLowerCase()), m.key);
     assert.ok(t.includes(MEASURE_COPY[m.key].howPoints), m.key);
+    assert.ok(t.includes(`Data used: ${MEASURE_COPY[m.key].dataUsed}`), m.key);
+    assert.ok(MEASURE_COPY[m.key].dataUsed.includes("("), `${m.key}: table.column in parentheses`);
   });
   assert.equal(MEASURES.reduce((s, m) => s + m.weight, 0), 100);
 });
@@ -42,6 +44,8 @@ ok("task 588: the total, periods and escalation steps name the constants", () =>
   for (const r of ESCALATION_RULES) assert.ok(esc.includes(r.guide), r.level);
   assert.ok(esc.includes("2 business days") && esc.includes("1 business day") && esc.includes("2 hours"));
   assert.ok(esc.includes("alerted once"));
+  assert.ok(esc.includes(`Data used: ${ESCALATION_DATA_USED}`));
+  assert.ok(total.includes(`every ${SCORECARD_CACHE_SECONDS / 60} minutes`) && total.includes("daily snapshot"));
 });
 ok("task 588: the escalation walkthrough no longer restates the level rules", () => {
   const t = GUIDE.find((x) => x.id === "escalation")!.steps[0].text;
