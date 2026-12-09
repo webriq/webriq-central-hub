@@ -4958,6 +4958,34 @@ export interface Database {
         Update: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; ticket_pm_fallback?: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids?: string[]; updated_at?: string; updated_by?: string | null };
         Relationships: [];
       };
+      // Task 596 — migration 235 (AI triage of incoming Desk email). WRITTEN, NOT APPLIED: code degrades on 42P01.
+      desk_triage_settings: {
+        Row: { id: boolean; mode: "off" | "dry_run" | "live"; nonticket_threshold: number; updated_by: string | null; updated_at: string };
+        Insert: { id?: boolean; mode?: "off" | "dry_run" | "live"; nonticket_threshold?: number; updated_by?: string | null; updated_at?: string };
+        Update: { id?: boolean; mode?: "off" | "dry_run" | "live"; nonticket_threshold?: number; updated_by?: string | null; updated_at?: string };
+        Relationships: [];
+      };
+      inbox_triage: {
+        Row: {
+          inbox_id: string; ticket: "TICKET" | "NON_TICKET"; reason: string | null; severity: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
+          mood: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE"; evidence: Json; confidence: number; model: string | null; mode: "dry_run" | "live";
+          applied: boolean; would_alert: boolean; alerted_at: string | null; classified_at: string;
+          mood_current: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE" | null; mood_override_by: string | null; mood_override_at: string | null;
+        };
+        Insert: {
+          inbox_id: string; ticket: "TICKET" | "NON_TICKET"; reason?: string | null; severity?: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
+          mood: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE"; evidence?: Json; confidence: number; model?: string | null; mode: "dry_run" | "live";
+          applied?: boolean; would_alert?: boolean; alerted_at?: string | null; classified_at?: string;
+          mood_current?: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE" | null; mood_override_by?: string | null; mood_override_at?: string | null;
+        };
+        Update: {
+          inbox_id?: string; ticket?: "TICKET" | "NON_TICKET"; reason?: string | null; severity?: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
+          mood?: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE"; evidence?: Json; confidence?: number; model?: string | null; mode?: "dry_run" | "live";
+          applied?: boolean; would_alert?: boolean; alerted_at?: string | null; classified_at?: string;
+          mood_current?: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE" | null; mood_override_by?: string | null; mood_override_at?: string | null;
+        };
+        Relationships: [];
+      };
       escalation_log: {
         Row: {
           id: number; run_at: string; scope: "daily" | "allhands"; kind: "raise" | "digest" | "email" | "cap_exceeded" | "run";

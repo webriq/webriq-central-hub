@@ -14,6 +14,8 @@ import { ProjectScopeEditor } from "../performance/_components/project-scope-edi
 import { RolePermissions, type GridValues, type HistoryEntry } from "./_role-permissions";
 import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/lib/permissions/load";
 import type { Scope } from "@/lib/permissions/catalog";
+import { DeskTriage } from "./_desk-triage";
+import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseThreshold, type TriageMode } from "@/lib/desk/triage";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -40,6 +42,7 @@ export default async function SettingsPage() {
   const [grid, rlsDone] = viewer.isAdmin ? await Promise.all([loadRolePermissions(), rlsConvertedAreas()]) : [null, { projects: false, customers: false, desk: false, tasks: false, tickets: false }];
 
   const escalation = viewer.isAdmin ? await loadEscalation() : null;
+  const triage = viewer.isAdmin ? await loadDeskTriage() : null;
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">
@@ -57,6 +60,7 @@ export default async function SettingsPage() {
       {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} rlsConverted={rlsDone} />}
       {escalation && <EscalationRules rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} fallbackReady={escalation.fallbackReady} missingText="Migration 228 (escalation) is not applied yet." />}
       {viewer.isAdmin && <ProjectScopeEditor canEdit />}
+      {triage && <DeskTriage initial={triage.settings} migrated={triage.migrated} missingText="Migration 235 (email triage) is not applied yet." />}
       {viewer.isAdmin && <StackShiftTools />}
     </div>
   );
@@ -185,4 +189,15 @@ async function loadEscalation(): Promise<{ rules: RuleRow[]; settings: SettingsR
       id: p.id, name: p.full_name ?? "Unnamed user", role: SHARE_ROLE[p.role]?.role ?? p.role, roleLabel: SHARE_ROLE[p.role]?.label ?? p.role, avatarUrl: p.avatar_url,
     })),
   };
+}
+
+// Task 596 — Desk triage switch (admins only). Session client: desk_triage_settings is readable by staff with desk.view_inbox (migration 235 RLS).
+async function loadDeskTriage(): Promise<{ settings: { mode: TriageMode; threshold: number }; migrated: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("desk_triage_settings").select("mode, nonticket_threshold").maybeSingle();
+  if (error) {
+    if (!isTriageMissing(error)) console.warn("[settings] desk triage read failed:", error.message);
+    return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD }, migrated: false };
+  }
+  return { settings: { mode: parseMode(data?.mode), threshold: parseThreshold(data?.nonticket_threshold) }, migrated: true };
 }

@@ -1,4 +1,5 @@
 import { TicketKindPill, TicketTypeSelect } from "./_ticket-type-select";
+import { RowMoodPill } from "./_mood-pill";
 import type { TicketKind } from "@/lib/desk/ticket-kind";
 import Link from "next/link";
 import { RiskChip } from "@/components/risk-chip";
@@ -111,6 +112,7 @@ export function InboxTable({
               </span>
             )}
             {t.ticketKind && <TicketKindPill kind={t.ticketKind} />}
+            <RowMoodPill triage={t.triage} />
             {t.duplicateOf && (
               <Link
                 href={`/desk/inbox/${t.duplicateOf.inboxId}`}

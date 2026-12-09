@@ -18,6 +18,14 @@ import { parseSupportFormEmail, buildSupportFormBody } from "@/lib/email/support
 import { subjectsMatch } from "@/lib/email/subject";
 import { pollSentFolder, type SentPollResult } from "@/lib/email/sent-ingest";
 import { notifyCustomerTicketCreated } from "@/lib/desk/customer-view-access";
+import { DEFAULT_THRESHOLD } from "@/lib/desk/triage";
+import {
+  alertMood, createTriageBudget, loadTriageSettings, logTriageCall, recordTriage, triageNewThread,
+  type ThreadTriage, type TriageBudget, type TriageSettings,
+} from "@/lib/desk/triage-server";
+
+// Task 596 — the AI triage of new threads adds model calls (8 s cap each, 60 s per run, then fail open), so give the poll room.
+export const maxDuration = 120;
 
 const CURSOR_ID = "helpdesk";
 // Fallback thread match (task 327): how far back to look for a same-sender/same-subject ticket
@@ -25,6 +33,7 @@ const CURSOR_ID = "helpdesk";
 const THREAD_MATCH_LOOKBACK_DAYS = 180;
 
 type ProcessOutcome = "ingested" | "skipped" | "duplicate";
+type TriageContext = { settings: TriageSettings; budget: TriageBudget };
 
 export async function POST(req: NextRequest) {
   const cronSecret = process.env.CRONJOB_SECRET_KEY;
@@ -65,12 +74,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to list messages" }, { status: 502 });
   }
 
+  // Task 596 — read once per run; missing migration 235 or any error → off (exactly the pre-596 behaviour).
+  const triage: TriageContext = {
+    settings: messages.length ? await loadTriageSettings() : { mode: "off", threshold: DEFAULT_THRESHOLD },
+    budget: createTriageBudget(),
+  };
+
   let processed = 0;
   let skipped = 0;
   let failed = 0;
   for (const summary of messages) {
     try {
-      const outcome = await processMessage(summary);
+      const outcome = await processMessage(summary, triage);
       // Advance the cursor only after a successful process — a failure leaves it in place so
       // the next poll retries this message. email_message_id dedupe (below) makes that safe.
       // A filtered-out ("skipped") message still advances the cursor: it is intentionally
@@ -104,7 +119,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ polled: messages.length, processed, skipped, failed, sent });
 }
 
-async function processMessage(summary: ZohoMailMessageSummary): Promise<ProcessOutcome> {
+async function processMessage(summary: ZohoMailMessageSummary, triageCtx: TriageContext): Promise<ProcessOutcome> {
   // adminClient used throughout — this is a cron-triggered route with no user session, same
   // exception as (public) onboarding routes / the Zoho Desk webhook listener per CLAUDE.md.
 
@@ -156,6 +171,8 @@ async function processMessage(summary: ZohoMailMessageSummary): Promise<ProcessO
   // Status of a pre-existing ticket this message was matched onto (null when we create a new
   // ticket) — drives the closed -> open reopen below.
   let matchedTicketStatus: string | null = null;
+  // Task 596 — set only when this message starts a NEW ticket (replies are never triaged).
+  let newThreadTriage: ThreadTriage | null = null;
 
   // Match 1 — Zoho Mail's threadId groups a full conversation server-side; a ticket we created
   // stores it as zoho_mail_thread_id.
@@ -232,32 +249,59 @@ async function processMessage(summary: ZohoMailMessageSummary): Promise<ProcessO
       .not("customer_id", "is", null)
       .limit(1);
 
-    const { data: newTicket, error: ticketError } = await adminClient
-      .from("inbox")
-      .insert({
-        customer_id: contactMatches?.[0]?.customer_id ?? null,
-        subject: ticketSubject,
-        channel: "email",
-        status: "open",
-        priority: "normal",
-        requester_email: requesterEmail,
-        zoho_mail_thread_id: email.threadId,
-      })
-      .select("id, ticket_number")
-      .single();
+    const customerId = contactMatches?.[0]?.customer_id ?? null;
 
-    if (ticketError || !newTicket) throw new Error(`failed to create ticket: ${ticketError?.message}`);
-    ticketId = newTicket.id;
-    ticketNumber = newTicket.ticket_number;
+    // Task 596 — classify BEFORE the insert, so live mode can set the priority and hold back the customer confirmation for a non-ticket.
+    // Never throws; off / dry run / any failure route exactly as before 596 (priority normal, confirmation sent).
+    const triage = await triageNewThread(
+      { subject: ticketSubject, senderAddress: requesterEmail, html: formBody === null ? email.html : null, text: formBody ?? email.text, customerId },
+      triageCtx.settings,
+      triageCtx.budget,
+    );
+    if (triage.skipped && triage.mode !== "off") console.log(`[cron/email-poll] ${summary.messageId}: triage skipped (${triage.skipped})`);
+
+    let insertedId: string | null = null;
+    try {
+      const { data: newTicket, error: ticketError } = await adminClient
+        .from("inbox")
+        .insert({
+          customer_id: customerId,
+          subject: ticketSubject,
+          channel: "email",
+          status: "open",
+          priority: triage.route.priority,
+          requester_email: requesterEmail,
+          zoho_mail_thread_id: email.threadId,
+        })
+        .select("id, ticket_number")
+        .single();
+
+      if (ticketError || !newTicket) throw new Error(`failed to create ticket: ${ticketError?.message}`);
+      insertedId = newTicket.id;
+      ticketId = newTicket.id;
+      ticketNumber = newTicket.ticket_number;
+    } finally {
+      // One llm_invocation_logs row per model call, success or not, carrying the ticket id when the insert worked.
+      await logTriageCall(triage, insertedId);
+    }
+    const createdId = insertedId as string;
+
+    // Task 596 — store the answer (and, live, 594's tag) straight away: if the message insert below fails, the retried poll matches this
+    // thread by zoho_mail_thread_id and never classifies it again.
+    await recordTriage(createdId, triage);
+    newThreadTriage = triage;
 
     // Task 379 — customer "ticket created" confirmation, only on genuine first creation (never
     // on a matched reply above). Best-effort/non-blocking — swallows its own failures.
-    await notifyCustomerTicketCreated({
-      ticketId,
-      ticketNumber,
-      subject: ticketSubject,
-      requesterEmail,
-    });
+    // Task 596 — not for a confident non-ticket in live mode (spam / newsletters must not get a "ticket created" email).
+    if (triage.route.notifyCustomer) {
+      await notifyCustomerTicketCreated({
+        ticketId: createdId,
+        ticketNumber,
+        subject: ticketSubject,
+        requesterEmail,
+      });
+    }
   }
 
   if (ticketNumber == null) throw new Error(`could not resolve ticket_number for ticket ${ticketId}`);
@@ -332,6 +376,9 @@ async function processMessage(summary: ZohoMailMessageSummary): Promise<ProcessO
     folderId: summary.folderId,
     attachments: email.attachments,
   });
+
+  // Task 596 — mood alert last (the ticket and its first message exist). At most once per ticket; never throws.
+  if (newThreadTriage) await alertMood(ticketId, newThreadTriage, { ticketNumber, subject: ticketSubject });
 
   return "ingested";
 }

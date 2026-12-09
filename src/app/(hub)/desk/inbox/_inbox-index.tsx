@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
 import { InboxTable } from "./_inbox-table";
 import { patchTicketKind } from "@/lib/desk/kind-client";
+import type { TriageView } from "@/lib/desk/triage";
 import { KIND_LABEL, TICKET_KINDS, type TicketKind } from "@/lib/desk/ticket-kind";
 import type { DuplicateOf } from "./_duplicate";
 import { FilterMultiSelect } from "./_filter-multi-select";
@@ -52,6 +53,8 @@ export type TicketListItem = {
   riskLevel: string | null;
   // Task 594 — the non-ticket tag (null = a Request); always null until migration 233 is applied.
   ticketKind: TicketKind | null;
+  // Task 596 — the AI triage (staff only); null when there is none or migration 235 is not applied.
+  triage: TriageView | null;
 };
 
 export type PaginationMeta = { page: number; pageSize: number; total: number };

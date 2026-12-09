@@ -20,6 +20,8 @@ import { patchTicketStatus } from "@/lib/desk/status-client";
 import { KIND_UNAVAILABLE, patchTicketKind } from "@/lib/desk/kind-client";
 import type { TicketKind } from "@/lib/desk/ticket-kind";
 import { TicketKindPill, TicketTypeSelect } from "../_ticket-type-select";
+import { TriagePanel } from "../_mood-pill";
+import type { TriageView } from "@/lib/desk/triage";
 import { useHoldReasonDialog } from "@/components/reason-dialog/use-hold-reason-dialog";
 
 // ConversationThread uses DOMPurify to render inbound HTML message bodies, which requires a
@@ -80,6 +82,8 @@ export type TicketDetailData = {
   // Task 594 — the non-ticket tag (null = a Request); kindSupported is false until migration 233 is applied.
   ticketKind: TicketKind | null;
   kindSupported: boolean;
+  // Task 596 — the AI triage of the first email (staff only); null when there is none or migration 235 is not applied.
+  triage: TriageView | null;
   deletedAt: string | null;
   deletedByName: string | null;
   unreadCount: number; // task 490
@@ -602,6 +606,7 @@ export default function TicketDetail({
                     </div>
                   )}
                 </div>
+                {ticket.triage && <TriagePanel ticketId={ticket.inboxId} triage={ticket.triage} canEdit={ticket.abilities.setStatus} />}
                 <div>
                   <div className="text-[11px] text-[#5F6A88] mb-0.5">Created</div>
                   <div className="text-[#0B1533]"><LocalDateTime iso={ticket.createdAt} options={DATE_TIME_FULL} /></div>
