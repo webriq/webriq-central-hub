@@ -26,3 +26,24 @@ export function buildItemHref(
   if (!projectHref || !displayId) return null;
   return `${projectHref}/${kind === "task" ? "tasks" : "tickets"}/${displayId}`;
 }
+
+/**
+ * Task 599 — an item's link that never comes out null while the project has one: the task/ticket page when it has a display id,
+ * else the project page. Checklist rows (`tasks.kind='checklist'`) have no display id and no page of their own.
+ */
+export function buildItemHrefOrProject(
+  projectHref: string | null,
+  kind: "task" | "ticket",
+  displayId: string | null
+): string | null {
+  return buildItemHref(projectHref, kind, displayId) ?? projectHref;
+}
+
+/**
+ * Task 599 — where a Phase 1 checklist item lives: the project's onboarding workspace, Checklist tab (`?tab=checklist`; the
+ * `/projects/v2/…` resolver keeps the query). Only Hub-native projects have that workspace, so a legacy project gets its project page.
+ */
+export function buildChecklistHref(projectHref: string | null, isLegacy: boolean): string | null {
+  if (!projectHref) return null;
+  return isLegacy ? projectHref : `${projectHref}/onboarding-workspace?tab=checklist`;
+}
