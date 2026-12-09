@@ -233,7 +233,7 @@ async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<
     adminClient.from("inbox").select(withKind ? `${cols}, not_a_ticket_kind` : cols)
       .is("deleted_at", null).or("status.neq.closed,risk_level.not.is.null").order("id").range(from, to) as never));
   const picked = only === "critical" ? rows.filter((r) => toSlaSeverity("inbox", r.priority) === "critical") : rows;
-  const facts = new Map((await loadTicketFacts({ start: today, end: today }, now)).map((f) => [f.id, f]));
+  const facts = new Map((await loadTicketFacts({ start: today, end: today }, now, { projectScope: false })).map((f) => [f.id, f]));
   const testCustomers = new Set(scope.customerIds);
   return picked.map<Entity>((r) => {
     const deadline = facts.get(r.id)?.resolutionDeadline ?? null;

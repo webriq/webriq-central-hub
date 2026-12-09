@@ -4,6 +4,7 @@ import { manilaDate } from "../deadline";
 import { fetchAll, fetchByIds } from "../paginate";
 import type { AcceptanceOutcome, ReturnReason } from "../acceptance";
 import { loadProjects, projectHref } from "./data";
+import { scopeQuarterOf } from "../project-scope";
 import type { MeasurePeriod } from "./types";
 
 // Task 523 — the client outcomes recorded in a period, with their task / ticket, for the first-pass and rework loaders.
@@ -46,7 +47,7 @@ export async function loadReviews(period: MeasurePeriod): Promise<ReviewRow[]> {
       .range(from, to),
   );
   if (raw.length === 0) return [];
-  const projects = await loadProjects();
+  const projects = await loadProjects({ quarter: scopeQuarterOf(period.end) }); // task 597: only the projects that count this quarter
   const taskIds = raw.filter((r) => r.entity_type === "task").map((r) => r.entity_id);
   const ticketIds = raw.filter((r) => r.entity_type === "ticket").map((r) => r.entity_id);
   type Ent = { id: string; project_id: string | null; title: string; display_id: string | null; kind?: string };

@@ -5,6 +5,7 @@ import { deliveryOf, itemsFromTree, r8Flags, type TreeRow } from "./ontime";
 import { MeasureUnavailable, fetchAll, raise } from "./paginate";
 import { loadHolidaySet, loadProjects, loadStatusEvents } from "./measures/data";
 import { loadTicketFacts } from "./measures/inbox-facts";
+import { scopeQuarterOf } from "./project-scope";
 import {
   addBusinessDays, autoLines, monthKey, pickSample, sampleSize, shiftMonth, workTypeOf, type SpotEntityType, type TemplateLine, type WorkType,
 } from "./spot-check";
@@ -36,7 +37,7 @@ export async function loadPopulation(month: string, now: Date = new Date()): Pro
   const { start, end } = monthBounds(month);
   const inMonth = (iso: string | null) => !!iso && manilaDate(iso) >= start && manilaDate(iso) <= end;
   const scope = await loadTestScope();
-  const projects = await loadProjects();
+  const projects = await loadProjects({ quarter: scopeQuarterOf(start) }); // task 597: the draw honours the quarter's project list
   const out: Candidate[] = [];
 
   // tasks: a delivery in the month means the row was touched on or after its first day, so older rows can be skipped before the event read
