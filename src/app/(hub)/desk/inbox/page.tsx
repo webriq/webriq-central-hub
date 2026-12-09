@@ -4,9 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { V2_ROUTES } from "@/config/constants";
 import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import InboxIndex, { type PaginationMeta, type TicketListItem } from "./_inbox-index";
-import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES, NOT_A_TICKET_FILTER_VALUE } from "./_status-filter";
+import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES, NOT_A_TICKET_FILTER_VALUE, AI_VERDICTS_FILTER_VALUE } from "./_status-filter";
 import { isKind, isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
-import { isTriageMissing, toTriageView, TRIAGE_SELECT, type TriageView } from "@/lib/desk/triage";
+import { isTriageMissing, parseThreshold, toTriageView, TRIAGE_SELECT, type TriageView } from "@/lib/desk/triage";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { isHoldReason } from "@/lib/desk/hold";
 import { countUnreadThreads, isMissingUnreadColumn, NOT_ARCHIVED_OR } from "@/lib/desk/inbox-unread";
@@ -123,6 +123,13 @@ export default async function DeskInboxPage({
   const holdNoReasonChecked = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
   // Task 594 — "Filtered" is its own view (every tagged non-ticket); `?type=` narrows any view to Requests only or one kind.
   const filteredChecked = statusSelected.includes(NOT_A_TICKET_FILTER_VALUE);
+  // Task 603 — "AI verdicts" is its own view: tickets whose AI triage said "not a ticket" or was under the threshold. The settings read is the
+  // probe (staff with desk.view_inbox may read it): an error means migration 235 is not applied and the view is hidden and empty.
+  const aiChecked = statusSelected.includes(AI_VERDICTS_FILTER_VALUE);
+  const { data: triageCfg, error: triageCfgError } = await supabase.from("desk_triage_settings").select("nonticket_threshold").maybeSingle();
+  if (triageCfgError && !isTriageMissing(triageCfgError)) console.error("[desk/inbox] triage settings read failed:", triageCfgError.message);
+  const triageSupported = !triageCfgError;
+  const triageThreshold = parseThreshold(triageCfg?.nonticket_threshold);
   const typeParam = params.type === "request" || isKind(params.type) ? params.type : null;
   const realStatuses = statusSelected.filter((s) => !VIEW_FILTER_VALUES.includes(s));
   const statusClause = buildStatusOrClause(realStatuses);
@@ -137,7 +144,7 @@ export default async function DeskInboxPage({
     let ticketsQuery = supabase
       .from("inbox")
       .select(
-        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name), hold_reason, risk_level${withKind ? ", not_a_ticket_kind" : ""}${withUnread ? ", unread_count" : ""}`,
+        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name), hold_reason, risk_level${withKind ? ", not_a_ticket_kind" : ""}${withUnread ? ", unread_count" : ""}${aiChecked && triageSupported ? ", inbox_triage!inner(ticket, confidence)" : ""}`,
         { count: "exact" }
       )
       .order("created_at", { ascending: false });
@@ -147,6 +154,11 @@ export default async function DeskInboxPage({
       ticketsQuery = exclude ? ticketsQuery.not("deleted_at", "is", null) : ticketsQuery.eq("id", NO_ROW_ID);
     } else if (filteredChecked) {
       ticketsQuery = withKind ? ticketsQuery.not("not_a_ticket_kind", "is", null) : ticketsQuery.eq("id", NO_ROW_ID);
+      if (exclude) ticketsQuery = ticketsQuery.is("deleted_at", null);
+    } else if (aiChecked) {
+      ticketsQuery = triageSupported
+        ? ticketsQuery.or(`ticket.eq.NON_TICKET,confidence.lt.${triageThreshold}`, { referencedTable: "inbox_triage" })
+        : ticketsQuery.eq("id", NO_ROW_ID);
       if (exclude) ticketsQuery = ticketsQuery.is("deleted_at", null);
     } else if (holdNoReasonChecked) {
       ticketsQuery = ticketsQuery.eq("status", "on_hold").is("hold_reason", null);
@@ -287,6 +299,7 @@ export default async function DeskInboxPage({
       paginationMeta={paginationMeta}
       deletedSupported={ticketsRes.deletedSupported}
       kindSupported={kindSupported}
+      triageSupported={triageSupported}
       typeFilter={typeParam}
       initialUnread={initialUnread}
       canSetStatus={abilities.setStatus}

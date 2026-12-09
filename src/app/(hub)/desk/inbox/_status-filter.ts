@@ -28,8 +28,12 @@ export const HOLD_NO_REASON_FILTER_VALUE = "on_hold_no_reason";
 // status filters are ignored, and it is hidden until migration 233 is applied. Tagged tickets also stay in the normal lists, with a pill.
 export const NOT_A_TICKET_FILTER_VALUE = "not_a_ticket";
 
+// "AI verdicts" (task 603) — tickets whose AI triage (596) needs a look: the AI said "not a ticket", or was under the confidence threshold.
+// Exclusive like "Filtered"; hidden until migration 235 is applied. Staff correct a verdict with 594's Ticket type control.
+export const AI_VERDICTS_FILTER_VALUE = "ai_review";
+
 // Options that are views rather than combinable statuses (mutually exclusive with everything else, kept out of "All").
-export const VIEW_FILTER_VALUES: readonly string[] = [ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, NOT_A_TICKET_FILTER_VALUE];
+export const VIEW_FILTER_VALUES: readonly string[] = [ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, NOT_A_TICKET_FILTER_VALUE, AI_VERDICTS_FILTER_VALUE];
 
 export const STATUS_FILTER_OPTIONS = [
   { value: "open", label: "Open" },
@@ -41,10 +45,11 @@ export const STATUS_FILTER_OPTIONS = [
   { value: DELETED_FILTER_VALUE, label: "Deleted" },
   { value: HOLD_NO_REASON_FILTER_VALUE, label: "On hold, no reason" },
   { value: NOT_A_TICKET_FILTER_VALUE, label: "Filtered" },
+  { value: AI_VERDICTS_FILTER_VALUE, label: "AI verdicts" },
 ] as const;
 
 // The two exclusive views that are not part of "every option checked" (Archived still is).
-export const EXCLUSIVE_ONLY_VALUES: readonly string[] = [DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, NOT_A_TICKET_FILTER_VALUE];
+export const EXCLUSIVE_ONLY_VALUES: readonly string[] = [DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, NOT_A_TICKET_FILTER_VALUE, AI_VERDICTS_FILTER_VALUE];
 
 // What the dropdown's "All" row toggles and reflects — every status EXCEPT "Archived" (and "Deleted"), so the
 // archive stays opt-in even from the "All" shortcut. Checking "Archived" therefore un-checks
