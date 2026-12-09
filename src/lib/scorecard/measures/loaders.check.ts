@@ -172,11 +172,10 @@ async function main() {
   eq("no history: an OPEN task never uses completed_on (late, no note)", [byId.N3?.outcome, byId.N3?.done, byId.N3?.outcome_note], ["late", null, null]);
   eq("no history: a done programme deliverable is not listed (switch off)", byId.D4, undefined);
   eq("no history: a done Phase 1 checklist row uses completed_on", [byId.L2?.outcome, byId.L2?.outcome_note], ["good", "Phase 1 checklist; no event history"]);
-  eq("on-time: inbox K1 good, K2 late, K3 late (open past deadline), K5 good, K6 good (client hold pauses), K7 good (no event history)",
-    ["K1", "K2", "K3", "K5", "K6", "K7"].map((id) => byId[id]?.outcome), ["good", "late", "late", "good", "good", "good"]);
-  eq("on-time: K7 notes the missing history", byId.K7?.outcome_note, "no event history");
+  eq("on-time: no Desk ticket is listed (602: tickets are scored in SLA)", ["K1", "K2", "K3", "K5", "K6", "K7", "K8", "K9"].map((id) => byId[id]), [undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+
   eq("on-time: test-customer ticket excluded", byId.K4, undefined);
-  eq("on-time: good / total", [ot.good, ot.total], [9, 18]); // 8 tasks (T1 T2 T3 C1 T6 N1 N2 N3) + 0 deliverables (593: switch off; was 2) + 2 checklist + 8 tickets (K8, open on hold past its deadline, is a late item)
+  eq("on-time: good / total", [ot.good, ot.total], [5, 10]); // 8 tasks (T1 T2 T3 C1 T6 N1 N2 N3) + 0 deliverables (593: switch off) + 2 checklist; 0 tickets (602: ONTIME_COUNTS_TICKETS is off, was 9 / 18 with 8 tickets)
   const kinds = (k: string) => ot.attention.filter((a) => a.kind === k).map((a) => a.id).sort();
   eq("attention: R8 flag only for the undated open leaf (C2 has a dated parent)", kinds("r8_flag"), ["T8"]);
   eq("attention: unconfirmed programme kickoff", kinds("kickoff_unconfirmed"), ["P3"]);
@@ -194,7 +193,7 @@ async function main() {
   eq("SLA: test customer ticket excluded", s.K4, undefined);
   eq("SLA: good / total", [sla.good, sla.total], [3, 8]);
   eq("SLA: K9 missed — a client hold that starts after the deadline cannot rescue the breach", [s.K9?.outcome, s.K9?.outcome_note], ["missed", "resolution late"]);
-  eq("on-time: K9 late for the same reason", byId.K9?.outcome, "late");
+
   eq("attention: on_hold ticket with no reason", sla.attention.map((a) => a.id), ["K8"]);
 
   // ── decisions: only changes that CAN be decided count as pending; reasonless ones are listed apart ──

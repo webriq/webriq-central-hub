@@ -2,7 +2,7 @@ import { scopeQuarterOf } from "../project-scope";
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope, notInList } from "@/lib/test-data";
 import { manilaDate } from "../deadline";
-import { deliveryOf, itemsFromTree, ONTIME_COUNTS_PROGRAMME_DELIVERABLES, judgeOnTime, r8Actionable, r8Flags, type StatusEventLite, type TreeRow } from "../ontime";
+import { deliveryOf, itemsFromTree, ONTIME_COUNTS_PROGRAMME_DELIVERABLES, ONTIME_COUNTS_TICKETS, judgeOnTime, r8Actionable, r8Flags, type StatusEventLite, type TreeRow } from "../ontime";
 import { fetchAll, fetchByIds, guardUnavailable } from "../paginate";
 import {
   checklistHref, committedWithException, inboxHref, loadDeadlineChanges, loadProjects, loadStatusEvents, projectHref, taskHref, type ProjectInfo,
@@ -129,7 +129,8 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
 
     // ── Desk Inbox tickets (D2): committed = the resolution deadline as it stands at the first close ──────────────────
     const nowMs = now.getTime();
-    for (const t of await (sharedFacts ?? loadTicketFacts(period, now))) {
+    // Task 602: tickets are left out of On-time while ONTIME_COUNTS_TICKETS is false (SLA reads the shared facts itself).
+    for (const t of ONTIME_COUNTS_TICKETS ? await (sharedFacts ?? loadTicketFacts(period, now)) : []) {
       const committed = manilaDate(t.firstCloseDeadline);
       if (!inPeriod(committed, period)) continue;
       const due = Date.parse(t.firstCloseDeadline);

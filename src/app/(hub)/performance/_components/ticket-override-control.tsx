@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { MIN_REASON, reasonOk } from "@/lib/scorecard/ticket-override";
 import { Pill } from "./pill";
 
-// Task 601 — the trial's per-ticket override on an SLA / On-time ticket row (admins). "Count as Met" opens a reason dialog (the reason is shown
+// Task 601 — the trial's per-ticket override on an SLA ticket row (and On-time's, if tickets are ever counted there again) (admins). "Count as Met" opens a reason dialog (the reason is shown
 // on the row and on the Exceptions page); a counted override shows a pill and "Remove". The server decides; its refusal is shown inline.
 type Sent = { status: number; error?: string };
 const errorText = (r: Sent): string => {
@@ -63,7 +63,7 @@ export function TicketOverrideControl({ inboxId, ticketLabel, overridden, onChan
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" onKeyDown={(e) => { if (e.key === "Escape" && !saving) setOpen(false); }}>
           <div role="dialog" aria-modal="true" aria-labelledby={`override-title-${inboxId}`} className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
             <h2 id={`override-title-${inboxId}`} className="font-heading text-[16px] font-bold text-slate-900">Count {ticketLabel} as Met</h2>
-            <p className="mt-1 text-[13px] text-slate-600">December trial only. The ticket counts as Met in SLA and on time in On-time. The reason is shown on the row and on the Exceptions page.</p>
+            <p className="mt-1 text-[13px] text-slate-600">December trial only. The ticket counts as Met in SLA. The reason is shown on the row and on the Exceptions page.</p>
             <label htmlFor={`override-reason-${inboxId}`} className="mt-3 block text-[12px] font-semibold text-slate-700">Reason</label>
             <textarea
               id={`override-reason-${inboxId}`} ref={field} value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500}

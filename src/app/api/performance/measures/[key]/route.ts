@@ -4,6 +4,7 @@ import { guardPerformance } from "@/lib/scorecard/guard";
 import { getScorecard } from "@/lib/scorecard/overview";
 import { scoreUnavailable } from "@/lib/scorecard/score-error";
 import { MEASURES, periodFor, type MeasureKey } from "@/lib/scorecard/score";
+import { ONTIME_COUNTS_TICKETS } from "@/lib/scorecard/ontime";
 import { canSetOverride, overrideApplies } from "@/lib/scorecard/ticket-override";
 import { limitItems, viewerProjectFilter } from "@/lib/scorecard/visibility";
 
@@ -47,7 +48,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ key: string
     nothing_due: composed.nothing_due, unavailable: false, computed_at: card.computed_at,
     ladder: ladder(measure.key, result.good, result.total),
     // task 601: admins get the "Count as Met" control on the trial's ticket rows
-    can_override: (measure.key === "sla" || measure.key === "ontime") && overrideApplies(period) && canSetOverride(guard.role),
+    can_override: (measure.key === "sla" || (measure.key === "ontime" && ONTIME_COUNTS_TICKETS)) && overrideApplies(period) && canSetOverride(guard.role), // On-time lists no tickets while task 602's switch is off
     items: paged.items, hidden_count: limited.hidden_count, page: paged.page, pages: paged.pages,
   });
 }
