@@ -1,7 +1,7 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope, notInList } from "@/lib/test-data";
 import { manilaDate } from "../deadline";
-import { deliveryOf, itemsFromTree, judgeOnTime, r8Flags, type StatusEventLite, type TreeRow } from "../ontime";
+import { deliveryOf, itemsFromTree, judgeOnTime, r8Actionable, r8Flags, type StatusEventLite, type TreeRow } from "../ontime";
 import { fetchAll, fetchByIds, guardUnavailable } from "../paginate";
 import {
   committedWithException, inboxHref, loadDeadlineChanges, loadProjects, loadStatusEvents, projectHref, taskHref, type ProjectInfo,
@@ -16,7 +16,7 @@ import type { AttentionCandidate, MeasureItem, MeasurePeriod, MeasureResult } fr
 
 type TaskRow = {
   id: string; project_id: string; parent_task_id: string | null; title: string; status: string; kind: "task" | "checklist";
-  due_date: string | null; baseline_due_date: string | null; display_id: string | null; completed_on: string | null; updated_at: string;
+  due_date: string | null; baseline_due_date: string | null; display_id: string | null; completed_on: string | null; updated_at: string; created_at: string | null;
 };
 
 const NO_HISTORY = "no event history";
@@ -36,7 +36,7 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
     const all = await fetchAll<TaskRow>("tasks", (from, to) =>
       adminClient
         .from("tasks")
-        .select("id, project_id, parent_task_id, title, status, kind, due_date, baseline_due_date, display_id, completed_on, updated_at")
+        .select("id, project_id, parent_task_id, title, status, kind, due_date, baseline_due_date, display_id, completed_on, updated_at, created_at")
         .not("project_id", "in", notInList(scope.projectIds))
         .order("id")
         .range(from, to),
@@ -49,8 +49,7 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
 
     for (const id of r8Flags(tree)) {
       const t = byId.get(id)!;
-      const delivered = ["for_client_approval", "closed", "Closed", "done"].includes(t.status);
-      if (delivered) continue; // finished work with no date is not actionable
+      if (!r8Actionable(t, period.start)) continue; // task 590: only open work created in the scored period (rolling window: change this argument)
       const p = projects.get(t.project_id);
       attention.push({ type: "task", kind: "r8_flag", id: t.id, display_id: t.display_id, title: t.title, project: p?.name ?? null, project_id: t.project_id, due: null, href: taskHref(p, t.display_id) });
     }
