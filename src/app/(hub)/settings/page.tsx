@@ -54,7 +54,7 @@ export default async function SettingsPage() {
         <p role="alert" className="rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{MIGRATION_MISSING}</p>
       )}
       {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} rlsConverted={rlsDone} />}
-      {escalation && <EscalationRules rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} missingText="Migration 228 (escalation) is not applied yet." />}
+      {escalation && <EscalationRules rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} fallbackReady={escalation.fallbackReady} missingText="Migration 228 (escalation) is not applied yet." />}
       {viewer.isAdmin && <StackShiftTools />}
     </div>
   );
@@ -154,16 +154,23 @@ const SHARE_ROLE: Record<string, { role: string; label: string }> = {
   pm: { role: "all_pm", label: "PM" }, developer: { role: "all_developers", label: "Developer" },
   admin: { role: "admin", label: "Admin" }, super_admin: { role: "super_admin", label: "Super Admin" }, hr: { role: "hr", label: "HR" }, marketing: { role: "marketing", label: "Marketing" },
 };
-async function loadEscalation(): Promise<{ rules: RuleRow[]; settings: SettingsRow | null; people: SharePerson[]; migrated: boolean }> {
+async function loadEscalation(): Promise<{ rules: RuleRow[]; settings: SettingsRow | null; people: SharePerson[]; migrated: boolean; fallbackReady: boolean }> {
   const supabase = await createClient();
-  const [rules, settings] = await Promise.all([
+  // Task 592: migration 232's columns may not exist yet (42703 / PGRST204): read the original three and show the fallback control disabled.
+  let fallbackReady = true;
+  const [rules, settingsFull] = await Promise.all([
     supabase.from("escalation_rules").select("level, recipient_roles, recipient_profile_ids, channels, is_active"),
-    supabase.from("escalation_settings").select("go_live_date, email_mode, email_send_cap").maybeSingle(),
+    supabase.from("escalation_settings").select("go_live_date, email_mode, email_send_cap, ticket_pm_fallback, ticket_pm_fallback_profile_ids").maybeSingle(),
   ]);
+  let settings: { data: unknown; error: { code: string; message: string } | null } = settingsFull;
+  if (settingsFull.error && ["42703", "PGRST204"].includes(settingsFull.error.code)) {
+    fallbackReady = false;
+    settings = await supabase.from("escalation_settings").select("go_live_date, email_mode, email_send_cap").maybeSingle();
+  }
   if (rules.error || settings.error) {
     const err = rules.error ?? settings.error;
     if (!err || !["42P01", "PGRST205"].includes(err.code)) console.warn("[settings] escalation read failed:", err?.message);
-    return { rules: [], settings: null, people: [], migrated: false };
+    return { rules: [], settings: null, people: [], migrated: false, fallbackReady };
   }
   const { data: profiles } = await adminClient.from("profiles").select("id, full_name, role, avatar_url").neq("role", "client").order("full_name");
   const order = ["stale", "high_risk", "critical", "overdue", "all_hands"];
@@ -171,6 +178,7 @@ async function loadEscalation(): Promise<{ rules: RuleRow[]; settings: SettingsR
     rules: ((rules.data ?? []) as RuleRow[]).sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level)),
     settings: settings.data as SettingsRow | null,
     migrated: true,
+    fallbackReady,
     people: (profiles ?? []).map((p) => ({
       id: p.id, name: p.full_name ?? "Unnamed user", role: SHARE_ROLE[p.role]?.role ?? p.role, roleLabel: SHARE_ROLE[p.role]?.label ?? p.role, avatarUrl: p.avatar_url,
     })),

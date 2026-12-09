@@ -22,15 +22,24 @@ export type Directory = {
   projectPmIds: ReadonlyMap<string, readonly string[]>;
   /** Project members flagged is_owner (any role). */
   projectOwnerIds: ReadonlyMap<string, readonly string[]>;
+  /** Task 592: customer id → PMs of that customer's non-test projects (what assigned_pm means for a Desk ticket). Missing = none known. */
+  customerPmIds?: ReadonlyMap<string, readonly string[]>;
 };
+
+/** Task 592: what a ticket's "Assigned PMs" does when its customer has no PM. `named` uses `profileIds`. */
+export const TICKET_PM_FALLBACK_MODES = ["all_pm", "none", "named"] as const;
+export type TicketPmFallbackMode = (typeof TICKET_PM_FALLBACK_MODES)[number];
+export type TicketPmFallback = { mode: TicketPmFallbackMode; profileIds: readonly string[] };
+export const DEFAULT_TICKET_PM_FALLBACK: TicketPmFallback = { mode: "all_pm", profileIds: [] };
 
 /**
  * `assignees` is tasks.assignees for a task, and for a ticket the distinct staff authors of its thread (inbox has no assignee column).
- * A ticket has no project: assigned_pm and project_owner_pm reach nobody for it.
+ * A ticket has no project: project_owner_pm reaches nobody for it. Task 592: assigned_pm for a ticket is the PMs of its customer's projects
+ * (`customerId`), and when there are none the `fallback` applies (only because the rule includes assigned_pm).
  */
-export type RecipientContext = { projectId: string | null; assignees: readonly string[] };
+export type RecipientContext = { projectId: string | null; assignees: readonly string[]; customerId?: string | null };
 
-export function resolveRecipients(rule: Rule | undefined, ctx: RecipientContext, dir: Directory): string[] {
+export function resolveRecipients(rule: Rule | undefined, ctx: RecipientContext, dir: Directory, fallback: TicketPmFallback = DEFAULT_TICKET_PM_FALLBACK): string[] {
   if (!rule || !rule.is_active) return [];
   const out = new Set<string>(rule.recipient_profile_ids);
   for (const role of rule.recipient_roles) {
@@ -38,9 +47,31 @@ export function resolveRecipients(rule: Rule | undefined, ctx: RecipientContext,
     else if (role === "all_pm") dir.pmIds.forEach((id) => out.add(id));
     else if (role === "all_developers") dir.developerIds.forEach((id) => out.add(id));
     else if (role === "assigned_pm" && ctx.projectId) (dir.projectPmIds.get(ctx.projectId) ?? []).forEach((id) => out.add(id));
+    else if (role === "assigned_pm") {
+      const customerPms = (ctx.customerId ? dir.customerPmIds?.get(ctx.customerId) : undefined) ?? [];
+      if (customerPms.length > 0) customerPms.forEach((id) => out.add(id));
+      else if (fallback.mode === "all_pm") dir.pmIds.forEach((id) => out.add(id));
+      else if (fallback.mode === "named") fallback.profileIds.forEach((id) => out.add(id));
+    }
     else if (role === "project_owner_pm" && ctx.projectId) (dir.projectOwnerIds.get(ctx.projectId) ?? []).forEach((id) => out.add(id));
   }
   return [...out].sort();
+}
+
+/** Task 592: customer id → the PMs among the members of that customer's projects (`projects` already excludes test data and deleted ones). */
+export function buildCustomerPmIds(
+  projects: readonly { id: string; customer_id: string | null }[],
+  members: readonly { project_id: string; user_id: string }[],
+  pmIds: ReadonlySet<string>,
+): Map<string, string[]> {
+  const customerOf = new Map(projects.filter((p) => p.customer_id).map((p) => [p.id, p.customer_id as string]));
+  const out = new Map<string, Set<string>>();
+  for (const m of members) {
+    const customer = customerOf.get(m.project_id);
+    if (!customer || !pmIds.has(m.user_id)) continue;
+    out.set(customer, (out.get(customer) ?? new Set<string>()).add(m.user_id));
+  }
+  return new Map([...out].map(([k, v]) => [k, [...v].sort()]));
 }
 
 export type AlertEvent = {

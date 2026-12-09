@@ -103,7 +103,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "settings", title: "Admins: Settings › Escalation",
     steps: [
-      { text: "Admins only. Run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live) and the email cap per run. In-app notices are not affected by the email mode. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. Tickets have no project, so add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
+      { text: "Admins only. Run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live) and the email cap per run. In-app notices are not affected by the email mode. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. For a Desk ticket, Assigned PMs are the PMs on that customer's projects. If the customer has no PM, the setting \"If a ticket's customer has no PM, alert\" decides: All PMs (the default), Nobody, or named people. Add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
     ],
   },
   {

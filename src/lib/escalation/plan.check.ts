@@ -1,5 +1,5 @@
 // Task 524 — run with `npx tsx src/lib/escalation/plan.check.ts`.
-import { digestRecipients, isNotMigrated, itemsWithAllInAppFailed, dropLostDigests, emailAction, planDelivery, resolveRecipients, type AlertEvent, type Directory, type Rule } from "./plan";
+import { buildCustomerPmIds, DEFAULT_TICKET_PM_FALLBACK, digestRecipients, isNotMigrated, itemsWithAllInAppFailed, dropLostDigests, emailAction, planDelivery, resolveRecipients, type AlertEvent, type Directory, type Rule } from "./plan";
 
 let failed = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -11,6 +11,7 @@ const eq = (name: string, got: unknown, want: unknown) => {
 const dir: Directory = {
   pmIds: ["pm1", "pm2"], developerIds: ["dev1", "dev2"],
   projectPmIds: new Map([["P", ["pm1"]]]), projectOwnerIds: new Map([["P", ["own"]]]),
+  customerPmIds: new Map([["C1", ["pm2", "pm1"]], ["C2", ["pm2"]]]),
 };
 const rule = (o: Partial<Rule>): Rule => ({ level: "critical", recipient_roles: [], recipient_profile_ids: [], channels: ["in_app"], is_active: true, ...o });
 
@@ -19,10 +20,32 @@ eq("project_owner_pm is the owner only", resolveRecipients(rule({ recipient_role
 eq("all_pm and all_developers", resolveRecipients(rule({ recipient_roles: ["all_pm", "all_developers"] }), { projectId: null, assignees: [] }, dir), ["dev1", "dev2", "pm1", "pm2"]);
 eq("named people are added", resolveRecipients(rule({ recipient_profile_ids: ["jun"] }), { projectId: null, assignees: [] }, dir), ["jun"]);
 eq("duplicates collapse", resolveRecipients(rule({ recipient_roles: ["assignees", "all_pm"], recipient_profile_ids: ["pm1"] }), { projectId: null, assignees: ["pm1"] }, dir), ["pm1", "pm2"]);
-eq("ticket (no project): assigned_pm and project_owner_pm reach nobody", resolveRecipients(rule({ recipient_roles: ["assigned_pm", "project_owner_pm"] }), { projectId: null, assignees: ["staff1"] }, dir), []);
+// Task 592: a ticket's assigned_pm is the PMs of its customer's projects; project_owner_pm still reaches nobody for a ticket.
+eq("ticket (no project): project_owner_pm reaches nobody", resolveRecipients(rule({ recipient_roles: ["project_owner_pm"] }), { projectId: null, assignees: ["staff1"] }, dir), []);
 eq("ticket: assignees = staff thread authors", resolveRecipients(rule({ recipient_roles: ["assignees"] }), { projectId: null, assignees: ["staff1"] }, dir), ["staff1"]);
 eq("an inactive rule reaches nobody", resolveRecipients(rule({ is_active: false, recipient_roles: ["all_pm"] }), { projectId: null, assignees: [] }, dir), []);
 eq("a missing rule reaches nobody", resolveRecipients(undefined, { projectId: null, assignees: [] }, dir), []);
+
+// ── Task 592: tickets reach the customer's PMs; no PM → the fallback (only when the rule includes assigned_pm) ──
+const apm = rule({ recipient_roles: ["assigned_pm"] });
+const t = (customerId: string | null | undefined) => ({ projectId: null, customerId, assignees: [] as string[] });
+eq("ticket: assigned_pm = exactly the customer's PMs (sorted, no fallback)", resolveRecipients(apm, t("C1"), dir), ["pm1", "pm2"]);
+eq("ticket: another customer's PMs only", resolveRecipients(apm, t("C2"), dir), ["pm2"]);
+eq("ticket, customer without a PM: default fallback = all PMs", resolveRecipients(apm, t("C9"), dir), ["pm1", "pm2"]);
+eq("ticket with no customer: default fallback = all PMs", resolveRecipients(apm, t(null), dir), ["pm1", "pm2"]);
+eq("ticket, no customer map at all: all PMs", resolveRecipients(apm, t("C1"), { ...dir, customerPmIds: undefined }), ["pm1", "pm2"]);
+eq("fallback none: nobody extra", resolveRecipients(apm, t("C9"), dir, { mode: "none", profileIds: [] }), []);
+eq("fallback named: the list, sorted and deduped", resolveRecipients(apm, t("C9"), dir, { mode: "named", profileIds: ["z", "a", "z"] }), ["a", "z"]);
+eq("fallback named + empty list: nobody", resolveRecipients(apm, t("C9"), dir, { mode: "named", profileIds: [] }), []);
+eq("fallback is not used when the customer has PMs", resolveRecipients(apm, t("C1"), dir, { mode: "named", profileIds: ["z"] }), ["pm1", "pm2"]);
+eq("fallback only when the rule includes assigned_pm", resolveRecipients(rule({ recipient_roles: ["assignees"] }), { ...t("C9"), assignees: ["s1"] }, dir), ["s1"]);
+eq("fallback keeps the rule's named people and assignees", resolveRecipients(rule({ recipient_roles: ["assignees", "assigned_pm"], recipient_profile_ids: ["jun"] }), { ...t("C9"), assignees: ["s1"] }, dir, { mode: "none", profileIds: [] }), ["jun", "s1"]);
+eq("task: unchanged (project PMs, never the fallback or customer PMs)", resolveRecipients(apm, { projectId: "P", customerId: "C1", assignees: [] }, dir, { mode: "named", profileIds: ["z"] }), ["pm1"]);
+eq("task in a project with no PM: nobody, no fallback", resolveRecipients(apm, { projectId: "Q", assignees: [] }, dir), []);
+eq("the default fallback is all_pm", DEFAULT_TICKET_PM_FALLBACK, { mode: "all_pm", profileIds: [] });
+eq("buildCustomerPmIds: only PMs of that customer's projects", [...buildCustomerPmIds([{ id: "P1", customer_id: "C1" }, { id: "P2", customer_id: "C1" }, { id: "P3", customer_id: "C2" }, { id: "P4", customer_id: null }], [{ project_id: "P1", user_id: "pm2" }, { project_id: "P2", user_id: "pm1" }, { project_id: "P2", user_id: "dev1" }, { project_id: "P3", user_id: "pm1" }, { project_id: "P4", user_id: "pm2" }, { project_id: "PX", user_id: "pm2" }], new Set(["pm1", "pm2"]))], [["C1", ["pm1", "pm2"]], ["C2", ["pm1"]]]);
+eq("test ticket (no real projects) → fallback; the R15 filter narrows it afterwards", resolveRecipients(apm, t("CT"), { ...dir, customerPmIds: new Map() }), ["pm1", "pm2"]);
+eq("the cap is unchanged by a fallback of about 3 PMs", emailAction("live", 3, 30), "send");
 
 const ev = (o: Partial<AlertEvent>): AlertEvent => ({ entityType: "task", id: "t1", title: "T", href: null, level: "critical", digest: false, recipients: ["a"], channels: ["in_app", "email"], isTest: false, push: true, ...o });
 const p1 = planDelivery([ev({}), ev({ id: "t2", level: "high_risk" })]);

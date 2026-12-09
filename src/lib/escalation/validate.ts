@@ -1,6 +1,6 @@
 // Task 524 — pure validation of the Settings PATCH bodies for escalation_rules and escalation_settings (the routes add the profile lookup).
 import { RISK_LEVELS, type RiskLevel } from "@/lib/scorecard/escalation";
-import { RECIPIENT_ROLES, type Channel, type EmailMode, type RecipientRole } from "./plan";
+import { RECIPIENT_ROLES, TICKET_PM_FALLBACK_MODES, type Channel, type EmailMode, type RecipientRole, type TicketPmFallbackMode } from "./plan";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNELS: readonly Channel[] = ["in_app", "email"];
@@ -10,7 +10,11 @@ export const MAX_SEND_CAP = 1000;
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 export type RulePatch = { level: RiskLevel; recipient_roles?: RecipientRole[]; recipient_profile_ids?: string[]; channels?: Channel[]; is_active?: boolean };
-export type SettingsPatch = { go_live_date?: string | null; email_mode?: EmailMode; email_send_cap?: number };
+export type SettingsPatch = {
+  go_live_date?: string | null; email_mode?: EmailMode; email_send_cap?: number;
+  /** Task 592 (migration 232). */
+  ticket_pm_fallback?: TicketPmFallbackMode; ticket_pm_fallback_profile_ids?: string[];
+};
 
 const strings = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) => typeof x === "string") ? [...new Set(v as string[])] : null);
 
@@ -61,6 +65,17 @@ export function validateSettingsPatch(body: unknown): Result<SettingsPatch> {
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > MAX_SEND_CAP) return { ok: false, error: `email_send_cap must be a whole number from 0 to ${MAX_SEND_CAP}` };
     out.email_send_cap = n;
   }
+  if ("ticket_pm_fallback" in b) {
+    if (typeof b.ticket_pm_fallback !== "string" || !(TICKET_PM_FALLBACK_MODES as readonly string[]).includes(b.ticket_pm_fallback)) return { ok: false, error: "ticket_pm_fallback must be all_pm, none or named" };
+    out.ticket_pm_fallback = b.ticket_pm_fallback as TicketPmFallbackMode;
+  }
+  if ("ticket_pm_fallback_profile_ids" in b) {
+    const v = strings(b.ticket_pm_fallback_profile_ids);
+    if (!v || !v.every((id) => UUID.test(id))) return { ok: false, error: "ticket_pm_fallback_profile_ids must be a list of profile ids" };
+    if (v.length > MAX_NAMED_PEOPLE) return { ok: false, error: `at most ${MAX_NAMED_PEOPLE} named people` };
+    out.ticket_pm_fallback_profile_ids = [...new Set(v.map((id) => id.toLowerCase()))];
+  }
+  if (out.ticket_pm_fallback === "named" && out.ticket_pm_fallback_profile_ids?.length === 0) return { ok: false, error: "Pick at least one person, or choose All PMs or Nobody" };
   if (Object.keys(out).length === 0) return { ok: false, error: "nothing to change" };
   return { ok: true, value: out };
 }

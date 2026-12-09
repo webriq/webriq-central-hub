@@ -26,7 +26,9 @@ eq("counts per level come from the visible rows", countsByLevel(visibleRows(rows
 const rule = (o: Partial<Rule>): Rule => ({ level: "critical", recipient_roles: [], recipient_profile_ids: [], channels: ["in_app"], is_active: true, ...o });
 eq("missing rule never reaches", neverReaches(undefined, "task"), true);
 eq("inactive rule never reaches", neverReaches(rule({ is_active: false, recipient_roles: ["all_pm"] }), "task"), true);
-eq("ticket + assigned_pm only → nobody", neverReaches(rule({ recipient_roles: ["assigned_pm", "project_owner_pm"] }), "inbox"), true);
+// Task 592: a ticket's assigned_pm reaches the customer's PMs (or the fallback), so it is "possible"; project_owner_pm alone still reaches nobody.
+eq("ticket + assigned_pm → possible (customer PMs)", neverReaches(rule({ recipient_roles: ["assigned_pm", "project_owner_pm"] }), "inbox"), false);
+eq("ticket + project_owner_pm only → nobody", neverReaches(rule({ recipient_roles: ["project_owner_pm"] }), "inbox"), true);
 eq("ticket + assignees → possible", neverReaches(rule({ recipient_roles: ["assignees"] }), "inbox"), false);
 eq("ticket + all_pm → reaches", neverReaches(rule({ recipient_roles: ["assigned_pm", "all_pm"] }), "inbox"), false);
 eq("ticket + a named person → reaches", neverReaches(rule({ recipient_profile_ids: ["x"] }), "inbox"), false);
