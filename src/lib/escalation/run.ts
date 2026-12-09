@@ -1,3 +1,4 @@
+import { normaliseLogRow } from "./log-rows";
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope } from "@/lib/test-data";
 import { createNotification } from "@/lib/notifications";
@@ -37,6 +38,8 @@ export type RunSummary = {
   allHandsBusinessHoursOnly: boolean;
   /** Task 582: critical tickets past 2 hours whose All hands raise waits for business hours (set only when > 0). */
   allHandsHeld?: number;
+  /** Task 586: set when the escalation_log insert failed (the raises were still delivered). */
+  logFailed?: string;
 };
 
 type Settings = { go_live_date: string | null; email_mode: EmailMode; email_send_cap: number };
@@ -206,11 +209,18 @@ async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<
   });
 }
 
-async function writeLog(rows: Record<string, unknown>[]) {
-  for (let i = 0; i < rows.length; i += 200) {
-    const { error } = await adminClient.from("escalation_log").insert(rows.slice(i, i + 200) as never);
-    if (error) console.error("[escalation] log insert failed:", error.message);
+/** Never throws (a delivered raise must not be reverted because its log failed); returns the first error message, or null. */
+async function writeLog(rows: Record<string, unknown>[]): Promise<string | null> {
+  let failed: string | null = null;
+  const full = rows.map(normaliseLogRow);
+  for (let i = 0; i < full.length; i += 200) {
+    const { error } = await adminClient.from("escalation_log").insert(full.slice(i, i + 200) as never, { defaultToNull: false });
+    if (error) {
+      console.error("[escalation] log insert failed:", error.message);
+      failed ??= error.message;
+    }
   }
+  return failed;
 }
 
 /** Puts a raise back to its old level, only where the stored level is still the one this run wrote (so a later change is never clobbered). */
@@ -379,7 +389,8 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
         logs.push({ ...base, kind: "cap_exceeded", dry_run: false, detail: { recipients: emailTargets.length, cap: settings.email_send_cap } });
       }
       logs.push({ ...base, kind: "run", dry_run: false, detail: { evaluated: summary.evaluated, changed: summary.changed, raised: summary.raised.length, in_app: summary.inApp, email: summary.email, no_recipients: summary.noRecipients.length, digests_lost: lost.size, all_hands_business_hours_only: summary.allHandsBusinessHoursOnly } });
-      await writeLog(logs);
+      const logFailed = await writeLog(logs);
+      if (logFailed) summary.logFailed = logFailed;
       return summary;
     } catch (err) {
       // Put the levels back (only where our write is still the current value) and release the digest claims, so the next run re-raises everything.
