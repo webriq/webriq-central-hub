@@ -9,7 +9,7 @@ set -uo pipefail
 S=${1:?scratch dir}; B=/opt/homebrew/opt/postgresql@17/bin; D="$(cd "$(dirname "$0")/../.." && pwd)"; PORT=54596; FAIL=0
 MIG="$D/supabase/migrations/235_email_triage.sql"
 mkdir -p "$S/mig"
-for f in "$D"/supabase/migrations/*.sql; do case "$(basename "$f")" in 235_*) ;; *) ln -sf "$f" "$S/mig/$(basename "$f")";; esac; done
+for f in "$D"/supabase/migrations/*.sql; do case "$(basename "$f")" in 235_email_triage.sql) ;; *) ln -sf "$f" "$S/mig/$(basename "$f")";; esac; done
 trap '$B/pg_ctl -D "$S/pg596" -m fast stop >/dev/null 2>&1 || true' EXIT
 $B/initdb -D "$S/pg596" -U "$(whoami)" >/dev/null 2>&1
 $B/pg_ctl -D "$S/pg596" -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" -l "$S/pg596.log" -w start >/dev/null

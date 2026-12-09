@@ -24,6 +24,7 @@ import {
   DELETED_FILTER_VALUE,
   HOLD_NO_REASON_FILTER_VALUE,
   NOT_A_TICKET_FILTER_VALUE,
+  AI_VERDICTS_FILTER_VALUE,
   VIEW_FILTER_VALUES,
   ALL_STATUS_VALUES,
 } from "./_status-filter";
@@ -66,6 +67,7 @@ export default function InboxIndex({
   paginationMeta,
   deletedSupported,
   kindSupported,
+  triageSupported = false,
   typeFilter,
   initialUnread,
   canSetStatus,
@@ -77,6 +79,8 @@ export default function InboxIndex({
   deletedSupported: boolean;
   // Task 594 — false until migration 233 is applied: the Type control is disabled and the "Filtered" view and Type filter are hidden.
   kindSupported: boolean;
+  // Task 603 — false until migration 235 is applied: the "AI verdicts" view is hidden.
+  triageSupported?: boolean;
   typeFilter: string | null;
   // Task 490 — server-rendered unread thread count; the live hook replaces it once loaded.
   initialUnread: UnreadCount;
@@ -209,7 +213,7 @@ export default function InboxIndex({
   const isDeletedView = statusSelected.includes(DELETED_FILTER_VALUE);
   const isNoReasonView = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
   const visibleStatusOptions = STATUS_FILTER_OPTIONS.filter(
-    (o) => (deletedSupported || o.value !== DELETED_FILTER_VALUE) && (kindSupported || o.value !== NOT_A_TICKET_FILTER_VALUE),
+    (o) => (deletedSupported || o.value !== DELETED_FILTER_VALUE) && (kindSupported || o.value !== NOT_A_TICKET_FILTER_VALUE) && (triageSupported || o.value !== AI_VERDICTS_FILTER_VALUE),
   );
 
   return (

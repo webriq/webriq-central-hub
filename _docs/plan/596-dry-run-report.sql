@@ -1,5 +1,7 @@
 -- Task 596 — dry-run accuracy report for the AI email triage. READ-ONLY: run wrapped in `begin read only; … rollback;`.
 -- Run in dry run for 1 week, then compare with this report before switching to live.
+-- Day to day, the AI triage daily review digest (task 603: /api/cron/desk-triage-digest, Mon-Fri 08:00 Manila, and the Desk inbox
+-- "AI verdicts" view) lists the would-be-hidden, unsure and staff-corrected verdicts; this report is the end-of-dry-run tally.
 -- Go-live gate (agreed 2026-12-09): 0 false hides, ≥ 90% of non-tickets caught, severity exact ≥ 70%.
 -- "What staff did" = 594's manual tag (not_a_ticket_source = 'manual'), a public staff reply, or neither. The AI's answer is never shown to
 -- staff as a decision in dry run (only the panel), so staff actions are an independent label. Excludes test customers.
