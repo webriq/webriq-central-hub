@@ -2,8 +2,10 @@
 import {
   D2_DOUBLE_EFFECT_FIXTURES, ONTIME_INCLUSION_FIXTURES, ONTIME_ITEM_FIXTURES, SUBTASK_FIXTURES, type TaskNode,
 } from "../../../_docs/testing/516-score-fixtures";
-import { committedDate, countsAsOnTimeItem, deliveryOf, firstDelivered, itemsFromTree, judgeOnTime, r8Flags, type TreeRow } from "./ontime";
+import { committedDate, countsAsOnTimeItem, deliveryOf, firstDelivered, isDeliveredStatus, itemsFromTree, judgeOnTime, ONTIME_COUNTS_PROGRAMME_DELIVERABLES, r8Flags, type TreeRow } from "./ontime";
 import { points, round1 } from "./score";
+import { readFileSync } from "node:fs";
+import { RISK_CLEARED_STATUSES } from "../list-filters/params";
 
 let failed = 0;
 function eq(name: string, got: unknown, want: unknown) {
@@ -81,6 +83,36 @@ eq("cycle does not loop", itemsFromTree([{ id: "A", parent_task_id: "B", due_dat
 for (const f of D2_DOUBLE_EFFECT_FIXTURES) {
   eq(`D2 ${f.id}: on-time points`, round1(points("ontime", f.ontime.good, f.ontime.total).points), f.ontime.points);
   eq(`D2 ${f.id}: SLA points`, round1(points("sla", f.sla.good, f.sla.total).points), f.sla.points);
+}
+
+// ── Task 593: Ready for QA counts as delivered for On-time (task_qa); the spot-check draw stays on the original task set ──
+{
+  const ev = (to_status: string, d: string) => ({ to_status, at: at(d) });
+  const QA_STATUSES = ["ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed", "done"];
+  for (const st of QA_STATUSES) eq(`593 task_qa: ${st} is delivered`, firstDelivered([ev(st, "2027-01-10")], "task_qa"), at("2027-01-10"));
+  eq("593 task_qa: any case (Closed, DONE, Ready_For_QA)", ["Closed", "DONE", "Ready_For_QA"].map((x) => firstDelivered([ev(x, "2027-01-10")], "task_qa")), Array(3).fill(at("2027-01-10")));
+  eq("593 task_qa: cancelled is never delivered", firstDelivered([ev("cancelled", "2027-01-10"), ev("Cancelled", "2027-01-11")], "task_qa"), null);
+  eq("593 task_qa: in_progress / open / on_hold are not delivered", firstDelivered([ev("in_progress", "2027-01-10"), ev("open", "2027-01-11"), ev("on_hold", "2027-01-12")], "task_qa"), null);
+  eq("593 task_qa = the run's cleared set minus cancelled", QA_STATUSES.every((s) => (RISK_CLEARED_STATUSES as readonly string[]).includes(s)) && RISK_CLEARED_STATUSES.length === QA_STATUSES.length + 1, true);
+  eq("593 first move to ready_for_qa on the committed date is on time", judgeOnTime("2027-01-15", firstDelivered([ev("ready_for_qa", "2027-01-15"), ev("closed", "2027-02-20")], "task_qa"), "2027-03-01"), "good");
+  eq("593 ready_for_qa the day after is late", judgeOnTime("2027-01-15", firstDelivered([ev("ready_for_qa", "2027-01-16"), ev("closed", "2027-01-30")], "task_qa"), "2027-03-01"), "late");
+  eq("593 a later status without a ready_for_qa event counts at its own date", firstDelivered([ev("testing_completed", "2027-01-12")], "task_qa"), at("2027-01-12"));
+  eq("593 deliveryOf fallback: row now in ready_for_qa, no events → updated_at", deliveryOf([], "task_qa", { status: "ready_for_qa", completedAt: null, updatedAt: at("2027-01-25") }), { at: at("2027-01-25"), noHistory: true });
+  eq("593 deliveryOf: cancelled row never falls back", deliveryOf([], "task_qa", { status: "cancelled", completedAt: null, updatedAt: at("2027-01-25") }), { at: null, noHistory: false });
+  // The spot-check draw's population is unchanged: it still uses the original task set, so work still in QA is not sampled.
+  for (const st of ["ready_for_qa", "testing_completed", "ready_to_merge", "post_live_qa"]) {
+    eq(`593 draw set (task): ${st} is NOT delivered`, [isDeliveredStatus("task", st), firstDelivered([ev(st, "2027-01-10")], "task")], [false, null]);
+  }
+  eq("593 draw set (task): for_client_approval / closed / done still are", ["for_client_approval", "closed", "Closed", "done"].map((x) => isDeliveredStatus("task", x)), [true, true, true, true]);
+  const draw = readFileSync(new URL("./spot-check-draw.ts", import.meta.url), "utf8");
+  eq("593 spot-check-draw.ts never uses task_qa and still reads deliveryOf(..., \"task\")", [draw.includes("task_qa"), draw.includes('"task", {')], [false, true]);
+  // Switch: programme deliverables are off for now. The loader gates on this constant; turning it on is one line.
+  eq("593 deliverables switch is off", ONTIME_COUNTS_PROGRAMME_DELIVERABLES, false);
+  const loader = readFileSync(new URL("./measures/ontime.ts", import.meta.url), "utf8");
+  eq("593 loader: deliverable items only when the switch is on", /ONTIME_COUNTS_PROGRAMME_DELIVERABLES \? deliverables\.filter\(.*\) : \[\]/.test(loader), true);
+  eq("593 loader: kickoff attention rows are not behind the switch", loader.indexOf("kickoff_unconfirmed") < loader.indexOf("ONTIME_COUNTS_PROGRAMME_DELIVERABLES ?"), true);
+  eq("593 loader: tasks and checklist use task_qa", (loader.match(/"task_qa"/g) ?? []).length, 2);
+  eq("593 loader: deliverables keep their own set", loader.includes('"deliverable", {'), true);
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

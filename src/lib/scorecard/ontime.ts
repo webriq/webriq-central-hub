@@ -1,6 +1,7 @@
 // Task 519 — on-time rules (D1, D2, R5, R6, R8, R17). Pure: no server imports, run by ontime.check.ts.
 import { committedDate, manilaDate, type DeadlineChangeRow } from "./deadline";
 import { isRiskCleared } from "./escalation";
+import { RISK_CLEARED_STATUSES } from "@/lib/list-filters/params";
 
 export { committedDate };
 
@@ -60,17 +61,28 @@ export function r8Flags(tasks: readonly TreeRow[]): string[] {
 
 // ── R5: first delivery ───────────────────────────────────────────────────────────────────────────────────────────────
 
-export type DeliveryKind = "task" | "deliverable" | "ticket";
+/**
+ * Task 593: whether programme deliverables are On-time items. OFF for now: their statuses aren't maintained (all of December's are still
+ * "pending"), so every past-due one would count as Late. Turn it back on (one line) once deliverable statuses are kept up.
+ * The rules page, Guide and measure copy are built from this.
+ */
+export const ONTIME_COUNTS_PROGRAMME_DELIVERABLES = false;
+
+/** `task_qa` (task 593): On-time's own task set: first move into ready_for_qa or any later status (the escalation run's cleared set, minus cancelled). */
+export type DeliveryKind = "task" | "deliverable" | "ticket" | "task_qa";
 /** Statuses that count as delivered (O3). Task statuses are free text (migration 042); 034's set. `cancelled` is excluded upstream. */
 const DELIVERED: Record<DeliveryKind, ReadonlySet<string>> = {
   task: new Set(["for_client_approval", "closed", "Closed", "done"]),
   deliverable: new Set(["done"]),
   ticket: new Set(["closed"]),
+  // Lower-case: matched case-insensitively (see inSet). Spot-check draw keeps `task` above (it must not sample work still in QA).
+  task_qa: new Set(RISK_CLEARED_STATUSES.filter((s) => s !== "cancelled")),
 };
+const inSet = (kind: DeliveryKind, status: string): boolean => DELIVERED[kind].has(kind === "task_qa" ? status.toLowerCase() : status);
 
 /** True when `status` is a delivered status for the kind (see DELIVERED). */
 export function isDeliveredStatus(kind: DeliveryKind, status: string | null | undefined): boolean {
-  return !!status && DELIVERED[kind].has(status);
+  return !!status && inSet(kind, status);
 }
 
 export type StatusEventLite = { to_status: string | null; at: string };
@@ -79,7 +91,7 @@ export type StatusEventLite = { to_status: string | null; at: string };
 export function firstDelivered(events: readonly StatusEventLite[], kind: DeliveryKind): string | null {
   let best: string | null = null;
   for (const e of events) {
-    if (!e.to_status || !DELIVERED[kind].has(e.to_status)) continue;
+    if (!e.to_status || !inSet(kind, e.to_status)) continue;
     if (best === null || Date.parse(e.at) < Date.parse(best)) best = e.at;
   }
   return best;

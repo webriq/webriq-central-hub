@@ -1,7 +1,7 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope, notInList } from "@/lib/test-data";
 import { manilaDate } from "../deadline";
-import { deliveryOf, itemsFromTree, judgeOnTime, r8Actionable, r8Flags, type StatusEventLite, type TreeRow } from "../ontime";
+import { deliveryOf, itemsFromTree, ONTIME_COUNTS_PROGRAMME_DELIVERABLES, judgeOnTime, r8Actionable, r8Flags, type StatusEventLite, type TreeRow } from "../ontime";
 import { fetchAll, fetchByIds, guardUnavailable } from "../paginate";
 import {
   committedWithException, inboxHref, loadDeadlineChanges, loadProjects, loadStatusEvents, projectHref, taskHref, type ProjectInfo,
@@ -65,7 +65,7 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
     for (const t of candidates) {
       const { committed, exception_id } = committedWithException(dateOf(t), taskChanges.get(t.id));
       if (!inPeriod(committed, period)) continue;
-      const { at: delivered, noHistory } = deliveryOf(taskEvents.get(t.id) ?? [], "task", { status: t.status, completedAt: t.completed_on, updatedAt: t.updated_at });
+      const { at: delivered, noHistory } = deliveryOf(taskEvents.get(t.id) ?? [], "task_qa", { status: t.status, completedAt: t.completed_on, updatedAt: t.updated_at });
       const verdict = judgeOnTime(committed, delivered, asOf);
       if (verdict !== "good" && verdict !== "late") continue;
       const p = projects.get(t.project_id);
@@ -90,7 +90,8 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
       return p?.kickoff_confirmed_at ? p : undefined;
     };
 
-    const liveDeliverables = deliverables.filter((d) => confirmed(d.project_id) && d.baseline_due_date);
+    // Task 593: deliverables are left out of On-time while ONTIME_COUNTS_PROGRAMME_DELIVERABLES is false (kickoff attention rows above stay).
+    const liveDeliverables = ONTIME_COUNTS_PROGRAMME_DELIVERABLES ? deliverables.filter((d) => confirmed(d.project_id) && d.baseline_due_date) : [];
     const delChanges = await loadDeadlineChanges("project_deliverable", liveDeliverables.map((d) => d.id));
     const delEvents = await loadStatusEvents("project_deliverable", liveDeliverables.map((d) => d.id));
     for (const d of liveDeliverables) {
@@ -116,7 +117,7 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
       if (!ph?.baseline_due_date) continue;
       const { committed, exception_id } = committedWithException(ph.baseline_due_date, phaseChanges.get(ph.id));
       if (!inPeriod(committed, period)) continue;
-      const { at: delivered, noHistory } = deliveryOf(checkEvents.get(c.id) ?? [], "task", { status: c.status, completedAt: c.completed_on, updatedAt: c.updated_at });
+      const { at: delivered, noHistory } = deliveryOf(checkEvents.get(c.id) ?? [], "task_qa", { status: c.status, completedAt: c.completed_on, updatedAt: c.updated_at });
       const verdict = judgeOnTime(committed, delivered, asOf);
       if (verdict !== "good" && verdict !== "late") continue;
       const p = projects.get(c.project_id);
