@@ -2,7 +2,7 @@
 // viewer can read. Every unbounded select paginates with .range() (PostgREST caps at 1000 rows).
 import { createClient } from "@/lib/supabase/server";
 import { addDays } from "./dates";
-import type { AdjustmentRow, AllotmentPeriod, EmployeeRow, HolidayRow, LeaveTypeRow } from "./types";
+import type { AdjustmentRow, AllotmentPeriod, EmployeeRow, HolidayRow, LeaveTypeRow, OverrideRow } from "./types";
 
 const PAGE = 1000;
 
@@ -72,7 +72,7 @@ export async function loadEmployees(): Promise<EmployeeRow[]> {
   return fetchAll<EmployeeRow>((a, b) =>
     client
       .from("hr_employees")
-      .select("id, profile_id, full_name, employee_number, department, manager_id")
+      .select("id, profile_id, full_name, employee_number, department, manager_id, date_hired")
       .neq("status", "separated")
       .order("full_name")
       .range(a, b)
@@ -86,4 +86,19 @@ export async function loadAdjustments(employeeId?: string): Promise<AdjustmentRo
     return employeeId ? q.eq("employee_id", employeeId) : q;
   });
   return rows.map((r) => ({ ...r, days_used_before: Number(r.days_used_before) }));
+}
+
+/** Per-person allotments (task 659). Empty until migration 234 is applied — never fails the page. */
+export async function loadOverrides(employeeId?: string): Promise<OverrideRow[]> {
+  const client = await hr();
+  try {
+    const rows = await fetchAll<OverrideRow>((a, b) => {
+      const q = client.from("hr_leave_allotment_overrides").select("employee_id, period_id, days_allotted").range(a, b);
+      return employeeId ? q.eq("employee_id", employeeId) : q;
+    });
+    return rows.map((r) => ({ ...r, days_allotted: Number(r.days_allotted) }));
+  } catch (e) {
+    console.error("[hr] loadOverrides (migration 234 applied?):", e);
+    return [];
+  }
 }

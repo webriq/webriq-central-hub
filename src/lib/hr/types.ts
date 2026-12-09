@@ -88,12 +88,23 @@ export interface EmployeeRow {
   employee_number: string | null;
   department: string | null;
   manager_id: string | null;
+  date_hired: string | null;
 }
+
+/** Per-person allotment for one period (task 659) — beats the period default and proration. */
+export interface OverrideRow {
+  employee_id: string;
+  period_id: string;
+  days_allotted: number;
+}
+
+export type AllottedSource = "period" | "prorated" | "override";
 
 export interface CreditSummary {
   type: LeaveTypeRow;
   period: AllotmentPeriod | null;
   allotted: number | null; // null = unlimited (or no period — check `period`)
+  allottedSource: AllottedSource;
   used: number;
   pending: number;
   remaining: number | null;

@@ -4,7 +4,7 @@ import { guard, jsonError, parseBody } from "@/lib/hr/api";
 import { decisionSchema } from "@/lib/hr/schemas";
 import { loadCreditsFor } from "@/lib/hr/queries-requests";
 import { todayInTz } from "@/lib/hr/dates";
-import { notifyDecision } from "@/lib/hr/notify";
+import { notifyAlsoOut, notifyDecision } from "@/lib/hr/notify";
 import { notifyTeamOfLeave } from "@/lib/hr/team-email";
 import { isManager } from "@/lib/hr/access";
 import type { LeaveStatus } from "@/lib/hr/types";
@@ -89,6 +89,11 @@ export async function PATCH(req: Request, { params }: Ctx) {
     start: current.start_date, end: current.end_date, note: decisionNote ?? null,
   }).catch((e) => console.error("[hr] notifyDecision:", e));
   if (action === "approve") {
+    await notifyAlsoOut(
+      { id: current.id, employee_id: current.employee_id, employee_name: name, leave_type_name: typeName, start_date: current.start_date, end_date: current.end_date, half_day: current.half_day },
+      todayInTz(),
+      viewer.profileId
+    ).catch((e) => console.error("[hr] notifyAlsoOut:", e));
     await notifyTeamOfLeave({
       emails: current.team_emails ?? [], employeeName: name, typeName,
       start: current.start_date, end: current.end_date, actorId: viewer.profileId,

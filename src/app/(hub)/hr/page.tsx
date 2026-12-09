@@ -23,13 +23,14 @@ export default async function HrOverviewPage() {
   const year = Number(today.slice(0, 4));
   const manager = isManager(viewer);
   const reviewer = canReviewRequests(viewer);
+  const seesWhosOut = canSeeCalendar(viewer); // admins + PMs (task 659)
 
   const [upcoming, yearHolidays, credits, pending, outToday, holidayDates] = await Promise.all([
     loadUpcomingHolidays(today, 3),
     loadHolidaysForYear(year),
     viewer.employeeId ? loadCreditsFor(viewer.employeeId, today) : Promise.resolve([]),
     reviewer ? countPendingRequests(manager ? null : viewer.employeeId) : Promise.resolve(0),
-    manager ? loadCalendarLeaves(today, today) : Promise.resolve([]),
+    seesWhosOut ? loadCalendarLeaves(today, today) : Promise.resolve([]),
     loadHolidayDates(today, addDays(today, 21)),
   ]);
 
@@ -41,7 +42,7 @@ export default async function HrOverviewPage() {
       hint: pending ? "Review now" : "All caught up",
       href: V2_ROUTES.HR_LEAVE_REQUESTS,
     }] : []),
-    ...(manager ? [{ label: "Out today", value: outToday.length, hint: formatDate(today), href: V2_ROUTES.HR_CALENDAR }] : []),
+    ...(seesWhosOut ? [{ label: "Out today", value: outToday.length, hint: formatDate(today), href: V2_ROUTES.HR_CALENDAR }] : []),
     { label: "Next holiday", value: next ? next.name : "None set", hint: next ? `${formatDate(next.holiday_date)} · ${relativeDays(next.holiday_date, today)}` : undefined, href: V2_ROUTES.HR_HOLIDAYS },
   ];
 
@@ -52,18 +53,13 @@ export default async function HrOverviewPage() {
       actions={<Link href={V2_ROUTES.HR_MY_LEAVE} className={btn.cta}>Request leave</Link>}
     >
       <StatStrip stats={stats} />
-      {manager && (
+      {seesWhosOut && (
         <Panel title="Who's out today" hint={formatDate(today)} action={<Link href={V2_ROUTES.HR_CALENDAR} className="text-[12px] font-semibold text-[#0063D6] hover:underline">Open calendar</Link>}>
           <WhosOutList date={today} leaves={outToday} holiday={yearHolidays.find((h) => h.holiday_date === today)} holidayDates={holidayDates} />
         </Panel>
       )}
       <CreditList credits={credits} hint="Your current period" />
       <UpcomingHolidays holidays={upcoming} today={today} yearTotal={yearHolidays.length} />
-      {!manager && canSeeCalendar(viewer) && (
-        <p className="text-[12px] text-[#5F6A88]">
-          Planning around the team? <Link href={V2_ROUTES.HR_CALENDAR} className="font-semibold text-[#0063D6] hover:underline">See who is on approved leave</Link>.
-        </p>
-      )}
     </PageShell>
   );
 }

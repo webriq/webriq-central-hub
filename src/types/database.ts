@@ -896,6 +896,63 @@ export interface Database {
           }
         ];
       };
+      hr_leave_allotment_overrides: {
+        Row: {
+          id: string;
+          employee_id: string;
+          period_id: string;
+          days_allotted: number;
+          note: string | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          employee_id: string;
+          period_id: string;
+          days_allotted: number;
+          note?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          days_allotted?: number;
+          note?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hr_leave_allotment_overrides_employee_id_fkey";
+            columns: ["employee_id"];
+            isOneToOne: false;
+            referencedRelation: "hr_employees";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "hr_leave_allotment_overrides_period_id_fkey";
+            columns: ["period_id"];
+            isOneToOne: false;
+            referencedRelation: "hr_leave_allotment_periods";
+            referencedColumns: ["id"];
+          }
+        ];
+      };
+      hr_whos_out_digests: {
+        Row: {
+          digest_date: string;
+          leave_count: number;
+          sent_at: string;
+        };
+        Insert: {
+          digest_date: string;
+          leave_count?: number;
+          sent_at?: string;
+        };
+        Update: {
+          leave_count?: number;
+          sent_at?: string;
+        };
+        Relationships: [];
+      };
       customers: {
         Row: {
           id: string;
