@@ -124,6 +124,9 @@ const nextConfig: NextConfig = {
     // through a handler at all — the browser uploads straight to Supabase Storage via a signed
     // URL (task 339, src/lib/uploads/attachment-storage.ts).
     proxyClientMaxBodySize: "2gb",
+    // The webpack compile hit Vercel's 8 GB build machine limit (SIGKILL / OOM on PR #29, 2026-12-09), the same limit as the
+    // type-check note above. Trades a little build time for lower peak memory; no runtime effect.
+    webpackMemoryOptimizations: true,
   },
 };
 

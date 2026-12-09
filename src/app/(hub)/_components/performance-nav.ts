@@ -13,6 +13,7 @@ export const PERFORMANCE_CHILDREN: readonly PerformanceNavChild[] = [
   { key: "spot-checks", label: "Spot-checks", href: `${V2_ROUTES.PERFORMANCE}/spot-checks`, live: true },
   { key: "improvements", label: "Improvements", href: `${V2_ROUTES.PERFORMANCE}/improvements`, live: true },
   { key: "quarters", label: "Quarter history", href: `${V2_ROUTES.PERFORMANCE}/quarters`, live: true },
+  { key: "guide", label: "Guide", href: `${V2_ROUTES.PERFORMANCE}/guide`, live: true },
 ];
 
 /** Task 530 — the rules page ("How the score works"): not a sidebar entry; linked from the overview header and each measure page. */
