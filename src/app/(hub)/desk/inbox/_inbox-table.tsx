@@ -136,7 +136,7 @@ export function InboxTable({
               </option>
             ))}
           </select>
-          <RiskChip level={t.riskLevel} />
+          <RiskChip level={t.riskLevel} type="ticket" status={t.status} />
           </div>
           {/* Linked Ticket — reverse of the Tickets tab's "Origin" column. Links straight to the
               filed issue's detail page under Projects (no dedicated Desk-side ticket detail page

@@ -192,7 +192,7 @@ export function TaskRow({
             {title}
           </span>
         </Link>
-        <RiskChip level={task.risk_level} kind={(task as { kind?: string | null }).kind} />
+        <RiskChip level={task.risk_level} kind={(task as { kind?: string | null }).kind} type="task" status={task.status} />
         {rollup && (
           <span title="Closed / total subtasks" className="text-[10.5px] font-mono font-semibold text-[#3A4565] bg-[#EDF0F7] rounded-full px-1.5 py-0.5 leading-none shrink-0 tabular-nums">
             {rollup.done}/{rollup.total}
