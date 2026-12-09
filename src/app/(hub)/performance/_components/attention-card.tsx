@@ -5,7 +5,7 @@ import { CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SectionCard } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
-import { attentionPill, fmtDay, type AttentionRow } from "../_lib/overview-view";
+import { attentionFooter, attentionPill, fmtDay, type AttentionRow } from "../_lib/overview-view";
 import { TargetLink } from "./target-link";
 
 const LEVEL_CLASS: Record<string, string> = {
@@ -13,8 +13,11 @@ const LEVEL_CLASS: Record<string, string> = {
 };
 export const ATTENTION_SHOWN = 4;
 
-export function AttentionCard({ rows, hidden, total }: { rows: AttentionRow[]; hidden: number; total: number }) {
+export function AttentionCard({ rows, hidden, escalations, others, othersByKind }: {
+  rows: AttentionRow[]; hidden: number; escalations: number; others: number; othersByKind: Record<string, number>;
+}) {
   const shown = rows.slice(0, ATTENTION_SHOWN);
+  const footer = attentionFooter(shown.length, escalations, others, othersByKind);
   return (
     <SectionCard
       title="Needs attention"
@@ -43,7 +46,7 @@ export function AttentionCard({ rows, hidden, total }: { rows: AttentionRow[]; h
           ))}
         </ul>
       )}
-      {total > shown.length && <p className="mt-3 text-[11px] text-slate-500">Showing {shown.length} of {total.toLocaleString("en-US")}</p>}
+      {footer.map((line, i) => <p key={line} className={cn("text-[11px] text-slate-500", i === 0 ? "mt-3" : "mt-1")}>{line}</p>)}
       {hidden > 0 && <p className="mt-3 text-[11px] text-slate-500">{hidden} more in projects you can&apos;t open.</p>}
     </SectionCard>
   );

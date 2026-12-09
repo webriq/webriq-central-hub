@@ -105,6 +105,12 @@ export type EscalationItem = TaskItem | TicketItem;
 
 export const isClearedStatus = (status: string | null | undefined) => (RISK_CLEARED_STATUSES as readonly string[]).includes((status ?? "").toLowerCase());
 
+/** Task 587 — the run's clear rule, one definition: an item in this status has no risk level (tasks: RISK_CLEARED_STATUSES; tickets: closed).
+ *  riskLevel() uses it; the escalations list uses it to hide items cleared since the last run (src/lib/escalation/list.ts stillRaised). */
+export function isRiskCleared(kind: "task" | "ticket", status: string | null | undefined): boolean {
+  return kind === "task" ? isClearedStatus(status) : (status ?? "").toLowerCase() === "closed";
+}
+
 function dueLevel(today: string, committed: string, holidays: ReadonlySet<string>): RiskLevel | null {
   if (today > committed) return "overdue";
   const n = businessDaysUntil(today, committed, holidays);
@@ -119,8 +125,9 @@ const pick = (levels: (RiskLevel | null)[]): RiskLevel | null =>
 /** The risk level an item is at right now (null = none). `holidays` are Manila YYYY-MM-DD dates. */
 export function riskLevel(item: EscalationItem, now: Date, holidays: ReadonlySet<string>): RiskLevel | null {
   const today = manilaDate(now.toISOString());
+  // run.ts's overdueNow checks (tasks and tickets) repeat this rule inline: keep them in sync with isRiskCleared.
+  if (isRiskCleared(item.kind, item.status)) return null;
   if (item.kind === "task") {
-    if (isClearedStatus(item.status)) return null;
     const due = item.committed ? dueLevel(today, item.committed, holidays) : null;
     const since = item.lastActivityAt ?? item.createdAt ?? null;
     const stale =
@@ -130,7 +137,6 @@ export function riskLevel(item: EscalationItem, now: Date, holidays: ReadonlySet
         : null;
     return pick([due, stale]);
   }
-  if (item.status.toLowerCase() === "closed") return null;
   const waitingOnClient = (item.holdReason ?? "").toLowerCase() === "waiting_on_client" && item.status.toLowerCase() === "on_hold";
   const allHands = toSlaSeverity("inbox", item.priority) === "critical" && !waitingOnClient && now.getTime() >= Date.parse(item.createdAt) + 2 * 3_600_000 ? "all_hands" : null;
   let due: RiskLevel | null = null;

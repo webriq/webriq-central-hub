@@ -1,5 +1,5 @@
 // Task 524 — pure helpers for GET /api/performance/escalations: R19 row limiting, R15 test rows, counts and the "no recipients" markers.
-import { RISK_LEVELS, type RiskLevel } from "@/lib/scorecard/escalation";
+import { RISK_LEVELS, isRiskCleared, type RiskLevel } from "@/lib/scorecard/escalation";
 import type { Rule } from "./plan";
 
 export type RiskRowBase = { projectId: string | null; isTest: boolean; level: RiskLevel };
@@ -12,6 +12,14 @@ export function visibleRows<T extends RiskRowBase>(rows: readonly T[], filter: S
   const candidates = rows.filter((r) => viewerIsTest || !r.isTest);
   const kept = candidates.filter((r) => filter === null || r.projectId === null || filter.has(r.projectId));
   return { rows: kept, hidden_count: candidates.length - kept.length };
+}
+
+/**
+ * Task 587 — rows whose status is now cleared by the run's own rule (isRiskCleared) are left out: their stored risk_level stays until the next
+ * daily run clears it, but they are no longer live escalations, so they are neither listed nor counted.
+ */
+export function stillRaised<T extends { entityType: "task" | "inbox"; status: string }>(rows: readonly T[]): T[] {
+  return rows.filter((r) => !isRiskCleared(r.entityType === "task" ? "task" : "ticket", r.status));
 }
 
 export function countsByLevel(rows: readonly { level: RiskLevel }[]): Record<RiskLevel, number> {

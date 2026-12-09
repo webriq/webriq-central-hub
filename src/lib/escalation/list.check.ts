@@ -1,5 +1,5 @@
 // Task 524 — run with `npx tsx src/lib/escalation/list.check.ts`.
-import { countsByLevel, neverReaches, noChannels, visibleRows } from "./list";
+import { countsByLevel, neverReaches, noChannels, stillRaised, visibleRows } from "./list";
 import { validateRulePatch, validateSettingsPatch } from "./validate";
 import type { Rule } from "./plan";
 
@@ -56,6 +56,20 @@ eq("settings: fractional cap", validateSettingsPatch({ email_send_cap: 1.5 }).ok
 eq("settings: huge cap", validateSettingsPatch({ email_send_cap: 100000 }).ok, false);
 eq("settings: string cap", validateSettingsPatch({ email_send_cap: "30" }).ok, false);
 eq("settings: empty", validateSettingsPatch({}).ok, false);
+
+// ── stillRaised: items cleared since the run are neither listed nor counted (task 587) ──
+{
+  const mk = (id: string, entityType: "task" | "inbox", status: string, level: "critical" | "high_risk" | "overdue") => ({ id, entityType, status, level, projectId: null, isTest: false });
+  const mixed = [
+    mk("t-open", "task", "in_progress", "high_risk"), mk("t-qa", "task", "ready_for_qa", "high_risk"), mk("t-done", "task", "Done", "overdue"),
+    mk("k-open", "inbox", "open", "critical"), mk("k-hold", "inbox", "on_hold", "high_risk"), mk("k-closed", "inbox", "closed", "critical"), mk("k-Closed", "inbox", "Closed", "high_risk"),
+    mk("k-done", "inbox", "done", "high_risk"),
+  ];
+  const live = stillRaised(mixed);
+  eq("stillRaised keeps open items, drops cleared tasks and closed tickets", live.map((r) => r.id), ["t-open", "k-open", "k-hold", "k-done"]);
+  eq("counts come from the live rows only", countsByLevel(live), { stale: 0, high_risk: 3, critical: 1, overdue: 0, all_hands: 0 });
+  eq("stillRaised on nothing", stillRaised([]), []);
+}
 
 if (failed) { console.log(`escalation list: ${failed} FAILED`); process.exit(1); }
 console.log("escalation list: all checks passed");

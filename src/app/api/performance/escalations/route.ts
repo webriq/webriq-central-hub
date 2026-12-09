@@ -10,7 +10,7 @@ import { paginate } from "@/lib/scorecard/compose";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import { loadDirectory, loadRules, loadThreadStaff } from "@/lib/escalation/run";
-import { countsByLevel, neverReaches, noChannels, visibleRows } from "@/lib/escalation/list";
+import { countsByLevel, neverReaches, noChannels, stillRaised, visibleRows } from "@/lib/escalation/list";
 import { resolveRecipients } from "@/lib/escalation/plan";
 
 // GET /api/performance/escalations?level=critical|overdue|high_risk|stale|all_hands&page=1 (task 524, shape agreed with 526).
@@ -18,6 +18,8 @@ import { resolveRecipients } from "@/lib/escalation/plan";
 // R19: team-wide counts are NOT used; `counts` come from the rows this viewer may open, rows of projects they cannot open are dropped and
 // counted in `hidden_count` only (no title, display id, client or id). R15: test-project / test-customer rows go to Test Users only and are
 // not counted for anyone else. Read with adminClient after the guard (a team-wide aggregate, like src/lib/scorecard/**).
+// Task 587: rows whose status is now cleared (isRiskCleared, the run's own rule) are dropped before anything is counted: they keep their stored
+// level until the next daily run clears it, but are not listed, counted or included in hidden_count.
 
 type Row = {
   entityType: "task" | "inbox"; id: string; level: RiskLevel; projectId: string | null; isTest: boolean; raisedAt: string | null;
@@ -55,7 +57,7 @@ export async function GET(req: NextRequest) {
     const dir = await loadDirectory([...new Set(tasks.map((t) => t.project_id))]);
     const by = <T extends { task_id: string | null }>(rs: T[], id: string) => rs.filter((r) => r.task_id === id);
 
-    const rows: Row[] = [
+    const rows: Row[] = stillRaised<Row>([
       ...tasks.map<Row>((t) => {
         const p = projects.get(t.project_id);
         const rule = rules.get(t.risk_level);
@@ -75,7 +77,7 @@ export async function GET(req: NextRequest) {
         isTest: !!t.customer_id && testCustomers.has(t.customer_id), project: null, href: `${V2_ROUTES.DESK_INBOX}/${t.id}`, due: null, lastActivityAt: null,
         assigneeIds: staff.get(t.id) ?? [], recipients: resolveRecipients(rules.get(t.risk_level), { projectId: null, assignees: staff.get(t.id) ?? [] }, dir).length,
       })),
-    ];
+    ]);
 
     const viewer = await getSettingsViewer(guard.userId);
     const visible = visibleRows(rows, await viewerProjectFilter(guard.userId, guard.role), viewer.isTestUser);

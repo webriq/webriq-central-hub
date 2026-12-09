@@ -1,7 +1,7 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/overview-view.check.ts"
 import assert from "node:assert/strict";
 import {
-  mergeAttention, ATTENTION_SHOWN, decisionRows, attentionPill, quarterOptions, statusBarActive, statusBarLabel, tileTarget, tileValue, tilePoints, measureSubline, targetWords, PAST_QUARTERS_SELECTABLE, deltaView, peakFraction, totalOf, isStale, monitorLabel, monitorMode, quarterEndLine, readoutLabel, resultText, tileState, barPercent, pointsText,
+  mergeAttention, attentionFooter, ATTENTION_SHOWN, decisionRows, attentionPill, quarterOptions, statusBarActive, statusBarLabel, tileTarget, tileValue, tilePoints, measureSubline, targetWords, PAST_QUARTERS_SELECTABLE, deltaView, peakFraction, totalOf, isStale, monitorLabel, monitorMode, quarterEndLine, readoutLabel, resultText, tileState, barPercent, pointsText,
   type OverviewData, type OverviewMeasure,
 } from "./overview-view";
 
@@ -152,5 +152,32 @@ ok("needs attention: escalated first, then own rows not already listed, capped a
   assert.equal(many.rows.length, ATTENTION_SHOWN);
   assert.equal(many.rows[15].id, "o0");
   assert.equal(many.total, 50);
+});
+ok("needs attention: escalations and other rows counted apart (task 587)", () => {
+  const r = (type: string, id: string, level: string | null = null, kind?: string) => ({ level, kind, type, id, display_id: null, title: id, project: null, due: null, href: null });
+  const esc = [r("task", "a", "critical"), r("ticket", "b", "overdue")];
+  const own = [r("ticket", "b", null, "hold_without_reason"), r("task", "c", null, "r8_flag"), r("deliverable", "d", null, "kickoff_unconfirmed")];
+  const m = mergeAttention(esc, 32, own, 1842, ATTENTION_SHOWN, { hold_without_reason: 9, kickoff_unconfirmed: 3, r8_flag: 1830 });
+  assert.equal(m.escalations, 32);
+  assert.equal(m.others, 1841); // the ticket already listed as an escalation is not counted twice
+  assert.equal(m.total, 1873);
+  assert.deepEqual(m.othersByKind, { hold_without_reason: 8, kickoff_unconfirmed: 3, r8_flag: 1830 });
+  assert.equal(mergeAttention([], 0, own, 3).others, 3);
+});
+ok("needs attention footer (task 587)", () => {
+  const kinds = { r8_flag: 1830, hold_without_reason: 9, kickoff_unconfirmed: 3 };
+  assert.deepEqual(attentionFooter(4, 32, 1842, kinds), [
+    "Showing 4 of 32 escalations",
+    "1,842 other items (hold without a reason: 9 · kickoff not confirmed: 3 · no due date: 1,830)",
+  ]);
+  assert.deepEqual(attentionFooter(4, 0, 1842, kinds), ["Showing 4 of 1,842 items (hold without a reason: 9 · kickoff not confirmed: 3 · no due date: 1,830)"]);
+  assert.deepEqual(attentionFooter(4, 2, 10, { r8_flag: 10 }), ["Showing 2 of 10 other items (no due date: 10)"]);
+  assert.deepEqual(attentionFooter(4, 4, 0), []);
+  assert.deepEqual(attentionFooter(3, 2, 1), []);
+  assert.deepEqual(attentionFooter(4, 5, 0), ["Showing 4 of 5 escalations"]);
+  assert.deepEqual(attentionFooter(1, 2, 1, { kickoff_unconfirmed: 1 }), ["Showing 1 of 2 escalations", "1 other item (kickoff not confirmed: 1)"]);
+  assert.deepEqual(attentionFooter(0, 0, 0), []);
+  assert.deepEqual(attentionFooter(4, 0, 6), ["Showing 4 of 6 items"]);
+  assert.ok(attentionFooter(4, 32, 1842, kinds).slice(1).every((l) => !/escalation/i.test(l)));
 });
 console.log(`${n} groups passed`);
