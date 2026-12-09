@@ -1,5 +1,6 @@
 // Task 519 — on-time rules (D1, D2, R5, R6, R8, R17). Pure: no server imports, run by ontime.check.ts.
 import { committedDate, manilaDate, type DeadlineChangeRow } from "./deadline";
+import { isRiskCleared } from "./escalation";
 
 export { committedDate };
 
@@ -27,6 +28,17 @@ function hasDatedDescendant(id: string, byParent: Map<string, TreeRow[]>, seen =
 export function itemsFromTree(tasks: readonly TreeRow[]): string[] {
   const byParent = childrenOf(tasks);
   return tasks.filter((t) => t.due_date != null && !hasDatedDescendant(t.id, byParent)).map((t) => t.id);
+}
+
+/**
+ * Task 590 — whether an R8 flag (no due date) is worth showing: the task is not finished or cancelled (isRiskCleared, the escalation run's own
+ * rule) and was created on or after `recentFrom` (a Manila YYYY-MM-DD; today the scored period's start). A null or unreadable created_at is not
+ * flagged: it can't be shown to be recent. `recentFrom` is a parameter so a rolling window is a one-line change at the call site.
+ */
+export function r8Actionable(task: { status: string; created_at: string | null }, recentFrom: string): boolean {
+  if (isRiskCleared("task", task.status)) return false;
+  if (!task.created_at || Number.isNaN(Date.parse(task.created_at))) return false;
+  return manilaDate(task.created_at) >= recentFrom;
 }
 
 /** R8: flag a LEAF (no subtasks) with no date when no ancestor has one either. Parents with subtasks are never flagged. */

@@ -80,7 +80,7 @@ async function main() {
     { id: "P3", name: "Unconfirmed", project_id: "WRQ-P3", customer_id: "C1", kickoff_confirmed_at: null, external_project_id: null, is_test: false },
   ];
   tables.customers = [{ customer_id: "C1", is_test: false }, { customer_id: "CT", is_test: true }];
-  const task = (o: Row): Row => ({ kind: "task", status: "open", parent_task_id: null, due_date: null, baseline_due_date: null, project_id: "P1", display_id: null, completed_on: null, updated_at: M("2027-01-01T00:00"), ...o });
+  const task = (o: Row): Row => ({ kind: "task", created_at: M("2027-01-05T09:00"), status: "open", parent_task_id: null, due_date: null, baseline_due_date: null, project_id: "P1", display_id: null, completed_on: null, updated_at: M("2027-01-01T00:00"), ...o });
   tables.tasks = [
     task({ id: "T1", title: "on time", baseline_due_date: "2027-01-15", due_date: "2027-01-15", display_id: "T-1" }),
     task({ id: "T2", title: "late", baseline_due_date: "2027-01-10", due_date: "2027-01-10" }),
@@ -92,6 +92,10 @@ async function main() {
     task({ id: "T6", title: "open past due", baseline_due_date: "2027-01-31", due_date: "2027-01-31" }),
     task({ id: "T7", title: "next month", baseline_due_date: "2027-02-10", due_date: "2027-02-10" }),
     task({ id: "T8", title: "no date anywhere" }),
+    // task 590: undated, but not flagged: created before the period, past QA (cleared status), or no created_at
+    task({ id: "T8a", title: "undated, created last month", created_at: M("2026-12-20T09:00") }),
+    task({ id: "T8b", title: "undated, ready for QA", status: "ready_for_qa" }),
+    task({ id: "T8c", title: "undated, no created_at", created_at: null }),
     task({ id: "T9", title: "test project late", project_id: "P2", baseline_due_date: "2027-01-05", due_date: "2027-01-05" }),
     task({ id: "L1", title: "checklist item", kind: "checklist", display_id: "CL-1" }),
     // delivered before status_events existed (217 has no back-fill): no events, delivery time from completed_on, then updated_at
