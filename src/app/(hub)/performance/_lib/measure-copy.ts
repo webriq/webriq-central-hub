@@ -15,6 +15,8 @@ export type MeasureCopy = {
   example: string;
   /** How the points are worked out, in words. */
   howPoints: string;
+  /** Task 591: the data the measure reads, in plain words with table.column in parentheses (checked against the loaders). */
+  dataUsed: string;
 };
 
 /** The target in words, shown beside each measure's weight (rules page, Guide). */
@@ -35,6 +37,8 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     example: "The client sends content a week late and we log it, so the new date is fair.",
     howPoints:
       "The target is 90% of the items due this quarter. Points are 30 × the on-time items ÷ the target, up to 30. For example, 16 on time out of 20 due: the target is 18.0, so 16 ÷ 18.0 gives 26.7 of 30.",
+    dataUsed:
+      "A task's due date and original due date (tasks.due_date, baseline_due_date) and approved deadline changes (deadline_changes). Delivery is the first move into a finished status in its history (status_events): For client approval, Closed or Done for a task, Done for a deliverable, Closed for a ticket (tasks.completed_on is a fallback). Programme deliverables and the Phase 1 date for programme checklists (project_deliverables, project_phases) count once the kickoff is confirmed (projects.kickoff_confirmed_at); Desk tickets count at their SLA resolution deadline (inbox). Not counted: cancelled items and test projects.",
   },
   sla: {
     counts: "We meet both the response time and the resolution time.",
@@ -42,6 +46,8 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     notCounted: "Time spent waiting on the client, if we record it when it happens.",
     example: "A ticket is paused 2 days while we wait for the client's login details.",
     howPoints: "The target is 95% of the tickets closed this quarter. Points are 20 × the tickets within SLA ÷ the target, up to 20.",
+    dataUsed:
+      "For each Desk ticket: its created time, priority, status and first response time (inbox.created_at, priority, status, first_response_at, with resolved_at / updated_at as a fallback), hold reasons and reopen history (status_events), the SLA policy for its priority (sla_policies) and HR holidays (hr_holidays). The clock runs on business days and hours from the policy, 07:00–19:00 Mon–Fri Manila time by default. Not counted: deleted tickets and test customers.",
   },
   firstpass: {
     counts: "The client accepts the work without a major correction.",
@@ -50,6 +56,8 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     example: "The client asks to change a button colour. It still counts as accepted first time.",
     howPoints:
       "The target is 90% of first submissions. Points are 20 × the work accepted first time (including minor tweaks) ÷ the target, up to 20. New requests aren't counted.",
+    dataUsed:
+      "The client's answer recorded when work leaves For client approval, first submission only (acceptance_reviews.submission_no = 1, outcome, recorded_at). Not counted: new requests, checklist rows and test projects.",
   },
   rework: {
     counts: "The client gave complete instructions, we did the task, and it came back because it wasn't done as instructed.",
@@ -58,6 +66,8 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     example: "The client asked for 3 product pages and we built 2. Fixing it counts as rework.",
     howPoints:
       "Lower is better: up to 10% of the work submitted may come back. Points are 10 × the allowed number ÷ the reworked number, up to 10; nothing reworked earns 10. For example, 4 allowed and 5 reworked gives 8.0 of 10.",
+    dataUsed:
+      "Every recorded client answer (acceptance_reviews.outcome, return_reason). Only a major correction marked \"Not done as instructed\" counts as rework. Not counted: new requests, checklist rows and test projects.",
   },
   process: {
     counts: "The monthly spot-check finds required fields, reviews, checklists and documentation complete.",
@@ -66,6 +76,8 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     example: "A StackShift I site was built but the agents pages don't populate for blog posts after the build.",
     howPoints:
       "The target is 90% of the sampled items passing. Points are 10 × the items that pass ÷ the target, up to 10. An item not reviewed by month close counts as a fail.",
+    dataUsed:
+      "The monthly spot-check sample and each item's result (spot_checks.month, drawn_at, due_on; spot_check_items.passed, reviewed_at). It counts in the quarter the sample was drawn.",
   },
   improve: {
     counts: "A change that is live, used in real work, documented, and shows a measurable benefit.",
@@ -74,5 +86,7 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     example: "A new launch checklist that cuts go-live errors in half.",
     howPoints:
       "The target is 3 verified improvements a quarter. Points are 10 × the verified count ÷ 3, up to 10. An improvement counts in the quarter it's verified, by someone who didn't submit it.",
+    dataUsed:
+      "Improvements with status Verified and their verified date (improvements.status, verified_at). Not counted: test entries.",
   },
 };

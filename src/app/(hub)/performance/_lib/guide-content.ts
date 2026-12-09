@@ -3,8 +3,8 @@
 // (migration 231), or null for a step with no screenshot. Screenshots are never committed (they show real client data): they are uploaded by
 // scripts/585-upload-guide-screenshots.ts. To change a step, edit its text or its image key here; to swap a screenshot, re-upload the file.
 
-import { MEASURES, MINIMUM_SCORE, PROVISIONAL_BUSINESS_DAYS, TARGET_SCORE, WATCH_SCORE } from "@/lib/scorecard/score";
-import { ESCALATION_RULES } from "@/lib/scorecard/escalation";
+import { MEASURES, MINIMUM_SCORE, PROVISIONAL_BUSINESS_DAYS, SCORECARD_CACHE_SECONDS, TARGET_SCORE, WATCH_SCORE } from "@/lib/scorecard/score";
+import { ESCALATION_DATA_USED, ESCALATION_RULES } from "@/lib/scorecard/escalation";
 import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
 
 export type GuideStep = { text: string; image: string | null };
@@ -17,11 +17,11 @@ const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 function scoreSteps(): GuideStep[] {
   return [
     {
-      text: `The six measures' points are added and rounded once to one decimal, out of 100. The bands are Stable (${TARGET_SCORE} or more), Watch (${WATCH_SCORE} to ${upTo(TARGET_SCORE)}), At risk (${MINIMUM_SCORE} to ${upTo(WATCH_SCORE)}) and Below ${MINIMUM_SCORE}. The score you see decides the band, so a raw 69.98 shows as 70.0 and is not Below ${MINIMUM_SCORE}.`,
+      text: `The six measures' points are added and rounded once to one decimal, out of 100. The bands are Stable (${TARGET_SCORE} or more), Watch (${WATCH_SCORE} to ${upTo(TARGET_SCORE)}), At risk (${MINIMUM_SCORE} to ${upTo(WATCH_SCORE)}) and Below ${MINIMUM_SCORE}. The score you see decides the band, so a raw 69.98 shows as 70.0 and is not Below ${MINIMUM_SCORE}. The score is calculated live from the six measures and refreshed every ${SCORECARD_CACHE_SECONDS / 60} minutes; a daily snapshot gives the "since yesterday" change.`,
       image: null,
     },
     ...MEASURES.map((m) => ({
-      text: `${m.label} · ${m.weight} points · target ${lowerFirst(MEASURE_TARGET_TEXT[m.key])}. ${MEASURE_COPY[m.key].howPoints}`,
+      text: `${m.label} · ${m.weight} points · target ${lowerFirst(MEASURE_TARGET_TEXT[m.key])}. ${MEASURE_COPY[m.key].howPoints} Data used: ${MEASURE_COPY[m.key].dataUsed}`,
       image: null,
     })),
     {
@@ -29,7 +29,7 @@ function scoreSteps(): GuideStep[] {
       image: null,
     },
     {
-      text: `Escalation levels don't change the score. They warn you before an item slips. ${ESCALATION_RULES.map((r) => r.guide).join(" ")} The highest level that applies is the one kept, and people are alerted once each time an item is raised.`,
+      text: `Escalation levels don't change the score. They warn you before an item slips. ${ESCALATION_RULES.map((r) => r.guide).join(" ")} Data used: ${ESCALATION_DATA_USED} The highest level that applies is the one kept, and people are alerted once each time an item is raised.`,
       image: null,
     },
   ];

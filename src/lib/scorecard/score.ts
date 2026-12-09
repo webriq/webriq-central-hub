@@ -20,6 +20,8 @@ const BY_KEY = new Map(MEASURES.map((m) => [m.key, m]));
 
 export const MINIMUM_SCORE = 70;
 export const TARGET_SCORE = 90;
+/** Task 591: how long the overview scorecard is cached, in seconds (the score refreshes this often). Pure, so the Guide can read it. */
+export const SCORECARD_CACHE_SECONDS = 300;
 /** The lower edge of the Watch band (80–89.9). */
 export const WATCH_SCORE = 80;
 /** D15: business days a finished quarter stays provisional before it is final. */

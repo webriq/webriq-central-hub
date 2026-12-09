@@ -12,7 +12,7 @@ import { loadImprove } from "./measures/improve";
 import { loadFrozenQuarter } from "./snapshot-data";
 import { MeasureUnavailable } from "./paginate";
 import type { MeasureResult } from "./measures/types";
-import { quarterPhase, type MeasureKey, type Period, type QuarterPhase } from "./score";
+import { quarterPhase, SCORECARD_CACHE_SECONDS, type MeasureKey, type Period, type QuarterPhase } from "./score";
 
 // Task 519 — the team-wide scorecard for one period, computed once and cached for 5 minutes.
 //
@@ -24,7 +24,7 @@ import { quarterPhase, type MeasureKey, type Period, type QuarterPhase } from ".
 //
 // Per-viewer work (item visibility, the permission guard) is NOT cached: it runs on the cached rows afterwards.
 
-export const SCORECARD_CACHE_SECONDS = 300;
+export { SCORECARD_CACHE_SECONDS };
 
 export type Scorecard = {
   computed_at: string;
