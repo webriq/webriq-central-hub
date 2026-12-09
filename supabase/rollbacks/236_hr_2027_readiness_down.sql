@@ -1,4 +1,4 @@
--- Rollback for migration 234 (task 659). Per-person allotments are lost; credits fall back to
+-- Rollback for migration 236 (task 659). Per-person allotments are lost; credits fall back to
 -- the company-wide number (proration is app-side and keeps working from hr_employees.date_hired).
 begin;
 do $$

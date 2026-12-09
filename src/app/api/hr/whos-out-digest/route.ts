@@ -5,7 +5,7 @@ import { isWeekend, todayInTz } from "@/lib/hr/dates";
 import { notifyWhosOut } from "@/lib/hr/notify";
 import { loadCalendarLeaves } from "@/lib/hr/queries-requests";
 
-// Daily 07:00 Manila cron target (pg_cron → pg_net, migration 234, task 659). Same auth as
+// Daily 07:00 Manila cron target (pg_cron → pg_net, migration 236, task 659). Same auth as
 // holiday-reminders: `x-cron-secret` === CRONJOB_SECRET_KEY, or a signed-in HR manager (manual re-run).
 // The hr_whos_out_digests row is inserted FIRST, even when nobody is out: a unique violation means
 // today already ran, and the row is what the approve route checks before sending "Also out today".
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   if (holiday) return NextResponse.json({ today, skipped: "holiday" });
 
   const { error: dupe } = await db.from("hr_whos_out_digests").insert({ digest_date: today, leave_count: 0 });
-  if (dupe) return NextResponse.json({ today, skipped: "already sent" }); // or 234 not applied — either way don't send
+  if (dupe) return NextResponse.json({ today, skipped: "already sent" }); // or 236 not applied — either way don't send
 
   const leaves = await loadCalendarLeaves(today, today, db);
   await db.from("hr_whos_out_digests").update({ leave_count: leaves.length }).eq("digest_date", today);

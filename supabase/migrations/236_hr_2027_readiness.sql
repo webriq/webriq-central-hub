@@ -1,4 +1,4 @@
--- 234_hr_2027_readiness.sql  (task 659 — WRITTEN, NOT APPLIED by the agent; operator pushes it)
+-- 236_hr_2027_readiness.sql  (task 659 — applied 2026-12-09)
 --
 --   * hr_leave_allotment_overrides — a per-person allotment for one period (beats the
 --     company-wide number and new-hire proration; proration itself is computed in the app)

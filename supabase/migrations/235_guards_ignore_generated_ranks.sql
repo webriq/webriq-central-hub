@@ -1,4 +1,4 @@
--- Migration 233: the task and ticket update guards ignore the generated sort-rank columns (fixes 232)
+-- Migration 235: the task and ticket update guards ignore the generated sort-rank columns (fixes 232)
 --
 -- What it does
 --  232 added STORED GENERATED columns tasks.priority_rank / status_rank and tickets.status_rank / severity_rank. Postgres computes
@@ -8,7 +8,7 @@
 --  v_special. Nobody can write them (generated), so skipping them opens nothing.
 --
 -- Rollback: re-run the two `create or replace function` blocks from 216.
--- Needs 216 and 232. WRITTEN, NOT APPLIED.
+-- Needs 216 and 232 (sort_ranks). Applied 2026-12-09.
 
 begin;
 

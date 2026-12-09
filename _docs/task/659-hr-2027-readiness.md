@@ -1,7 +1,7 @@
 # 659 — HR module ready for 2027: daily "Who's out today", admin notification, per-person + prorated PTO
 
-**Type:** feature · **Priority:** HIGH · **Migration:** `234_hr_2027_readiness.sql` (written, not applied) · **Date:** 2026-12-09
-**Status:** Implemented 2026-12-09 — `tsc`, eslint (HR files) and `659-hr-2027.check.ts` pass; migration 234 written, not applied; browser acceptance not run
+**Type:** feature · **Priority:** HIGH · **Migration:** `236_hr_2027_readiness.sql` (applied 2026-12-09) · **Date:** 2026-12-09
+**Status:** Implemented 2026-12-09 — `tsc`, eslint (HR files) and `659-hr-2027.check.ts` pass; migration 236 applied 2026-12-09; browser acceptance not run
 
 ## Context
 
@@ -43,7 +43,7 @@ Assumptions (small; reverse in one place):
 
 ## Part A — Daily "Who's out today" (D2–D4, A-1)
 
-- **migration 234:** `public.hr_whos_out_digests` (`digest_date date primary key`, `sent_at timestamptz default now()`, `leave_count int not null`). RLS enabled, no policies (service role only, like `hr_holiday_reminders_sent`).
+- **migration 236:** `public.hr_whos_out_digests` (`digest_date date primary key`, `sent_at timestamptz default now()`, `leave_count int not null`). RLS enabled, no policies (service role only, like `hr_holiday_reminders_sent`).
   A row is inserted **every working day the job runs**, even with 0 leaves. That row is how D4 knows the notice already went out.
 - **pg_cron** `hr-whos-out-digest`, `0 23 * * *` (07:00 Manila), Vault `app_base_url` / `cron_secret_key`. Same `alter_job`-else-`schedule` block as `hr-holiday-reminders` in 165.
 - **New route** `src/app/api/hr/whos-out-digest/route.ts` (copy the auth + dedupe pattern from `holiday-reminders/route.ts`):
@@ -63,11 +63,11 @@ Assumptions (small; reverse in one place):
 
 ## Part C — Per-person allotments + new-hire PTO proration (D5–D7, A-2, A-3)
 
-- **migration 234:** `public.hr_leave_allotment_overrides`
+- **migration 236:** `public.hr_leave_allotment_overrides`
   (`id`, `employee_id → hr_employees on delete cascade`, `period_id → hr_leave_allotment_periods on delete cascade`,
   `days_allotted numeric(5,2) not null check (>= 0)`, `note text`, `created_by uuid`, `created_at`, `unique (employee_id, period_id)`).
   RLS copies `hr_leave_adjustments`: managers (`super_admin/admin/hr`) all; the employee reads their own; reporting managers read their direct reports' rows.
-  Rollback `supabase/rollbacks/234_hr_2027_readiness_down.sql`.
+  Rollback `supabase/rollbacks/236_hr_2027_readiness_down.sql`.
 - **Start date:** `hr_employees.date_hired` exists but nothing writes it. Add a **Start date** column + `DateField` on `/hr/people` (managers only). `PATCH /api/hr/people/[employeeId]` accepts `{ managerId?, dateHired? }`; widen `managerSchema` → `employeeUpdateSchema`, where at least one key is required. `loadEmployees()` also selects `date_hired`.
 - **Credit maths** (`src/lib/hr/credits.ts`, pure):
   - New `allottedFor({ period, typeCode, dateHired, override })` → `{ allotted, source: 'period' | 'prorated' | 'override' }`, following A-2 / A-3 / D6 / D7. `null` (unlimited) is never prorated.
@@ -91,8 +91,8 @@ Assumptions (small; reverse in one place):
 
 | File | Change |
 |---|---|
-| `supabase/migrations/234_hr_2027_readiness.sql` | New: 2 tables + RLS + pg_cron job (written, not applied) |
-| `supabase/rollbacks/234_hr_2027_readiness_down.sql` | New |
+| `supabase/migrations/236_hr_2027_readiness.sql` | New: 2 tables + RLS + pg_cron job (applied 2026-12-09) |
+| `supabase/rollbacks/236_hr_2027_readiness_down.sql` | New |
 | `src/types/database.ts` | Add the 2 tables |
 | `src/app/api/hr/whos-out-digest/route.ts` | New (Part A) |
 | `src/app/api/hr/leave-requests/[requestId]/route.ts` | D4 late update |
@@ -117,7 +117,7 @@ Assumptions (small; reverse in one place):
 
 **Static:** `npx tsc --noEmit`, `pnpm lint`.
 
-**Browser / manual** (after migration 234 is applied):
+**Browser / manual** (after migration 236 is applied):
 1. Staff with a reporting manager files leave → the manager **and** every admin get the notification; the filer doesn't.
 2. Approve a leave covering today → `POST /api/hr/whos-out-digest` as an admin → admins + PMs get "Out today · 1"; a second POST sends nothing.
 3. Approve another leave covering today → "Also out today" arrives; with no digest row yet, it doesn't.
@@ -127,7 +127,7 @@ Assumptions (small; reverse in one place):
 
 ## Operator setup before 2027-01-01
 
-1. Apply migration 234 (and confirm 165 + the `hr-holiday-reminders` cron are live).
+1. Apply migration 236 (and confirm 165 + the `hr-holiday-reminders` cron are live).
 2. `/hr/leave-credits`: create **2027-01-01 → 2027-12-31** periods: Paid time off 12, Personal and sick leave and Mandatory holidays at the agreed values.
 3. `/hr/holidays`: enter the 2027 holidays (the seed button only covers 2026).
 4. `/hr/people`: set **Reporting to** and **Start date** for everyone (start date matters for anyone hired in 2027).

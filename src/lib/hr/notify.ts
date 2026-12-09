@@ -45,7 +45,7 @@ export async function notifyWhosOut(leaves: CalendarLeave[]): Promise<number> {
 
 /**
  * A leave covering `today` approved after the daily notice went out (task 659 D4). The digest row
- * is the "already sent today" marker; no row (before 07:00, weekend, holiday, 234 not applied) → nothing.
+ * is the "already sent today" marker; no row (before 07:00, weekend, holiday, 236 not applied) → nothing.
  */
 export async function notifyAlsoOut(leave: CalendarLeave, today: string, actorId: string): Promise<void> {
   if (!(leave.start_date <= today && today <= leave.end_date)) return;

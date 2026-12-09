@@ -1,4 +1,4 @@
--- Manual 233b: one time log per timer session (follow-up to the timer/stop claim fix)
+-- Manual 235b: one time log per timer session (follow-up to the timer/stop claim fix)
 --
 -- What it does
 --  POST /api/v2/timer/stop now claims the active timer before logging, so two concurrent stops no longer insert the same session

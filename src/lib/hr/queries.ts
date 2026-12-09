@@ -88,7 +88,7 @@ export async function loadAdjustments(employeeId?: string): Promise<AdjustmentRo
   return rows.map((r) => ({ ...r, days_used_before: Number(r.days_used_before) }));
 }
 
-/** Per-person allotments (task 659). Empty until migration 234 is applied — never fails the page. */
+/** Per-person allotments (task 659). Empty until migration 236 is applied — never fails the page. */
 export async function loadOverrides(employeeId?: string): Promise<OverrideRow[]> {
   const client = await hr();
   try {
@@ -98,7 +98,7 @@ export async function loadOverrides(employeeId?: string): Promise<OverrideRow[]>
     });
     return rows.map((r) => ({ ...r, days_allotted: Number(r.days_allotted) }));
   } catch (e) {
-    console.error("[hr] loadOverrides (migration 234 applied?):", e);
+    console.error("[hr] loadOverrides (migration 236 applied?):", e);
     return [];
   }
 }
