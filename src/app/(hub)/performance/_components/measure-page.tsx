@@ -10,6 +10,7 @@ import { MEASURES } from "@/lib/scorecard/score";
 import { isPerformanceTargetLive, PERFORMANCE_RULES_HREF } from "../../_components/performance-nav";
 import { copyFor, hiddenLine, measureSentence, type MeasureResponse } from "../_lib/measure-view";
 import { PageHeader } from "./page-header";
+import { ScopeLine } from "./scope-line";
 import { Pill } from "./pill";
 import { MeasureItemsTable } from "./measure-items-table";
 import { usePerformanceFetch } from "./use-performance-fetch";
@@ -28,6 +29,7 @@ export function MeasurePage({ measureKey }: { measureKey: string }) {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={def.label} subtitle={`${def.weight} points · target ${targetText(asOverview)} · ${data?.quarter === null ? "No scored period yet" : "Quarter to date"}`} />
+      <ScopeLine />
 
       {error && (
         <p role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-[#F0C2BC] bg-[#FDE8E4] px-3 py-2 text-[13px] text-[#B42318]">

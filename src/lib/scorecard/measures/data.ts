@@ -1,3 +1,5 @@
+import { loadProjectScope } from "../project-scope-data";
+import { countsProject } from "../project-scope";
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope, notInList } from "@/lib/test-data";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
@@ -18,8 +20,11 @@ export type ProjectInfo = {
   legacy: boolean;
 };
 
-/** Every project outside the test scope (test projects and projects of test customers). */
-export async function loadProjects(): Promise<Map<string, ProjectInfo>> {
+/**
+ * Every project outside the test scope (test projects and projects of test customers). With `quarter` (task 597) only the projects the admins
+ * switched on for that quarter; no list for it, or migration 234 not applied, means every project. Escalation and the attention queues pass nothing.
+ */
+export async function loadProjects(opts: { quarter?: string | null } = {}): Promise<Map<string, ProjectInfo>> {
   const scope = await loadTestScope();
   const rows = await fetchAll<{
     id: string; name: string; project_id: string | null; customer_id: string | null; kickoff_confirmed_at: string | null; external_project_id: string | null;
@@ -32,9 +37,11 @@ export async function loadProjects(): Promise<Map<string, ProjectInfo>> {
       .range(from, to),
   );
   const testCustomers = new Set(scope.customerIds);
+  const list = await loadProjectScope(opts.quarter);
   const map = new Map<string, ProjectInfo>();
   for (const r of rows) {
     if (r.customer_id && testCustomers.has(r.customer_id)) continue;
+    if (!countsProject(list, r.id)) continue;
     map.set(r.id, {
       id: r.id, name: r.name, display_id: r.project_id, customer_id: r.customer_id,
       kickoff_confirmed_at: r.kickoff_confirmed_at, legacy: r.external_project_id != null,

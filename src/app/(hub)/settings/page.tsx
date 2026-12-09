@@ -10,6 +10,7 @@ import { SettingsFields } from "./_settings-fields";
 import type { PickerItem } from "./_chip-picker";
 import { EscalationRules, type RuleRow, type SettingsRow } from "./_escalation-rules";
 import type { SharePerson } from "@/components/share-picker";
+import { ProjectScopeEditor } from "../performance/_components/project-scope-editor";
 import { RolePermissions, type GridValues, type HistoryEntry } from "./_role-permissions";
 import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/lib/permissions/load";
 import type { Scope } from "@/lib/permissions/catalog";
@@ -55,6 +56,7 @@ export default async function SettingsPage() {
       )}
       {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} rlsConverted={rlsDone} />}
       {escalation && <EscalationRules rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} fallbackReady={escalation.fallbackReady} missingText="Migration 228 (escalation) is not applied yet." />}
+      {viewer.isAdmin && <ProjectScopeEditor canEdit />}
       {viewer.isAdmin && <StackShiftTools />}
     </div>
   );

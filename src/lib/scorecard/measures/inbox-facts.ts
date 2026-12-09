@@ -1,6 +1,9 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope } from "@/lib/test-data";
 import { withKindFallback, withoutNonTickets } from "@/lib/desk/ticket-kind";
+import { loadProjectScope } from "../project-scope-data";
+import { scopeQuarterOf, withinCustomerScope } from "../project-scope";
+import { loadProjects } from "./data";
 import { manilaDate } from "../deadline";
 import { firstDelivered } from "../ontime";
 import { fetchAll, MeasureUnavailable } from "../paginate";
@@ -43,7 +46,7 @@ type InboxRow = {
 const dayMs = 86_400_000;
 
 /** Facts for every ticket that can land in `period` (created recently, still open, or touched since the period began). */
-export async function loadTicketFacts(period: MeasurePeriod, now: Date): Promise<TicketFacts[]> {
+export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { projectScope?: boolean } = {}): Promise<TicketFacts[]> {
   const scope = await loadTestScope();
   const nowIso = now.toISOString();
   const policies = await loadSlaPolicies(adminClient);
@@ -63,7 +66,15 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date): Promise
   ));
   const rows = withoutNonTickets(all); // task 594: tagged tickets are not scored (before 233 nothing is tagged)
   const testCustomers = new Set(scope.customerIds);
-  const inScope = rows.filter((r) => !(r.customer_id && testCustomers.has(r.customer_id)));
+  const notTest = rows.filter((r) => !(r.customer_id && testCustomers.has(r.customer_id)));
+  // Task 597: when the quarter has a project list, a ticket counts if it has no customer or its customer has a counted project. The escalation
+  // run passes { projectScope: false }: alerts are operational, and it needs every ticket's deadline from here.
+  const quarter = opts.projectScope === false ? null : scopeQuarterOf(period.end);
+  const projectScope = await loadProjectScope(quarter);
+  const countedCustomers = projectScope.listed
+    ? new Set([...(await loadProjects({ quarter })).values()].map((p) => p.customer_id).filter((c): c is string => !!c))
+    : new Set<string>();
+  const inScope = withinCustomerScope(notTest, projectScope, countedCustomers);
   const events = await loadStatusEvents("inbox", inScope.map((r) => r.id));
   const holidays = await loadHolidaySet(period.start, manilaDate(nowIso) > period.end ? manilaDate(nowIso) : period.end);
 

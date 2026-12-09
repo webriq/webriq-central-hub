@@ -1,3 +1,4 @@
+import { scopeQuarterOf } from "../project-scope";
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope, notInList } from "@/lib/test-data";
 import { manilaDate } from "../deadline";
@@ -26,7 +27,7 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
   return guardUnavailable(async () => {
     const asOf = manilaDate(now.toISOString());
     const scope = await loadTestScope();
-    const projects = await loadProjects();
+    const projects = await loadProjects({ quarter: scopeQuarterOf(period.end) }); // task 597: only the projects that count this quarter
     const items: MeasureItem[] = [];
     const attention: AttentionCandidate[] = [];
     const add = (i: MeasureItem) => items.push(i);
