@@ -17,6 +17,8 @@ export type MeasureItem = {
   /** deadline_changes.id that moved the committed date (excused on-time rows). */
   exception_id: number | null;
   href: string | null;
+  /** Task 601: an admin counted this ticket as Met / on time for the trial (reason and who). Absent otherwise. */
+  override?: { reason: string; by: string | null } | null;
 };
 
 /** One line of the overview's needs-attention list that a loader can contribute without 524's risk levels. */
@@ -38,4 +40,4 @@ export type MeasureResult = MeasureOk | MeasureUnavailableResult;
 
 /** A scoring period in Manila dates (YYYY-MM-DD, inclusive), as 518's periodFor() returns. */
 /** `kind` is set when the period comes from the scorecard (518's Period); escalation and the spot-check draw pass just the dates. */
-export type MeasurePeriod = { start: string; end: string; kind?: string };
+export type MeasurePeriod = { start: string; end: string; kind?: string; key?: string };

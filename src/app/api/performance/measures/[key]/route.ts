@@ -4,6 +4,7 @@ import { guardPerformance } from "@/lib/scorecard/guard";
 import { getScorecard } from "@/lib/scorecard/overview";
 import { scoreUnavailable } from "@/lib/scorecard/score-error";
 import { MEASURES, periodFor, type MeasureKey } from "@/lib/scorecard/score";
+import { canSetOverride, overrideApplies } from "@/lib/scorecard/ticket-override";
 import { limitItems, viewerProjectFilter } from "@/lib/scorecard/visibility";
 
 // GET /api/performance/measures/[key]?quarter=2027-Q1&page=1 (task 519; shape agreed with 526). One measure's score, ladder and item rows,
@@ -45,6 +46,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ key: string
     key: measure.key, weight: measure.weight, points: composed.points, numerator: result.good, denominator: result.total, target: measure.target,
     nothing_due: composed.nothing_due, unavailable: false, computed_at: card.computed_at,
     ladder: ladder(measure.key, result.good, result.total),
+    // task 601: admins get the "Count as Met" control on the trial's ticket rows
+    can_override: (measure.key === "sla" || measure.key === "ontime") && overrideApplies(period) && canSetOverride(guard.role),
     items: paged.items, hidden_count: limited.hidden_count, page: paged.page, pages: paged.pages,
   });
 }

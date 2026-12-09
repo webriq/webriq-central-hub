@@ -7,10 +7,13 @@ import { cn } from "@/lib/utils";
 import { TYPE_LABEL, dateCell, outcomePill, type MeasureItemRow } from "../_lib/measure-view";
 import { Pill } from "./pill";
 import { Pagination } from "./pagination";
+import { TicketOverrideControl } from "./ticket-override-control";
 
 // The counted-items table. Under 560px each row is a stacked label/value card (nothing scrolls sideways).
-export function MeasureItemsTable({ measure, items, nothingDue, page, pages, onPage, busy }: {
+export function MeasureItemsTable({ measure, items, nothingDue, page, pages, onPage, busy, canOverride = false, onOverrideChanged }: {
   measure: string; items: MeasureItemRow[]; nothingDue: boolean; page: number; pages: number; onPage: (p: number) => void; busy: boolean;
+  /** Task 601: admins in the trial get "Count as Met" on ticket rows. */
+  canOverride?: boolean; onOverrideChanged?: () => void;
 }) {
   if (items.length === 0) {
     return (
@@ -42,6 +45,9 @@ export function MeasureItemsTable({ measure, items, nothingDue, page, pages, onP
                   {it.display_id && <span className="ml-2 font-mono text-[11px] text-slate-500">{it.display_id}</span>}
                   <div>{it.href ? <Link href={it.href} className="font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">{it.title}</Link> : <span className="font-medium text-slate-900">{it.title}</span>}</div>
                   {it.outcome_note && <div className="text-[11px] text-slate-500">{it.outcome_note}</div>}
+                  {canOverride && it.type === "ticket" && (it.override || it.outcome === "late" || it.outcome === "missed") && (
+                    <TicketOverrideControl inboxId={it.id} ticketLabel={it.display_id ?? "this ticket"} overridden={!!it.override} onChanged={onOverrideChanged ?? (() => undefined)} />
+                  )}
                 </td>
                 <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Project: </span>{it.project ?? "—"}</td>
                 <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Committed: </span>{dateCell(it.committed)}</td>

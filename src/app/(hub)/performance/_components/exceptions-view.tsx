@@ -15,6 +15,7 @@ import { Pill } from "./pill";
 import { Pagination } from "./pagination";
 import { OutcomesSection } from "./outcomes-section";
 import { ScopeChangesCard } from "./scope-changes-card";
+import { TicketOverridesCard } from "./ticket-overrides-card";
 import { usePerformanceFetch } from "./use-performance-fetch";
 
 // Task 526 — /performance/exceptions. Deadline changes awaiting a decision (D5). The database decides who may act and which decision fits
@@ -78,6 +79,7 @@ export function ExceptionsView({ role }: { role: string }) {
       )}
 
       <ScopeChangesCard />
+      <TicketOverridesCard />
 
       <SectionCard title="Deadline changes" noPad>
         {loading && !data ? <p role="status" className="px-5 py-6 text-[13px] text-slate-500">Loading…</p>
