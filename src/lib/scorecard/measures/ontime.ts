@@ -8,6 +8,7 @@ import {
   checklistHref, committedWithException, inboxHref, loadDeadlineChanges, loadProjects, loadStatusEvents, projectHref, taskHref, type ProjectInfo,
 } from "./data";
 import { TRIAL_RESOLUTION_NOTE } from "../trial-resolution";
+import { ontimeVerdictWith, overrideNote } from "../ticket-override";
 import { loadTicketFacts, type TicketFacts } from "./inbox-facts";
 import type { AttentionCandidate, MeasureItem, MeasurePeriod, MeasureResult } from "./types";
 
@@ -132,9 +133,9 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
       const committed = manilaDate(t.firstCloseDeadline);
       if (!inPeriod(committed, period)) continue;
       const due = Date.parse(t.firstCloseDeadline);
-      const verdict = t.firstClose ? (Date.parse(t.firstClose) <= due ? "good" : "late") : nowMs > due ? "late" : "pending";
+      const verdict = ontimeVerdictWith(t.firstClose ? (Date.parse(t.firstClose) <= due ? "good" : "late") : nowMs > due ? "late" : "pending", t.override); // task 601: an admin override counts it on time
       if (verdict === "pending") continue;
-      add({ type: "ticket", id: t.id, display_id: t.ticket_id, title: t.subject, project: null, project_id: null, committed, done: t.firstClose ? manilaDate(t.firstClose) : null, outcome: verdict, outcome_note: [t.noHistory ? NO_HISTORY : null, t.trialResolution ? TRIAL_RESOLUTION_NOTE : null].filter(Boolean).join("; ") || null, exception_id: null, href: inboxHref(t.id) });
+      add({ type: "ticket", id: t.id, display_id: t.ticket_id, title: t.subject, project: null, project_id: null, committed, done: t.firstClose ? manilaDate(t.firstClose) : null, outcome: verdict, outcome_note: [t.override ? overrideNote(t.override) : null, t.noHistory ? NO_HISTORY : null, t.trialResolution ? TRIAL_RESOLUTION_NOTE : null].filter(Boolean).join("; ") || null, exception_id: null, href: inboxHref(t.id), override: t.override });
     }
 
     const good = items.filter((i) => i.outcome === "good").length;

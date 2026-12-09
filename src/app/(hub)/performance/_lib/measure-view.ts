@@ -5,11 +5,15 @@ import { fmtDay } from "./overview-view";
 export type MeasureItemRow = {
   type: "task" | "deliverable" | "ticket"; id: string; display_id: string | null; title: string; project: string | null;
   committed: string | null; done: string | null; outcome: "good" | "late" | "met" | "missed"; outcome_note: string | null; exception_id: number | null; href: string | null;
+  /** Task 601: counted as Met by an admin (trial override). */
+  override?: { reason: string; by: string | null } | null;
 };
 export type LadderStep = { count: number; points: number; current: boolean };
 export type MeasureResponse = {
   key: string; weight?: number; points?: number | null; numerator?: number; denominator?: number; target?: number; nothing_due?: boolean; unavailable?: boolean; reason?: string;
   quarter?: null; computed_at?: string; ladder?: LadderStep[]; items?: MeasureItemRow[]; hidden_count?: number; page?: number; pages?: number;
+  /** Task 601: the viewer may set or remove the trial override on ticket rows. */
+  can_override?: boolean;
 };
 
 export const TYPE_LABEL: Record<MeasureItemRow["type"], string> = { task: "Task", deliverable: "Deliverable", ticket: "Ticket" };

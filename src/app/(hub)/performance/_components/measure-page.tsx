@@ -89,7 +89,7 @@ export function MeasurePage({ measureKey }: { measureKey: string }) {
       ) : (
         data && !data.unavailable && (
           <SectionCard title="Counted this quarter" noPad>
-            <MeasureItemsTable measure={measureKey} items={data.items ?? []} nothingDue={!!data.nothing_due} page={data.page ?? 1} pages={data.pages ?? 1} onPage={setPage} busy={loading} />
+            <MeasureItemsTable measure={measureKey} items={data.items ?? []} nothingDue={!!data.nothing_due} page={data.page ?? 1} pages={data.pages ?? 1} onPage={setPage} busy={loading} canOverride={!!data.can_override} onOverrideChanged={reload} />
             {hiddenLine(data.hidden_count) && <p className="border-t border-slate-100 px-5 py-3 text-[12px] text-slate-500">{hiddenLine(data.hidden_count)}</p>}
           </SectionCard>
         )

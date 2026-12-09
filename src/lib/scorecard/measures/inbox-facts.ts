@@ -7,6 +7,8 @@ import { loadProjects } from "./data";
 import { manilaDate } from "../deadline";
 import { firstDelivered } from "../ontime";
 import { fetchAll, fetchByIds, MeasureUnavailable } from "../paginate";
+import { overrideApplies, type TicketOverride } from "../ticket-override";
+import { loadTicketOverrides } from "../ticket-override-data";
 import { appliesTrialResolution, isAutoReply, resolutionTimeForTrial } from "../trial-resolution";
 import { finalClose, pausesFromEvents, slaDeadline, type SlaStatusEvent } from "../sla-deadline";
 import { loadSlaPolicies } from "../sla-policies";
@@ -37,6 +39,8 @@ export type TicketFacts = {
   noHistory: boolean;
   /** Task 600: the trial rule moved the resolution time back to the last staff reply (note it on the item). */
   trialResolution: boolean;
+  /** Task 601: an admin counted this ticket as Met / on time (trial only). Never set for escalation (no period key). */
+  override: TicketOverride | null;
   /** Open ticket whose latest on_hold carries no reason (needs attention). */
   holdWithoutReason: boolean;
 };
@@ -82,6 +86,8 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
   const inScope = withinCustomerScope(notTest, projectScope, countedCustomers);
   const events = await loadStatusEvents("inbox", inScope.map((r) => r.id));
   const lastReplies = appliesTrialResolution(period) ? await loadLastStaffReplies(inScope.filter((r) => r.status === "closed").map((r) => r.id)) : new Map<string, string>();
+  // Task 601: the trial's per-ticket overrides apply AFTER the 600 rule. Tagged not-a-ticket rows are already out of `inScope`.
+  const overrides = overrideApplies(period) ? await loadTicketOverrides() : new Map<string, TicketOverride>();
   const holidays = await loadHolidaySet(period.start, manilaDate(nowIso) > period.end ? manilaDate(nowIso) : period.end);
 
   return inScope.map((r) => {
@@ -114,6 +120,7 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
       firstCloseDeadline: dl(policy.resolution_value, policy.resolution_unit, upToFirst),
       firstClose: first, finalClose: final, realFinalClose: realFinal, noHistory,
       trialResolution: final !== realFinal || first !== realFirst,
+      override: overrides.get(r.id) ?? null,
       holdWithoutReason: r.status === "on_hold" && !!lastHold && !lastHold.reason,
     };
   });
