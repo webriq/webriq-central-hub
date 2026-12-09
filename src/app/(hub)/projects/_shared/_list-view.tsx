@@ -79,6 +79,14 @@ export default function ListView(p: {
     [tasks, tasklists, milestones, p.sortKey, p.sortDir],
   );
   const groups = useMemo(() => phases.flatMap((ph) => ph.groups), [phases]);
+  // Task 587 — a due-date sort is a global order, so it renders as one flat list of root tasks (no Phase ›
+  // Task list sections, no drag-and-drop); subtasks stay nested under their parent, in the same order.
+  const flat = p.sortKey === "due_date";
+  const orderTasks = (list: Task[]) => sortTaskList(list, p.sortKey, p.sortDir, normalizeStatus);
+  const flatRoots = useMemo(
+    () => (flat ? sortTaskList(tasks.filter((t) => !t.parent_task_id && t.depth === 0), "due_date", p.sortDir, normalizeStatus) : []),
+    [flat, tasks, p.sortDir],
+  );
   const ctx: TaskCtx<Task> = { byId, children, groups, phases, groupOf };
   const sel = useListSelection(tasks, groupOf, (t) => permOf(t).canDelete);
 
@@ -116,13 +124,13 @@ export default function ListView(p: {
     scrolledRef.current = true;
   }, [p.scrollToTasklistId, phases, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (tasks.length === 0 && (tasklists.length === 0 || p.hasActiveFilters)) {
+  if (tasks.length === 0 && (flat || tasklists.length === 0 || p.hasActiveFilters)) {
     return <ListEmptyState filtered={p.hasActiveFilters} onClearFilters={p.onClearFilters} onCreateNew={p.onCreateNew} />;
   }
 
   function renderRows(list: Task[], depth = 0): React.ReactNode {
     return list.map((t) => {
-      const kids = children.get(t.id) ?? [];
+      const kids = flat ? orderTasks(children.get(t.id) ?? []) : children.get(t.id) ?? [];
       const perm = permOf(t);
       const title = decodeHtmlEntities(t.title);
       const zone = d.zoneOf("task", t.id);
@@ -139,9 +147,9 @@ export default function ListView(p: {
             profilesById={p.profilesById} allMembers={p.allMembers} hoursById={p.hoursById}
             attachmentCount={p.attachmentCountById[t.id]} commentCount={p.commentCountById[t.id]}
             onHoursLogged={p.onHoursLogged} gridClass={TASK_GRID} onAddSubtask={addSub}
-            compact={p.compact} dropId={`task:${t.id}`} drop={zone === "into" ? null : zone}
+            compact={p.compact} dropId={`task:${t.id}`} drop={flat || zone === "into" ? null : zone}
             dragging={d.draggingTask === t.id}
-            handle={(perm.canEditDetails || perm.canChangeStatus || perm.canMove || perm.canDelete) && (
+            handle={!flat && (perm.canEditDetails || perm.canChangeStatus || perm.canMove || perm.canDelete) && (
               <DragHandle dragId={dragId("task", t.id)} label={`Move ${title}`} active={d.kbd.movingId === t.id} onKeyDown={(e) => d.kbd.onKeyDown(t.id, e)} />
             )}
             menu={
@@ -173,7 +181,7 @@ export default function ListView(p: {
               className={`sticky top-0 z-10 ${headerStuck ? "rounded-t-none" : "rounded-t-[14px]"}`}
             />
             <div className="overflow-hidden rounded-b-[14px]">
-              {phases.map((ph) => {
+              {flat ? renderRows(flatRoots) : phases.map((ph) => {
                 const body = ph.groups.length === 0
                   ? <p className="border-b border-[#EDF0F7] py-3 pl-15 text-[12px] text-[#5F6A88]">No task lists in this phase yet.</p>
                   : ph.groups.map((g, i) => (

@@ -11,6 +11,7 @@ import {
   formatDueDate, normalizeStatus, normalizeSeverity, decodeHtmlEntities,
 } from "@/app/(hub)/projects-old/_pm-shared";
 import { getTicketEditPermission, ticketAssigneeIds } from "@/lib/tickets/permissions";
+import { compareDueDate } from "@/lib/tasks/task-sort";
 import { AttachmentIndicator } from "./_attachment-indicator";
 import { CopyLinkButton } from "./_copy-link-button";
 import { TaskTimerButton } from "./_task-timer-button";
@@ -107,11 +108,12 @@ export default function TicketListView({
 
   const dir = sortDir === "asc" ? 1 : -1;
   const sorted = [...tickets].sort((a, b) => {
+    // Task 587 — undated tickets last in both directions (comparator is already signed).
+    if (sortKey === "due_date") return compareDueDate(a.due_date, b.due_date, sortDir);
     let cmp = 0;
     if (sortKey === "title")         cmp = a.title.localeCompare(b.title);
     else if (sortKey === "status")   cmp = (STATUS_ORDER[normalizeStatus(a.status)] ?? 0) - (STATUS_ORDER[normalizeStatus(b.status)] ?? 0);
     else if (sortKey === "severity") cmp = (SEVERITY_ORDER[normalizeSeverity(a.severity)] ?? 4) - (SEVERITY_ORDER[normalizeSeverity(b.severity)] ?? 4);
-    else if (sortKey === "due_date") cmp = (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999");
     return cmp * dir;
   });
 

@@ -10,6 +10,8 @@ import { StatusChip } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { AssigneeMultiSelect, type AssigneeMember } from "@/app/(hub)/projects/_shared/_assignee-multi-select";
 import { ListFilterBar } from "@/components/list-filters/list-filter-bar";
 import { useListFilters } from "@/components/list-filters/use-list-filters";
+import { DueSortHeader, dueAriaSort } from "@/components/list-filters/due-sort-header";
+import { SORT_PARAM, parseDueSort } from "@/lib/list-filters/sort";
 
 export type AllTaskListItem = {
   id: string;
@@ -71,6 +73,8 @@ export default function AllTasksIndex({
   // so the table dims while the server re-queries.
   const filters = useListFilters(V2_ROUTES.DASHBOARD_TASKS);
   const { navigate, isPending } = filters;
+  // Task 587 — Due date header sort (server-side, URL-backed); a new order starts at page 1.
+  const dueSort = parseDueSort(searchParams.get(SORT_PARAM));
 
   // Re-sync local state when the server hands us a new page/search result — same
   // adjusting-state-during-render pattern `_filed-issues-index.tsx` uses.
@@ -277,7 +281,13 @@ export default function AllTasksIndex({
                     <th className={TH_CLASS}>Status</th>
                     <th className={TH_CLASS}>Priority</th>
                     <th className={TH_CLASS}>Assignees</th>
-                    <th className={TH_CLASS}>Due date</th>
+                    <th className={TH_CLASS} aria-sort={dueAriaSort(dueSort)}>
+                      <DueSortHeader
+                        sort={dueSort}
+                        onSort={(next) => navigate({ [SORT_PARAM]: next, page: 1 })}
+                        className="font-semibold text-[#5F6A88] text-[11px] uppercase tracking-wide"
+                      />
+                    </th>
                     <th className={TH_CLASS}>Created</th>
                   </tr>
                 </thead>

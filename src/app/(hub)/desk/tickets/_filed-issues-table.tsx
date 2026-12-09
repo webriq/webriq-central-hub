@@ -10,6 +10,8 @@ import {
 import { ticketAssigneeIds } from "@/lib/tickets/permissions";
 import { AssigneeMultiSelect, type AssigneeMember } from "@/app/(hub)/projects/_shared/_assignee-multi-select";
 import { STATUS_FILTER_OPTIONS } from "./_status-filter";
+import { DueSortHeader } from "@/components/list-filters/due-sort-header";
+import type { DueSort } from "@/lib/list-filters/sort";
 import type { FiledIssueListItem } from "./_filed-issues-index";
 
 // Task 363 — row rendering for the Desk > Tickets tab. Status, assignees, and severity (task 383)
@@ -62,6 +64,8 @@ export function FiledIssuesTable({
   allMembers,
   onUpdate,
   stickyTop,
+  dueSort,
+  onDueSort,
 }: {
   issues: FiledIssueListItem[];
   allMembers: AssigneeMember[];
@@ -70,6 +74,9 @@ export function FiledIssuesTable({
   // page header above, so this table's column-header row sticks flush beneath it instead of
   // either overlapping it or scrolling away (task 383 follow-up).
   stickyTop: number;
+  // Task 587 — Due date header sort; the parent owns the URL (`?sort=`).
+  dueSort: DueSort | null;
+  onDueSort: (next: DueSort | null) => void;
 }) {
   // Task 383 follow-up — a sticky header nested inside the same `overflow-x-auto` wrapper as the
   // rows doesn't actually stick: per the CSS overflow spec, `overflow-x: auto` computes
@@ -123,7 +130,10 @@ export function FiledIssuesTable({
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Status</span>
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Severity</span>
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Responded</span>
-          <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Due date</span>
+          {/* Task 587 — a div grid (no table/row roles), so the order lives in the button's aria-label, not aria-sort. */}
+          <span>
+            <DueSortHeader sort={dueSort} onSort={onDueSort} className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]" />
+          </span>
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Created</span>
           <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Logged</span>
         </div>
