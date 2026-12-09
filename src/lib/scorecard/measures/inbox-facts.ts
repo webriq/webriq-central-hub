@@ -1,5 +1,6 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope } from "@/lib/test-data";
+import { withKindFallback, withoutNonTickets } from "@/lib/desk/ticket-kind";
 import { manilaDate } from "../deadline";
 import { firstDelivered } from "../ontime";
 import { fetchAll, MeasureUnavailable } from "../paginate";
@@ -35,6 +36,8 @@ export type TicketFacts = {
 type InboxRow = {
   id: string; ticket_id: string; subject: string; priority: string; status: string; created_at: string; updated_at: string;
   first_response_at: string | null; resolved_at: string | null;
+  /** Task 594: set = a non-ticket (spam, marketing, ...), left out of every measure. Absent before migration 233. */
+  not_a_ticket_kind?: string | null;
 };
 
 const dayMs = 86_400_000;
@@ -47,16 +50,18 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date): Promise
   if (!policies) throw new MeasureUnavailable("sla_policies: not set up (migration 218)");
 
   const horizon = new Date(Date.parse(`${period.start}T00:00:00+08:00`) - 21 * dayMs).toISOString();
-  const rows = await fetchAll<InboxRow & { customer_id: string | null }>("inbox", (from, to) =>
+  const base = "id, ticket_id, subject, priority, status, created_at, updated_at, first_response_at, resolved_at, customer_id";
+  const all = await withKindFallback((withKind) => fetchAll<InboxRow & { customer_id: string | null }>("inbox", (from, to) =>
     adminClient
       .from("inbox")
-      .select("id, ticket_id, subject, priority, status, created_at, updated_at, first_response_at, resolved_at, customer_id")
+      .select(withKind ? `${base}, not_a_ticket_kind` : base)
       .is("deleted_at", null)
       .lte("created_at", `${period.end}T23:59:59+08:00`)
       .or(`created_at.gte.${horizon},status.neq.closed,updated_at.gte.${horizon}`)
       .order("id")
-      .range(from, to),
-  );
+      .range(from, to) as never,
+  ));
+  const rows = withoutNonTickets(all); // task 594: tagged tickets are not scored (before 233 nothing is tagged)
   const testCustomers = new Set(scope.customerIds);
   const inScope = rows.filter((r) => !(r.customer_id && testCustomers.has(r.customer_id)));
   const events = await loadStatusEvents("inbox", inScope.map((r) => r.id));

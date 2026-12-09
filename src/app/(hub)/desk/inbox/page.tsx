@@ -4,7 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { V2_ROUTES } from "@/config/constants";
 import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import InboxIndex, { type PaginationMeta, type TicketListItem } from "./_inbox-index";
-import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES } from "./_status-filter";
+import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES, NOT_A_TICKET_FILTER_VALUE } from "./_status-filter";
+import { isKind, isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { isHoldReason } from "@/lib/desk/hold";
 import { countUnreadThreads, isMissingUnreadColumn, NOT_ARCHIVED_OR } from "@/lib/desk/inbox-unread";
@@ -53,6 +54,7 @@ type TicketRow = {
   status: "open" | "on_hold" | "escalated" | "closed";
   hold_reason?: string | null; // task 533
   risk_level?: string | null; // task 524 (migration 228)
+  not_a_ticket_kind?: string | null; // task 594 (migration 233)
   created_at: string;
   customers: { company_name: string } | null;
   duplicate_of: unknown; // task 443 — aliased `source_meta->duplicateOf` JSON path, not the whole source_meta
@@ -92,7 +94,7 @@ const IS_ARCHIVED = "source_meta->>isArchived.eq.true";
 export default async function DeskInboxPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; pageSize?: string; search?: string; status?: string; retired?: string; unread?: string }>;
+  searchParams: Promise<{ page?: string; pageSize?: string; search?: string; status?: string; retired?: string; unread?: string; type?: string }>;
 }) {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -118,6 +120,9 @@ export default async function DeskInboxPage({
   const deletedChecked = statusSelected.includes(DELETED_FILTER_VALUE);
   // Task 533 — "On hold, no reason" is its own view (status on_hold, no hold_reason).
   const holdNoReasonChecked = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
+  // Task 594 — "Filtered" is its own view (every tagged non-ticket); `?type=` narrows any view to Requests only or one kind.
+  const filteredChecked = statusSelected.includes(NOT_A_TICKET_FILTER_VALUE);
+  const typeParam = params.type === "request" || isKind(params.type) ? params.type : null;
   const realStatuses = statusSelected.filter((s) => !VIEW_FILTER_VALUES.includes(s));
   const statusClause = buildStatusOrClause(realStatuses);
   const NO_ROW_ID = "00000000-0000-0000-0000-000000000000";
@@ -127,11 +132,11 @@ export default async function DeskInboxPage({
   // `exclude` is false only when migration 185 isn't applied yet (excludingDeleted re-runs on 42703) — then nothing
   // can be deleted, so the normal view needs no filter and the "Deleted" view is empty. `withUnread` is false only
   // when migration 186 isn't applied yet — then no column to select and nothing is unread.
-  function buildTicketsQuery(exclude: boolean, withUnread: boolean) {
+  function buildTicketsQuery(exclude: boolean, withUnread: boolean, withKind: boolean) {
     let ticketsQuery = supabase
       .from("inbox")
       .select(
-        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name), hold_reason, risk_level${withUnread ? ", unread_count" : ""}`,
+        `id, subject, requester_email, external_contact_id, status, created_at, duplicate_of:source_meta->duplicateOf, customers(company_name), hold_reason, risk_level${withKind ? ", not_a_ticket_kind" : ""}${withUnread ? ", unread_count" : ""}`,
         { count: "exact" }
       )
       .order("created_at", { ascending: false });
@@ -139,6 +144,9 @@ export default async function DeskInboxPage({
 
     if (deletedChecked) {
       ticketsQuery = exclude ? ticketsQuery.not("deleted_at", "is", null) : ticketsQuery.eq("id", NO_ROW_ID);
+    } else if (filteredChecked) {
+      ticketsQuery = withKind ? ticketsQuery.not("not_a_ticket_kind", "is", null) : ticketsQuery.eq("id", NO_ROW_ID);
+      if (exclude) ticketsQuery = ticketsQuery.is("deleted_at", null);
     } else if (holdNoReasonChecked) {
       ticketsQuery = ticketsQuery.eq("status", "on_hold").is("hold_reason", null);
       if (exclude) ticketsQuery = ticketsQuery.is("deleted_at", null);
@@ -161,6 +169,8 @@ export default async function DeskInboxPage({
       }
       if (exclude) ticketsQuery = ticketsQuery.is("deleted_at", null);
     }
+    if (typeParam === "request") ticketsQuery = withKind ? ticketsQuery.is("not_a_ticket_kind", null) : ticketsQuery;
+    else if (typeParam) ticketsQuery = withKind ? ticketsQuery.eq("not_a_ticket_kind", typeParam) : ticketsQuery.eq("id", NO_ROW_ID);
     // Task 450 — hide Desk copies the duplicate cleanup retired (source_meta.retiredInto set); `?retired=1` shows
     // them. A row without the key has a NULL json path, so this is a no-op until the cleanup has run.
     if (params.retired !== "1") ticketsQuery = ticketsQuery.is("source_meta->retiredInto", null);
@@ -174,12 +184,14 @@ export default async function DeskInboxPage({
     return ticketsQuery.range(from, to);
   }
 
-  const runList = (withUnread: boolean) => excludingDeleted((exclude) => buildTicketsQuery(exclude, withUnread));
+  const runList = (withUnread: boolean, withKind: boolean) => excludingDeleted((exclude) => buildTicketsQuery(exclude, withUnread, withKind));
   let unreadSupported = true;
-  let ticketsRes = await runList(true);
-  if (isMissingUnreadColumn(ticketsRes.error)) {
-    unreadSupported = false;
-    ticketsRes = await runList(false);
+  let kindSupported = true;
+  let ticketsRes = await runList(true, true);
+  // Each optional column (migration 186 unread, 233 ticket type) is dropped on its own 42703; two passes cover both missing.
+  for (let pass = 0; pass < 2; pass++) {
+    if (kindSupported && isKindColumnMissing(ticketsRes.error)) { kindSupported = false; ticketsRes = await runList(unreadSupported, false); }
+    else if (unreadSupported && isMissingUnreadColumn(ticketsRes.error)) { unreadSupported = false; ticketsRes = await runList(false, kindSupported); }
   }
   // Task 443 — this page used to swallow query errors (a bad select showed an empty list with no trace).
   if (ticketsRes.error) console.error("[desk/inbox] ticket list query failed:", ticketsRes.error.message);
@@ -246,6 +258,7 @@ export default async function DeskInboxPage({
     unreadCount: t.unread_count ?? 0,
     holdReason: isHoldReason(t.hold_reason) ? t.hold_reason : null,
     riskLevel: t.risk_level ?? null,
+    ticketKind: parseKind(t.not_a_ticket_kind ?? null) ?? null,
   }));
 
   const paginationMeta: PaginationMeta = {
@@ -259,6 +272,8 @@ export default async function DeskInboxPage({
       tickets={tickets}
       paginationMeta={paginationMeta}
       deletedSupported={ticketsRes.deletedSupported}
+      kindSupported={kindSupported}
+      typeFilter={typeParam}
       initialUnread={initialUnread}
       canSetStatus={abilities.setStatus}
       canReply={abilities.reply}
