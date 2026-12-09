@@ -19,6 +19,7 @@ import {
   buildCustomerPmIds, digestRecipients, dropLostDigests, emailAction, isNotMigrated, itemsWithAllInAppFailed, planDelivery, resolveRecipients,
   type AlertEvent, type Channel, type Directory, type EmailMode, type Rule, type TicketPmFallback,
 } from "./plan";
+import { levelForKind, withKindFallback } from "@/lib/desk/ticket-kind";
 import { DEFAULT_SETTINGS, parseSettingsRow, SETTINGS_COLS, SETTINGS_COLS_LEGACY, type Settings } from "./settings";
 
 // Task 524 — the escalation run (spec D10, R10, R15). Server-only: reads team-wide with adminClient (a cron service job, no session), writes
@@ -51,6 +52,8 @@ type TaskRow = {
 type InboxRow = {
   id: string; ticket_id: string; subject: string; priority: string; status: string; created_at: string; customer_id: string | null;
   hold_reason: string | null; risk_level: RiskLevel | null; risk_raised_at: string | null;
+  /** Task 594: a non-ticket (set) holds no level. Absent before migration 233. */
+  not_a_ticket_kind?: string | null;
 };
 type Entity = {
   entityType: "task" | "inbox"; id: string; title: string; href: string | null; projectId: string | null; assignees: string[];
@@ -225,9 +228,10 @@ async function evaluateTasks(now: Date, goLive: string, holidays: ReadonlySet<st
 async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<string>, scope: Awaited<ReturnType<typeof loadTestScope>>, only: "all" | "critical", held: { count: number }) {
   const inWindow = isAllHandsWindow(now, holidays);
   const today = manilaDate(now.toISOString());
-  const rows = await fetchAll<InboxRow>("inbox", (from, to) =>
-    adminClient.from("inbox").select("id, ticket_id, subject, priority, status, created_at, customer_id, hold_reason, risk_level, risk_raised_at")
-      .is("deleted_at", null).or("status.neq.closed,risk_level.not.is.null").order("id").range(from, to) as never);
+  const cols = "id, ticket_id, subject, priority, status, created_at, customer_id, hold_reason, risk_level, risk_raised_at";
+  const rows = await withKindFallback((withKind) => fetchAll<InboxRow>("inbox", (from, to) =>
+    adminClient.from("inbox").select(withKind ? `${cols}, not_a_ticket_kind` : cols)
+      .is("deleted_at", null).or("status.neq.closed,risk_level.not.is.null").order("id").range(from, to) as never));
   const picked = only === "critical" ? rows.filter((r) => toSlaSeverity("inbox", r.priority) === "critical") : rows;
   const facts = new Map((await loadTicketFacts({ start: today, end: today }, now)).map((f) => [f.id, f]));
   const testCustomers = new Set(scope.customerIds);
@@ -235,7 +239,9 @@ async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<
     const deadline = facts.get(r.id)?.resolutionDeadline ?? null;
     const due = deadline && isEscalatable(manilaDate(deadline), goLive) ? deadline : null;
     const item: EscalationItem = { kind: "ticket", status: r.status, priority: r.priority, createdAt: r.created_at, holdReason: r.hold_reason, resolutionDeadline: due };
-    let next = riskLevel(item, now, holidays);
+    // Task 594: a non-ticket holds no level and is never overdue: an existing level is cleared by the daily run (lowering never alerts).
+    const nonTicket = !!r.not_a_ticket_kind;
+    let next = levelForKind(r.not_a_ticket_kind, riskLevel(item, now, holidays));
     // all_hands is judged by created_at >= go-live, not a committed date (manager decision).
     if (next === "all_hands" && !isAllHandsEscalatable(r.created_at, goLive)) next = riskLevel({ ...item, priority: "normal" }, now, holidays);
     // Task 582: outside business hours a new all_hands waits; the ticket keeps its due level meanwhile.
@@ -246,7 +252,7 @@ async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<
     return {
       entityType: "inbox", id: r.id, title: `${r.ticket_id}: ${r.subject}`, href: ticketHref(r.id), projectId: null, customerId: r.customer_id, assignees: [],
       isTest: !!r.customer_id && testCustomers.has(r.customer_id), old: r.risk_level, oldRaisedAt: r.risk_raised_at, next,
-      overdueNow: due != null && r.status.toLowerCase() !== "closed" && now.getTime() > Date.parse(due),
+      overdueNow: !nonTicket && due != null && r.status.toLowerCase() !== "closed" && now.getTime() > Date.parse(due),
     };
   });
 }

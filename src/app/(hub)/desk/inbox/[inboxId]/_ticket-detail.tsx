@@ -17,6 +17,9 @@ import { useAttachmentDeepLink } from "@/app/(hub)/projects/_shared/_use-attachm
 import { duplicateQualifier, type DuplicateOf } from "../_duplicate";
 import { HOLD_REASON_CHIP, HOLD_REASON_LABEL, type HoldReason } from "@/lib/desk/hold";
 import { patchTicketStatus } from "@/lib/desk/status-client";
+import { KIND_UNAVAILABLE, patchTicketKind } from "@/lib/desk/kind-client";
+import type { TicketKind } from "@/lib/desk/ticket-kind";
+import { TicketKindPill, TicketTypeSelect } from "../_ticket-type-select";
 import { useHoldReasonDialog } from "@/components/reason-dialog/use-hold-reason-dialog";
 
 // ConversationThread uses DOMPurify to render inbound HTML message bodies, which requires a
@@ -74,6 +77,9 @@ export type TicketDetailData = {
   messageDeleteSupported: boolean;
   // Task 509c — what this viewer's role may do (`desk.*` keys); the API enforces them, the UI stops offering the control.
   abilities: { reply: boolean; setStatus: boolean; addNote: boolean; deleteRestore: boolean };
+  // Task 594 — the non-ticket tag (null = a Request); kindSupported is false until migration 233 is applied.
+  ticketKind: TicketKind | null;
+  kindSupported: boolean;
   deletedAt: string | null;
   deletedByName: string | null;
   unreadCount: number; // task 490
@@ -214,6 +220,23 @@ export default function TicketDetail({
   const [status, setStatus] = useState(ticket.status);
   const [statusSaving, setStatusSaving] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+  // Task 594 — ticket type tag, saved like the status: optimistic, rolled back with an inline error.
+  const [kind, setKind] = useState<TicketKind | null>(ticket.ticketKind);
+  const [kindSaving, setKindSaving] = useState(false);
+  const [kindError, setKindError] = useState<string | null>(null);
+  async function handleKindChange(next: TicketKind | null) {
+    const prev = kind;
+    setKind(next);
+    setKindSaving(true);
+    setKindError(null);
+    const r = await patchTicketKind(ticket.inboxId, next);
+    if (r.ok) router.refresh();
+    else {
+      setKind(prev);
+      setKindError(r.error);
+    }
+    setKindSaving(false);
+  }
   const [hold, setHold] = useState(ticket.hold);
   const holdDialog = useHoldReasonDialog();
 
@@ -558,6 +581,24 @@ export default function TicketDetail({
                           {hold ? "Change reason" : "Add a reason"}
                         </button>
                       )}
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#5F6A88] mb-0.5">Ticket type</div>
+                  <TicketTypeSelect
+                    value={kind}
+                    onChange={handleKindChange}
+                    disabled={!ticket.abilities.setStatus}
+                    busy={kindSaving}
+                    supported={ticket.kindSupported}
+                  />
+                  {!ticket.kindSupported && <div className="text-[11px] text-[#5F6A88] mt-1">{KIND_UNAVAILABLE}</div>}
+                  {kindError && <div className="text-[11px] text-[#C0392B] mt-1">{kindError}</div>}
+                  {kind && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#5F6A88]">
+                      <TicketKindPill kind={kind} />
+                      <span>Left out of SLA, On-time and escalation. Choose Request if it is a ticket.</span>
                     </div>
                   )}
                 </div>

@@ -7,6 +7,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
 import { InboxTable } from "./_inbox-table";
+import { patchTicketKind } from "@/lib/desk/kind-client";
+import { KIND_LABEL, TICKET_KINDS, type TicketKind } from "@/lib/desk/ticket-kind";
 import type { DuplicateOf } from "./_duplicate";
 import { FilterMultiSelect } from "./_filter-multi-select";
 import { useInboxUnreadCount } from "@/components/desk/use-inbox-unread";
@@ -20,6 +22,7 @@ import {
   ARCHIVED_FILTER_VALUE,
   DELETED_FILTER_VALUE,
   HOLD_NO_REASON_FILTER_VALUE,
+  NOT_A_TICKET_FILTER_VALUE,
   VIEW_FILTER_VALUES,
   ALL_STATUS_VALUES,
 } from "./_status-filter";
@@ -47,6 +50,8 @@ export type TicketListItem = {
   holdReason: HoldReason | null;
   // Task 526 — the escalation level (524); null when none.
   riskLevel: string | null;
+  // Task 594 — the non-ticket tag (null = a Request); always null until migration 233 is applied.
+  ticketKind: TicketKind | null;
 };
 
 export type PaginationMeta = { page: number; pageSize: number; total: number };
@@ -57,6 +62,8 @@ export default function InboxIndex({
   tickets: initialTickets,
   paginationMeta,
   deletedSupported,
+  kindSupported,
+  typeFilter,
   initialUnread,
   canSetStatus,
   canReply,
@@ -65,6 +72,9 @@ export default function InboxIndex({
   paginationMeta: PaginationMeta;
   // Task 489 — false until migration 185 is applied; the "Deleted" filter option is hidden then.
   deletedSupported: boolean;
+  // Task 594 — false until migration 233 is applied: the Type control is disabled and the "Filtered" view and Type filter are hidden.
+  kindSupported: boolean;
+  typeFilter: string | null;
   // Task 490 — server-rendered unread thread count; the live hook replaces it once loaded.
   initialUnread: UnreadCount;
   // Task 509c — `desk.set_status` / `desk.reply`.
@@ -127,6 +137,21 @@ export default function InboxIndex({
     if (!r.ok) setTickets(snapshot);
   }
 
+  // Task 594 — the ticket type tag: optimistic like the status select, rolled back with a toast on failure; the row's select is disabled while it saves.
+  const [kindBusyId, setKindBusyId] = useState<string | null>(null);
+  async function updateTicketKind(ticketId: string, kind: TicketKind | null): Promise<void> {
+    const snapshot = tickets;
+    setKindBusyId(ticketId);
+    setTickets((prev) => prev.map((t) => (t.ticketId === ticketId ? { ...t, ticketKind: kind } : t)));
+    const r = await patchTicketKind(ticketId, kind);
+    if (r.ok) router.refresh();
+    else {
+      setTickets(snapshot);
+      toast.error(r.error);
+    }
+    setKindBusyId(null);
+  }
+
   // Task 380 — manual resend of the task-379 "ticket created" email. Nothing in the row itself
   // changes on success, so this only needs a "which row is currently sending" flag (unlike
   // updateTicketStatus above, there's no optimistic row state to update or roll back).
@@ -177,12 +202,12 @@ export default function InboxIndex({
   // exactly "All" (every status except Archived). The "no results" empty state keys off this.
   const isAllStatusView =
     statusSelected.length === ALL_STATUS_VALUES.length && ALL_STATUS_VALUES.every((v) => statusSelected.includes(v));
-  const isFiltered = (searchParams.get("search")?.trim().length ?? 0) > 0 || !isAllStatusView || unreadOnly;
+  const isFiltered = (searchParams.get("search")?.trim().length ?? 0) > 0 || !isAllStatusView || unreadOnly || !!typeFilter;
   const isDeletedView = statusSelected.includes(DELETED_FILTER_VALUE);
   const isNoReasonView = statusSelected.includes(HOLD_NO_REASON_FILTER_VALUE);
-  const visibleStatusOptions = deletedSupported
-    ? STATUS_FILTER_OPTIONS
-    : STATUS_FILTER_OPTIONS.filter((o) => o.value !== DELETED_FILTER_VALUE);
+  const visibleStatusOptions = STATUS_FILTER_OPTIONS.filter(
+    (o) => (deletedSupported || o.value !== DELETED_FILTER_VALUE) && (kindSupported || o.value !== NOT_A_TICKET_FILTER_VALUE),
+  );
 
   return (
     <div onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)} className="h-full overflow-y-auto scrollbar-light">
@@ -253,6 +278,22 @@ export default function InboxIndex({
               allToggleValues={ALL_STATUS_VALUES}
               exclusiveValues={VIEW_FILTER_VALUES}
             />
+
+            {/* Task 594 — narrow to Requests only or one non-ticket kind (the "Filtered" status view lists every tagged ticket). */}
+            {kindSupported && (
+              <select
+                aria-label="Filter by ticket type"
+                value={typeFilter ?? ""}
+                onChange={(e) => router.push(buildUrl({ type: e.target.value || null, page: 1 }))}
+                className="h-8 cursor-pointer rounded-[10px] border border-[#E2E7F2] bg-white px-2 text-[12px] text-[#3A4565] outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40 max-md:min-h-11"
+              >
+                <option value="">Any type</option>
+                <option value="request">Requests only</option>
+                {TICKET_KINDS.map((k) => (
+                  <option key={k} value={k}>{KIND_LABEL[k]}</option>
+                ))}
+              </select>
+            )}
 
             {/* Task 450 — Desk copies retired by the duplicate cleanup are hidden by default; this reveals them. */}
             <button
@@ -375,6 +416,9 @@ export default function InboxIndex({
             onSendNotification={sendNotification}
             canSetStatus={canSetStatus}
             canReply={canReply}
+            onUpdateKind={updateTicketKind}
+            kindBusyId={kindBusyId}
+            kindSupported={kindSupported}
           />
         )}
       </div>

@@ -1,3 +1,5 @@
+import { TicketKindPill, TicketTypeSelect } from "./_ticket-type-select";
+import type { TicketKind } from "@/lib/desk/ticket-kind";
 import Link from "next/link";
 import { RiskChip } from "@/components/risk-chip";
 import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
@@ -36,7 +38,7 @@ const STATUS_STYLE: Record<TicketStatus, { text: string; bg: string }> = {
   closed: { text: "#177E48", bg: "#E3F5EA" },
 };
 
-const GRID_COLS = "xl:grid-cols-[170px_1fr_150px_150px_120px_130px_40px]";
+const GRID_COLS = "xl:grid-cols-[170px_1fr_150px_150px_200px_130px_40px]";
 
 // Task 516 — the 850px-minimum grid only fits from `xl`; below it each row stacks (Contact +
 // Received, then Subject, then Account / Status / Linked ticket / mail). Same cells and handlers,
@@ -50,6 +52,9 @@ export function InboxTable({
   onSendNotification,
   canSetStatus,
   canReply,
+  onUpdateKind,
+  kindBusyId,
+  kindSupported,
 }: {
   tickets: TicketListItem[];
   onUpdateStatus: (ticketId: string, status: TicketStatus) => void;
@@ -58,6 +63,10 @@ export function InboxTable({
   // Task 509c — `desk.set_status` / `desk.reply`; the API enforces them, these only stop offering the control.
   canSetStatus: boolean;
   canReply: boolean;
+  // Task 594 — the ticket type tag (gated by `desk.set_status`, like the status).
+  onUpdateKind: (ticketId: string, kind: TicketKind | null) => void;
+  kindBusyId: string | null;
+  kindSupported: boolean;
 }) {
   return (
     <div className="rounded-[14px] border border-[#E2E7F2] bg-white overflow-hidden">
@@ -66,7 +75,7 @@ export function InboxTable({
         <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Subject</span>
         <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Account</span>
         <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Received</span>
-        <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Status</span>
+        <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Status · Type</span>
         <span className="text-[9.5px] font-bold uppercase tracking-[0.09em] text-[#5F6A88]">Linked ticket</span>
         <span className="sr-only">Actions</span>
       </div>
@@ -101,6 +110,7 @@ export function InboxTable({
                 {t.unreadCount} new
               </span>
             )}
+            {t.ticketKind && <TicketKindPill kind={t.ticketKind} />}
             {t.duplicateOf && (
               <Link
                 href={`/desk/inbox/${t.duplicateOf.inboxId}`}
@@ -121,7 +131,7 @@ export function InboxTable({
             <LocalDateTime iso={t.receivedAt} options={DATE_TIME_FULL} className="text-[11px] font-mono text-[#5F6A88] truncate block" withTitle />
           </Link>
           {/* Status — editable, the ticket's own open/on_hold/escalated/closed status. */}
-          <div className="flex min-w-0 items-center gap-1.5 max-xl:order-5">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-xl:order-5">
           <span className={STACKED_LABEL}>Status</span>
           <select
             value={t.status}
@@ -136,6 +146,14 @@ export function InboxTable({
               </option>
             ))}
           </select>
+          <TicketTypeSelect
+            value={t.ticketKind}
+            onChange={(kind) => onUpdateKind(t.ticketId, kind)}
+            disabled={!canSetStatus}
+            busy={kindBusyId === t.ticketId}
+            supported={kindSupported}
+            compact
+          />
           <RiskChip level={t.riskLevel} type="ticket" status={t.status} />
           </div>
           {/* Linked Ticket — reverse of the Tickets tab's "Origin" column. Links straight to the

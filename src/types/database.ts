@@ -3048,6 +3048,10 @@ export interface Database {
           hold_reason: string | null;
           hold_note: string | null;
           hold_since: string | null;
+          not_a_ticket_kind: string | null;
+          not_a_ticket_source: string | null;
+          not_a_ticket_by: string | null;
+          not_a_ticket_at: string | null;
           resolved_at: string | null;
           classification_id: string | null;
           external_id: string | null;
@@ -3093,6 +3097,10 @@ export interface Database {
           hold_reason?: string | null;
           hold_note?: string | null;
           hold_since?: string | null;
+          not_a_ticket_kind?: string | null;
+          not_a_ticket_source?: string | null;
+          not_a_ticket_by?: string | null;
+          not_a_ticket_at?: string | null;
           resolved_at?: string | null;
           classification_id?: string | null;
           external_id?: string | null;
@@ -3138,6 +3146,10 @@ export interface Database {
           hold_reason?: string | null;
           hold_note?: string | null;
           hold_since?: string | null;
+          not_a_ticket_kind?: string | null;
+          not_a_ticket_source?: string | null;
+          not_a_ticket_by?: string | null;
+          not_a_ticket_at?: string | null;
           resolved_at?: string | null;
           classification_id?: string | null;
           external_id?: string | null;

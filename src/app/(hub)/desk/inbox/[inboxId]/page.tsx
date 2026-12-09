@@ -1,3 +1,4 @@
+import { isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
 import { redirect, notFound } from "next/navigation";
 import { isHoldReason } from "@/lib/desk/hold";
 import type { Metadata } from "next";
@@ -140,6 +141,10 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     .eq("id", inboxId)
     .maybeSingle();
   if (holdError) console.error("[desk/inbox/[inboxId]] hold lookup failed:", holdError.message);
+  // Task 594 — the ticket type tag. A missing column (migration 233 not applied) means no tag and the control is disabled with a note.
+  const { data: kindRow, error: kindError } = await supabase.from("inbox").select("not_a_ticket_kind").eq("id", inboxId).maybeSingle();
+  const kindSupported = !isKindColumnMissing(kindError);
+  if (kindError && kindSupported) console.error("[desk/inbox/[inboxId]] ticket type lookup failed:", kindError.message);
   let deletedByName: string | null = null;
   if (deletedRow?.deleted_by) {
     const { data } = await supabase.from("profiles").select("full_name").eq("id", deletedRow.deleted_by).maybeSingle();
@@ -299,6 +304,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
       ? { reason: holdRow.hold_reason, note: holdRow.hold_note ?? null, since: holdRow.hold_since ?? null }
       : null,
     abilities,
+    ticketKind: parseKind((kindRow as { not_a_ticket_kind?: string | null } | null)?.not_a_ticket_kind ?? null) ?? null,
+    kindSupported,
   };
 
   const messages: MessageItem[] = messageRows.map((m, idx) => {
