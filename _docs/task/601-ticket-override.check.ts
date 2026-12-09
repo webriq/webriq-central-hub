@@ -54,7 +54,7 @@ const setAt = patch.lastIndexOf('revalidateTag("scorecard"');
 ok("set: the call comes after the upsert and after every error return", setAt > patch.indexOf("upsert(") && setAt > patch.indexOf('"Failed to save the override", ').valueOf() - 1 && setAt > patch.lastIndexOf('{ status: 500 }', setAt - 1));
 const clearAt = patch.indexOf('revalidateTag("scorecard"');
 ok("clear: the call comes after its error returns and only when a row was removed", clearAt > patch.indexOf('"Failed to remove the override"') && /\(data \?\? \[\]\)\.length > 0\) revalidateTag/.test(patch));
-ok("measures API: the control is offered to admins in the trial on SLA and On-time only", /can_override: \(measure\.key === "sla" \|\| measure\.key === "ontime"\) && overrideApplies\(period\) && canSetOverride\(guard\.role\)/.test(src("src/app/api/performance/measures/[key]/route.ts")));
+ok("measures API: the control is offered to admins in the trial on SLA (and On-time only if tickets are counted there)", /can_override: \(measure\.key === "sla" \|\| \(measure\.key === "ontime" && ONTIME_COUNTS_TICKETS\)\) && overrideApplies\(period\) && canSetOverride\(guard\.role\)/.test(src("src/app/api/performance/measures/[key]/route.ts")));
 
 // migration
 const mig = src("supabase/migrations/237_performance_ticket_override.sql");

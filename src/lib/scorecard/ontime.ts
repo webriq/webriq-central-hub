@@ -68,6 +68,12 @@ export function r8Flags(tasks: readonly TreeRow[]): string[] {
  */
 export const ONTIME_COUNTS_PROGRAMME_DELIVERABLES = false;
 
+/**
+ * Task 602: whether Desk tickets are On-time items. OFF: Allen 2026-12-09, tickets are scored in SLA (first response and resolution), so On-time
+ * counted the same ticket twice. Tickets stay in SLA, the attention queues and escalation. Turn it back on (one line) to list them again.
+ */
+export const ONTIME_COUNTS_TICKETS = false;
+
 /** `task_qa` (task 593): On-time's own task set: first move into ready_for_qa or any later status (the escalation run's cleared set, minus cancelled). */
 export type DeliveryKind = "task" | "deliverable" | "ticket" | "task_qa";
 /** Statuses that count as delivered (O3). Task statuses are free text (migration 042); 034's set. `cancelled` is excluded upstream. */
