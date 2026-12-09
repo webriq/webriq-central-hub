@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -95,5 +96,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "Failed to save the list" }, { status: 500 });
     }
   }
+  // Task 598: the cached team scorecard (overview.ts, tag "scorecard") would show the old list for up to 5 minutes. Only after every write succeeded; expire: 0 = the next read recomputes.
+  if (todo.length > 0) revalidateTag("scorecard", { expire: 0 });
   return NextResponse.json({ ok: true, changed: todo.length });
 }
