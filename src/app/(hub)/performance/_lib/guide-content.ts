@@ -6,20 +6,86 @@
 export type GuideStep = { text: string; image: string | null };
 export type GuideWalkthrough = { id: string; title: string; summary?: string; steps: readonly GuideStep[] };
 
-const TODO = "(Text to come.)";
-
 export const GUIDE: readonly GuideWalkthrough[] = [
-  { id: "open", title: "Open Team Performance", steps: [{ text: TODO, image: "open.sidebar" }] },
-  { id: "overview", title: "Read the Overview", steps: [{ text: TODO, image: "overview.score" }, { text: TODO, image: "overview.attention" }] },
-  { id: "measure", title: "Check one measure", steps: [{ text: TODO, image: "measure.detail" }] },
-  { id: "deadline", title: "Decide a deadline change", steps: [{ text: TODO, image: "deadline.decide" }] },
-  { id: "outcome", title: "Record a client outcome", steps: [{ text: TODO, image: "outcome.record" }] },
-  { id: "escalation", title: "Handle an escalation", summary: "Bell, then the item, then the risk chip, then the fix.", steps: [{ text: TODO, image: "escalation.bell" }, { text: TODO, image: "escalation.chip" }] },
-  { id: "escalations-page", title: "The Escalations page", steps: [{ text: TODO, image: "escalations-page.list" }] },
-  { id: "spot-check", title: "Review a spot-check", steps: [{ text: TODO, image: "spot-check.review" }] },
-  { id: "improvement", title: "Log and verify an improvement", steps: [{ text: TODO, image: "improvement.log" }, { text: TODO, image: "improvement.verify" }] },
-  { id: "settings", title: "Admins: Settings → Escalation", steps: [{ text: TODO, image: "settings.escalation" }] },
-  { id: "checklists", title: "Daily, weekly and monthly checklists", steps: [{ text: TODO, image: null }] },
+  {
+    id: "open", title: "Open Team Performance", summary: "For PMs and admins. It tracks the team, never individuals.",
+    steps: [
+      { text: "In the sidebar, click Team Performance. The group opens with Overview, Escalations, Exceptions, Spot-checks, Improvements, Quarter history and this Guide.", image: "open.sidebar" },
+    ],
+  },
+  {
+    id: "overview", title: "Read the Overview",
+    steps: [
+      { text: "The top shows today's team score out of 100 and its band: Stable, Watch, At risk or Below 70. The target is 90 and the minimum is 70. Use the quarter picker on the right to look at another quarter. December 2026 is a trial and doesn't count toward any quarter.", image: "overview.score" },
+      { text: "Under the chart are the six measures: On-time, SLA, First pass, Rework, Process and Improvements. Each tile shows the result, the points it earns and its target. Click a tile to see how it's calculated.", image: "overview.tiles" },
+      { text: "Needs attention lists the most urgent escalated items; click All escalations for the full list. Waiting on a decision counts what needs a PM or admin: deadline changes, client outcomes, the monthly spot-check and improvements to verify. Click a line to go there.", image: "overview.attention" },
+    ],
+  },
+  {
+    id: "measure", title: "Check one measure",
+    steps: [
+      { text: "A measure page shows the calculation in plain numbers, a What if? row showing how many points one more or one fewer item would give, what counts and what isn't held against us, and the items counted this quarter with their outcome.", image: "measure.detail" },
+    ],
+  },
+  {
+    id: "deadline", title: "Decide a deadline change", summary: "When a due date moves later, the person moving it picks a reason. A PM who isn't on the project, or an admin, decides whether it's excused.",
+    steps: [
+      { text: "Open Team Performance › Exceptions. Pending shows the deadline changes waiting for a decision. Each card shows the reason, the old and new date, and when it was logged. Cards marked Needs a reason wait for the person who moved the date to add one.", image: "deadline.list" },
+      { text: "Read the reason and the note, then choose. Approve or Acknowledge excuses the change; Reject keeps the original date for scoring. A change logged after the deadline is marked \"Logged too late to excuse\": it can be acknowledged but still counts as late. Only admins decide changes on items with no project.", image: "deadline.decide" },
+    ],
+  },
+  {
+    id: "outcome", title: "Record a client outcome",
+    steps: [
+      { text: "When a PM or admin moves work out of For client approval, the Hub asks what the client said: Accepted, Accepted with minor changes, a major correction (Not done as instructed, Client changed their mind, or New scope, each with a note), or New request. Anything that was missed is listed under Client outcomes to record on the Exceptions page. When every outcome is in, it says so.", image: "outcome.list" },
+    ],
+  },
+  {
+    id: "escalation", title: "Handle an escalation", summary: "Each morning at 07:00 Manila (Mon–Fri) the Hub checks every task and Desk ticket and raises a risk level when one is close to slipping.",
+    steps: [
+      { text: "You're told in the bell at the top right (and by push). Overdue items come together in one daily digest. The levels are: Stale (in progress with no activity for 2 business days), High risk (2 business days or less to the committed date), Critical (1 business day or less, or due today) and Overdue (past the date). An urgent Desk ticket over 2 hours raises All hands, during business hours only.", image: null },
+      { text: "The level also shows as a chip on the task's row in the project's Tasks list.", image: "escalation.chip" },
+      { text: "Desk tickets show the same chip in the Desk inbox.", image: "escalation.desk" },
+      { text: "Open the item and fix what's behind it: finish the work, log time or a comment if it's moving, or move the date with a reason if the plan has changed. A closed or finished item clears at the next morning's run.", image: "escalation.item" },
+    ],
+  },
+  {
+    id: "escalations-page", title: "The Escalations page",
+    steps: [
+      { text: "Team Performance › Escalations lists every escalated item, most urgent first, with its project, assignee, due date, last activity and how people were notified. \"No one to notify\" means the item reached nobody; admins can fix that in Settings › Escalation.", image: "escalations-page.list" },
+      { text: "Use the chips at the top (Critical, Overdue, High risk, Stale) to see one level at a time.", image: "escalations-page.filter" },
+    ],
+  },
+  {
+    id: "spot-check", title: "Review a spot-check", summary: "Each month the Hub draws a sample of last month's closed work. Each item is reviewed by a PM or admin who isn't on that project.",
+    steps: [
+      { text: "Open Team Performance › Spot-checks. The top shows how many items are reviewed and passing, and the due date. Items not reviewed by the due date count as failed.", image: "spot-check.list" },
+      { text: "Click an item to open its checklist. Mark each line Pass or Fail, add a note if it helps, then Save. An item passes only if every line passes.", image: "spot-check.review" },
+    ],
+  },
+  {
+    id: "improvement", title: "Log and verify an improvement", summary: "An improvement counts in the quarter it's verified. Verified means live, used in real work, documented in the wiki, with a measured benefit, and checked by someone who didn't submit it.",
+    steps: [
+      { text: "Open Team Performance › Improvements. The top shows how many are verified against the target of 3 a quarter.", image: "improvement.list" },
+      { text: "Click Add improvement. Give it a title, say what changed and what it should improve, link the wiki page, and choose Proposed (not in use yet) or Live (already in use). Then Save improvement. When it's live, ask a colleague to verify it; you can't verify your own.", image: "improvement.log" },
+    ],
+  },
+  {
+    id: "settings", title: "Admins: Settings › Escalation",
+    steps: [
+      { text: "Admins only. Run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live) and the email cap per run. In-app notices are not affected by the email mode. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. Tickets have no project, so add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
+    ],
+  },
+  {
+    id: "checklists", title: "Daily, weekly and monthly checklists",
+    steps: [
+      { text: "Every day (PMs, about 10 minutes): act on your High risk and Critical items before they go Overdue, give on-hold items a reason, decide deadline changes on other PMs' projects, oldest first, and record any missing client outcomes.", image: null },
+      { text: "Every day (admins, about 5 minutes): check the score band and anything new under Needs attention, and decide deadline changes on items with no project.", image: null },
+      { text: "Every week: look for anything sitting at Overdue or marked \"No one to notify\", and nudge any decision pending for more than a week.", image: null },
+      { text: "Every month (from the 1st): review your spot-check items within 8 business days of the draw, and get improvements verified by someone else.", image: null },
+      { text: "Every quarter: check that pending exceptions are decided before the quarter freezes, then look at Quarter history for the measures that lost points.", image: null },
+    ],
+  },
 ];
 
 /** An image key: lowercase words joined by "-", then "." and a step slug, e.g. "overview.score". */
