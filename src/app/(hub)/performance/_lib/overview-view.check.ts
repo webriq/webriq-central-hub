@@ -109,6 +109,7 @@ ok("tiles and table wording", () => {
   assert.equal(measureSubline(t), "16 of 20 deliveries");
   assert.equal(targetWords(t), "90% on time");
   assert.equal(targetWords(m({ key: "rework", target: 0.1 })), "Under 10% reworked");
+  assert.equal(targetWords(m({ key: "improve", target: 3 })), "3 verified a quarter"); // task 588: matches the rules page and the Guide
 });
 ok("quarter options", () => {
   const trial = quarterOptions({ key: "2026-12", label: "December 2026 (trial)" }, "2026-12-08");
