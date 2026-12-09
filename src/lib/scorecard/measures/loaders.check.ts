@@ -112,7 +112,8 @@ async function main() {
     { id: 4, entity_type: "task", entity_id: "C1", to_status: "done", reason: null, at: M("2027-01-19T10:00") },
     { id: 5, entity_type: "task", entity_id: "L1", to_status: "done", reason: null, at: M("2027-01-30T10:00") },
     { id: 6, entity_type: "project_deliverable", entity_id: "D1", to_status: "done", reason: null, at: M("2027-01-24T10:00") },
-    // inbox timelines (created Mon 2027-01-11 09:00; normal severity: response 1 business day, resolution 3 business days)
+    // inbox timelines (created Mon 2027-01-11 09:00; normal severity: response 1 day, resolution 3 days). Task 605: calendar days, so the
+    // response is due by the end of Tue 2027-01-12 and the resolution by the end of Thu 2027-01-14 (Manila).
     { id: 10, entity_type: "inbox", entity_id: "K1", to_status: "closed", reason: null, at: M("2027-01-12T10:00") },
     { id: 11, entity_type: "inbox", entity_id: "K2", to_status: "closed", reason: null, at: M("2027-01-15T10:00") },
     { id: 12, entity_type: "inbox", entity_id: "K5", to_status: "closed", reason: null, at: M("2027-01-12T10:00") },
@@ -136,14 +137,14 @@ async function main() {
     inbox({ id: "K2", ticket_id: "TKT-2", subject: "resolution late", first_response_at: M("2027-01-11T10:00") }),
     inbox({ id: "K3", ticket_id: "TKT-3", subject: "open, no reply", status: "open" }),
     inbox({ id: "K4", ticket_id: "TKT-4", subject: "test customer", customer_id: "CT", status: "open" }),
-    inbox({ id: "K5", ticket_id: "TKT-5", subject: "response late", first_response_at: M("2027-01-12T10:00") }),
+    inbox({ id: "K5", ticket_id: "TKT-5", subject: "response late", first_response_at: M("2027-01-13T10:00") }), // 605: Wed, past Tue's end of day
     inbox({ id: "K6", ticket_id: "TKT-6", subject: "paused by client hold", first_response_at: M("2027-01-11T10:00") }),
     inbox({ id: "K7", ticket_id: "TKT-7", subject: "closed before status events", resolved_at: M("2027-01-12T10:00"), first_response_at: M("2027-01-11T10:00") }),
     inbox({ id: "K9", ticket_id: "TKT-9", subject: "hold begins after the breach", first_response_at: M("2027-01-11T10:00") }),
     inbox({ id: "K8", ticket_id: "TKT-8", subject: "hold with no reason", status: "on_hold" }),
   ];
   tables.status_events.push(
-    { id: 20, entity_type: "inbox", entity_id: "K9", to_status: "on_hold", reason: "waiting_on_client", at: M("2027-01-14T10:00") }, // after Thu 09:00
+    { id: 20, entity_type: "inbox", entity_id: "K9", to_status: "on_hold", reason: "waiting_on_client", at: M("2027-01-15T08:00") }, // 605: Fri, after Thu's deadline date
     { id: 21, entity_type: "inbox", entity_id: "K9", to_status: "open", reason: null, at: M("2027-01-15T10:00") },
     { id: 22, entity_type: "inbox", entity_id: "K9", to_status: "closed", reason: null, at: M("2027-01-15T11:00") },
   );

@@ -10,7 +10,7 @@ import { fetchAll, fetchByIds, MeasureUnavailable } from "../paginate";
 import { overrideApplies, type TicketOverride } from "../ticket-override";
 import { loadTicketOverrides } from "../ticket-override-data";
 import { appliesTrialResolution, isAutoReply, resolutionTimeForTrial } from "../trial-resolution";
-import { finalClose, pausesFromEvents, slaDeadline, type SlaStatusEvent } from "../sla-deadline";
+import { finalClose, pausesFromEvents, slaDeadlineFor, type SlaStatusEvent } from "../sla-deadline";
 import { loadSlaPolicies } from "../sla-policies";
 import { toSlaSeverity, type SlaSeverity } from "../severity";
 import { loadHolidaySet, loadStatusEvents } from "./data";
@@ -96,7 +96,8 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
     const policy = policies[severity];
     const window = { startMinute: toMinute(policy.window_start), endMinute: toMinute(policy.window_end) };
     const dl = (value: number, unit: "window_minutes" | "business_days", evs: SlaStatusEvent[]) =>
-      slaDeadline({ createdAt: r.created_at, value, unit, holidays, window, pauses: pausesFromEvents(evs, nowIso) });
+      // Task 605: calendar-day deadlines (end of the Manila day), behind SLA_DEADLINE_MODE; holidays/window only matter for the old rule.
+      slaDeadlineFor({ createdAt: r.created_at, value, unit, holidays, window, pauses: pausesFromEvents(evs, nowIso) });
 
     const hasHistory = ev.length > 0;
     const closedNow = r.status === "closed";
@@ -115,7 +116,7 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
     return {
       id: r.id, ticket_id: r.ticket_id, subject: r.subject, severity, status: r.status, created_at: r.created_at,
       first_response_at: r.first_response_at,
-      responseDeadline: slaDeadline({ createdAt: r.created_at, value: policy.response_value, unit: policy.response_unit, holidays, window }),
+      responseDeadline: slaDeadlineFor({ createdAt: r.created_at, value: policy.response_value, unit: policy.response_unit, holidays, window }),
       resolutionDeadline: dl(policy.resolution_value, policy.resolution_unit, ev),
       firstCloseDeadline: dl(policy.resolution_value, policy.resolution_unit, upToFirst),
       firstClose: first, finalClose: final, realFinalClose: realFinal, noHistory,

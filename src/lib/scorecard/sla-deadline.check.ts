@@ -1,6 +1,6 @@
 // Task 519 — checks for sla-deadline.ts against QA's fixtures (_docs/testing/516-score-fixtures.ts).   npx tsx src/lib/scorecard/sla-deadline.check.ts
 import { SLA_DEADLINE_FIXTURES, SLA_TICKET_FIXTURES } from "../../../_docs/testing/516-score-fixtures";
-import { finalClose, pausesFromEvents, slaDeadline } from "./sla-deadline";
+import { finalClose, pausesFromEvents, SLA_DEADLINE_MODE, slaDeadline, slaDeadlineByDay, slaDeadlineFor } from "./sla-deadline";
 
 let failed = 0;
 function eq(name: string, got: unknown, want: unknown) {
@@ -21,7 +21,7 @@ for (const f of SLA_DEADLINE_FIXTURES) {
 
 // Monotonic: a later creation never gets an earlier deadline (hourly sweep over two weeks, both units).
 {
-  let prev = { business_days: 0, window_minutes: 0 };
+  const prev = { business_days: 0, window_minutes: 0 };
   let bad = 0;
   for (let h = 0; h < 14 * 24; h++) {
     const created = new Date(Date.parse("2027-01-04T00:00:00+08:00") + h * 3600_000).toISOString();
@@ -85,6 +85,27 @@ for (const f of SLA_TICKET_FIXTURES) {
   eq("finalClose: last close wins", finalClose([ev("2027-01-11T10:00", "closed"), ev("2027-01-12T09:00", "open"), ev("2027-01-12T11:00", "closed")]), inst("2027-01-12T11:00"));
   // A custom window from sla_policies (08:00–17:00) is honoured.
   eq("custom window 08:00-17:00", local(slaDeadline({ createdAt: inst("2027-01-11T16:30"), value: 60, unit: "window_minutes", window: { startMinute: 480, endMinute: 1020 } })), "2027-01-12T08:30");
+}
+
+// Task 605 — the calendar-day rule (the business-time checks above still hold for slaDeadline itself: the stale rule and the switch-back use it).
+{
+  const day = (createdAt: string, value: number, unit: "window_minutes" | "business_days", pauses: [string, string][] = []) =>
+    local(slaDeadlineByDay({ createdAt: inst(createdAt), value, unit, pauses: pauses.map(([a, b]) => [inst(a), inst(b)] as const) }));
+  eq("605: SLA callers use the calendar-day rule", SLA_DEADLINE_MODE, "calendar_days");
+  eq("605: Normal resolution (3 business days) = 3 calendar days, end of day", day("2027-01-08T10:00", 3, "business_days"), "2027-01-11T23:59");
+  eq("605: weekend counts (Fri + 1 = Sat)", day("2027-01-08T10:00", 1, "business_days"), "2027-01-09T23:59");
+  eq("605: Critical response 60 window_minutes = same day", day("2027-01-11T23:30", 60, "window_minutes"), "2027-01-11T23:59");
+  eq("605: holidays ignored", local(slaDeadlineFor({ createdAt: inst("2027-01-11T10:00"), value: 1, unit: "business_days", holidays: new Set(["2027-01-12"]) })), "2027-01-12T23:59");
+  eq("605: switch back gives the business-time deadline", local(slaDeadlineFor({ createdAt: inst("2027-01-08T10:00"), value: 1, unit: "business_days" }, "business_time")), "2027-01-11T10:00");
+  // Monotonic in creation time, for the calendar rule too.
+  let prevDay = 0;
+  let badDay = 0;
+  for (let h = 0; h < 14 * 24; h++) {
+    const d = Date.parse(slaDeadlineByDay({ createdAt: new Date(Date.parse("2027-01-04T00:00:00+08:00") + h * 3600_000).toISOString(), value: 1, unit: "business_days" }));
+    if (d < prevDay) badDay++;
+    prevDay = d;
+  }
+  eq("605: calendar deadlines are monotonic", badDay, 0);
 }
 
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
