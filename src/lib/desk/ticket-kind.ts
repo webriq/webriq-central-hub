@@ -35,10 +35,15 @@ export function withoutNonTickets<T extends Tagged>(rows: readonly T[]): T[] {
   return rows.filter((r) => !r.not_a_ticket_kind);
 }
 
-/** True when an error (a Supabase error or a thrown Error) says the kind column is missing: migration 233 is not applied. */
+/** Every 233 column starts with this; PostgREST names only ONE missing column, and a write patches four of them. */
+const KIND_COLUMN_PREFIX = "not_a_ticket_";
+
+/** True when an error (a Supabase error or a thrown Error) says a 233 column is missing: migration 233 is not applied. */
 export function isKindColumnMissing(error: unknown): boolean {
-  const message = typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : "";
-  return message.includes(KIND_COLUMN) && /does not exist|schema cache|could not find/i.test(message);
+  if (typeof error !== "object" || error === null) return false;
+  const { message, code } = error as { message?: unknown; code?: unknown };
+  const text = typeof message === "string" ? message : "";
+  return text.includes(KIND_COLUMN_PREFIX) && (code === "42703" || /does not exist|schema cache|could not find/i.test(text));
 }
 
 /** Runs a read that selects the kind column; if migration 233 is not applied it runs again without it (`withKind` false). */

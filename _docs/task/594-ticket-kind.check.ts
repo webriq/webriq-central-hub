@@ -36,7 +36,13 @@ ok("clearing a level (next null) never alerts", !shouldAlert("critical", null) &
 // 42703 fallback
 const missing = { code: "42703", message: "column inbox.not_a_ticket_kind does not exist" };
 ok("isKindColumnMissing recognises the 233 error", isKindColumnMissing(missing) && isKindColumnMissing(new Error("inbox: column inbox.not_a_ticket_kind does not exist")));
-ok("isKindColumnMissing ignores other errors", !isKindColumnMissing({ code: "42703", message: "column inbox.deleted_at does not exist" }) && !isKindColumnMissing(null) && !isKindColumnMissing(new Error("boom")));
+// PostgREST names only ONE missing column: a four-column write patch reports not_a_ticket_at (or _source / _by), not _kind.
+const cache = (col: string) => ({ code: "PGRST204", message: `Could not find the '${col}' column of 'inbox' in the schema cache` });
+ok("isKindColumnMissing: PostgREST schema-cache messages for every 233 column", ["not_a_ticket_kind", "not_a_ticket_source", "not_a_ticket_by", "not_a_ticket_at"].every((c) => isKindColumnMissing(cache(c))));
+ok("isKindColumnMissing: Postgres 'column inbox.not_a_ticket_at does not exist'", isKindColumnMissing({ code: "42703", message: "column inbox.not_a_ticket_at does not exist" }) && isKindColumnMissing({ message: "column inbox.not_a_ticket_by does not exist" }));
+ok("isKindColumnMissing: 42703 naming a 233 column counts even with other wording", isKindColumnMissing({ code: "42703", message: "undefined column not_a_ticket_source" }));
+ok("isKindColumnMissing ignores other errors", !isKindColumnMissing({ code: "42703", message: "column inbox.deleted_at does not exist" }) && !isKindColumnMissing({ code: "42703", message: "column foo does not exist" })
+  && !isKindColumnMissing(cache("hold_reason")) && !isKindColumnMissing({ message: "permission denied for table inbox" }) && !isKindColumnMissing({ message: "duplicate key value violates not_a_ticket_kind_pkey" }) && !isKindColumnMissing(null) && !isKindColumnMissing(new Error("boom")));
 async function fallback() {
   const calls: boolean[] = [];
   const r = await withKindFallback(async (withKind) => { calls.push(withKind); if (withKind) throw new Error("inbox: column inbox.not_a_ticket_kind does not exist"); return "rows"; });
