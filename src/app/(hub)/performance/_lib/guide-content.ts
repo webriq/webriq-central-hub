@@ -3,8 +3,37 @@
 // (migration 231), or null for a step with no screenshot. Screenshots are never committed (they show real client data): they are uploaded by
 // scripts/585-upload-guide-screenshots.ts. To change a step, edit its text or its image key here; to swap a screenshot, re-upload the file.
 
+import { MEASURES, MINIMUM_SCORE, PROVISIONAL_BUSINESS_DAYS, TARGET_SCORE, WATCH_SCORE } from "@/lib/scorecard/score";
+import { ESCALATION_RULES } from "@/lib/scorecard/escalation";
+import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
+
 export type GuideStep = { text: string; image: string | null };
 export type GuideWalkthrough = { id: string; title: string; summary?: string; steps: readonly GuideStep[] };
+
+// Task 588 — "How the score is calculated". Every number comes from the code the score and the escalation run use (MEASURES, the score
+// bands, MEASURE_COPY, ESCALATION_RULES), so the Guide can't drift from them. Plain language; no money amounts (D8).
+const upTo = (n: number) => `${n - 0.1}`;
+const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+function scoreSteps(): GuideStep[] {
+  return [
+    {
+      text: `The six measures' points are added and rounded once to one decimal, out of 100. The bands are Stable (${TARGET_SCORE} or more), Watch (${WATCH_SCORE} to ${upTo(TARGET_SCORE)}), At risk (${MINIMUM_SCORE} to ${upTo(WATCH_SCORE)}) and Below ${MINIMUM_SCORE}. The score you see decides the band, so a raw 69.98 shows as 70.0 and is not Below ${MINIMUM_SCORE}.`,
+      image: null,
+    },
+    ...MEASURES.map((m) => ({
+      text: `${m.label} · ${m.weight} points · target ${lowerFirst(MEASURE_TARGET_TEXT[m.key])}. ${MEASURE_COPY[m.key].howPoints}`,
+      image: null,
+    })),
+    {
+      text: `If a measure has nothing to count, it earns full points ("nothing due"). Improvements are the exception: 0 verified earns 0 points. Quarters are calendar quarters in Manila time, starting with Q1 2027; December 2026 is a trial. A finished quarter stays provisional for ${PROVISIONAL_BUSINESS_DAYS} business days, then it is final. For every rule in full, click How the score works at the top of the Overview or on any measure page.`,
+      image: null,
+    },
+    {
+      text: `Escalation levels don't change the score. They warn you before an item slips. ${ESCALATION_RULES.map((r) => r.guide).join(" ")} The highest level that applies is the one kept, and people are alerted once each time an item is raised.`,
+      image: null,
+    },
+  ];
+}
 
 export const GUIDE: readonly GuideWalkthrough[] = [
   {
@@ -21,6 +50,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
       { text: "Needs attention lists the most urgent escalated items; click All escalations for the full list. Waiting on a decision counts what needs a PM or admin: deadline changes, client outcomes, the monthly spot-check and improvements to verify. Click a line to go there.", image: "overview.attention" },
     ],
   },
+  { id: "score", title: "How the score is calculated", summary: "Where the number comes from, measure by measure, and what each escalation level means.", steps: scoreSteps() },
   {
     id: "measure", title: "Check one measure",
     steps: [
@@ -43,7 +73,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "escalation", title: "Handle an escalation", summary: "Each morning at 07:00 Manila (Mon–Fri) the Hub checks every task and Desk ticket and raises a risk level when one is close to slipping.",
     steps: [
-      { text: "You're told in the bell at the top right (and by push). Overdue items come together in one daily digest. The levels are: Stale (in progress with no activity for 2 business days), High risk (2 business days or less to the committed date), Critical (1 business day or less, or due today) and Overdue (past the date). An urgent Desk ticket over 2 hours raises All hands, during business hours only.", image: null },
+      { text: "You're told in the bell at the top right (and by push). Overdue items come together in one daily digest. For what each level means (Stale, High risk, Critical, Overdue and All hands), see How the score is calculated.", image: null },
       { text: "The level also shows as a chip on the task's row in the project's Tasks list.", image: "escalation.chip" },
       { text: "Desk tickets show the same chip in the Desk inbox.", image: "escalation.desk" },
       { text: "Open the item and fix what's behind it: finish the work, log time or a comment if it's moving, or move the date with a reason if the plan has changed. A closed or finished item clears at the next morning's run.", image: "escalation.item" },

@@ -1,5 +1,8 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/guide-content.check.ts"
 import assert from "node:assert/strict";
+import { MEASURES, MINIMUM_SCORE, TARGET_SCORE, WATCH_SCORE, PROVISIONAL_BUSINESS_DAYS } from "@/lib/scorecard/score";
+import { ESCALATION_RULES } from "@/lib/scorecard/escalation";
+import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
 import { GUIDE, IMAGE_KEY_RE, guideImageKeys, guideProblems, imagePath, stepAlt, type GuideWalkthrough } from "./guide-content";
 
 let n = 0;
@@ -7,10 +10,43 @@ const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", na
 const w = (o: Partial<GuideWalkthrough> = {}): GuideWalkthrough => ({ id: "a", title: "A", steps: [{ text: "x", image: "a.one" }], ...o });
 
 ok("the shipped content is valid", () => { assert.deepEqual(guideProblems(GUIDE), []); });
-ok("the 11 walkthroughs of the doc are present, in order", () => {
-  assert.equal(GUIDE.length, 11);
+ok("the 12 walkthroughs are present, in order", () => {
+  assert.equal(GUIDE.length, 12);
   assert.equal(GUIDE[0].title, "Open Team Performance");
-  assert.equal(GUIDE[10].title, "Daily, weekly and monthly checklists");
+  assert.equal(GUIDE[11].title, "Daily, weekly and monthly checklists");
+});
+ok("task 588: the score walkthrough sits right after the overview, text only", () => {
+  const i = GUIDE.findIndex((x) => x.id === "overview");
+  assert.equal(GUIDE[i + 1].id, "score");
+  assert.equal(GUIDE[i + 1].title, "How the score is calculated");
+  assert.ok(GUIDE[i + 1].steps.every((s) => s.image === null));
+});
+ok("task 588: one step per measure, with its weight, target and how the points work", () => {
+  const steps = GUIDE.find((x) => x.id === "score")!.steps;
+  assert.equal(steps.length, 1 + MEASURES.length + 2);
+  MEASURES.forEach((m, k) => {
+    const t = steps[1 + k].text;
+    assert.ok(t.startsWith(m.label), m.key);
+    assert.ok(t.includes(`${m.weight} points`), m.key);
+    assert.ok(t.toLowerCase().includes(MEASURE_TARGET_TEXT[m.key].toLowerCase()), m.key);
+    assert.ok(t.includes(MEASURE_COPY[m.key].howPoints), m.key);
+  });
+  assert.equal(MEASURES.reduce((s, m) => s + m.weight, 0), 100);
+});
+ok("task 588: the total, periods and escalation steps name the constants", () => {
+  const steps = GUIDE.find((x) => x.id === "score")!.steps;
+  const total = steps[0].text;
+  for (const n of [TARGET_SCORE, WATCH_SCORE, MINIMUM_SCORE]) assert.ok(total.includes(String(n)), String(n));
+  assert.ok(steps[steps.length - 2].text.includes(`${PROVISIONAL_BUSINESS_DAYS} business days`));
+  const esc = steps[steps.length - 1].text;
+  for (const r of ESCALATION_RULES) assert.ok(esc.includes(r.guide), r.level);
+  assert.ok(esc.includes("2 business days") && esc.includes("1 business day") && esc.includes("2 hours"));
+  assert.ok(esc.includes("alerted once"));
+});
+ok("task 588: the escalation walkthrough no longer restates the level rules", () => {
+  const t = GUIDE.find((x) => x.id === "escalation")!.steps[0].text;
+  assert.ok(t.includes("How the score is calculated"));
+  assert.equal(/business days?|2 hours/.test(t), false);
 });
 ok("image keys: unique, well formed, mapped to <key>.png", () => {
   const keys = guideImageKeys();

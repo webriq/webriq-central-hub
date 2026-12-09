@@ -20,6 +20,10 @@ const BY_KEY = new Map(MEASURES.map((m) => [m.key, m]));
 
 export const MINIMUM_SCORE = 70;
 export const TARGET_SCORE = 90;
+/** The lower edge of the Watch band (80–89.9). */
+export const WATCH_SCORE = 80;
+/** D15: business days a finished quarter stays provisional before it is final. */
+export const PROVISIONAL_BUSINESS_DAYS = 5;
 
 export type PointsResult = { points: number; nothingDue: boolean };
 
@@ -77,7 +81,7 @@ export type ScoreState = "stable" | "watch" | "risk" | "below";
 /** Band of the displayed score: stable ≥ 90, watch 80–89.9, risk 70–79.9, below < 70. */
 export function stateOf(displayedScore: number): ScoreState {
   if (displayedScore >= TARGET_SCORE) return "stable";
-  if (displayedScore >= 80) return "watch";
+  if (displayedScore >= WATCH_SCORE) return "watch";
   if (displayedScore >= MINIMUM_SCORE) return "risk";
   return "below";
 }
@@ -142,7 +146,7 @@ const isBusinessDay = (ymd: string, holidays: ReadonlySet<string>) => {
 export function provisionalUntil(end: string, holidays: readonly string[] = []): string {
   const skip = new Set(holidays);
   let n = dayNumber(end);
-  for (let counted = 0; counted < 5; ) {
+  for (let counted = 0; counted < PROVISIONAL_BUSINESS_DAYS; ) {
     n += 1;
     if (isBusinessDay(fromDayNumber(n), skip)) counted += 1;
   }

@@ -3,7 +3,7 @@ import type { MeasureKey } from "@/lib/scorecard/score";
 // Task 530 (shared with 526) — the plain-language copy for each Team Performance measure. One source for the rules page
 // (/performance/rules) and the "Counts" / "Not held against us" panels on each measure page. Wording is the approved prototype's
 // (_docs/plan/team-performance/team-performance-prototype.md, 2026-12-07) and the spec's measure definitions. D8: no money amounts here.
-// Change it only together with task 526's copy of this file (byte-identical).
+// Task 588: the target wording (MEASURE_TARGET_TEXT) is shared by the rules page and the Guide.
 export type MeasureCopy = {
   /** What earns the measure its points. */
   counts: string;
@@ -15,6 +15,16 @@ export type MeasureCopy = {
   example: string;
   /** How the points are worked out, in words. */
   howPoints: string;
+};
+
+/** The target in words, shown beside each measure's weight (rules page, Guide). */
+export const MEASURE_TARGET_TEXT: Readonly<Record<MeasureKey, string>> = {
+  ontime: "90% on time",
+  sla: "95% within SLA",
+  firstpass: "90% accepted first time",
+  rework: "Under 10% reworked",
+  process: "90% pass the spot-check",
+  improve: "3 verified a quarter",
 };
 
 export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {

@@ -1,6 +1,6 @@
 // Task 526 — pure view logic for /performance/escalations.
 import { fmtDay } from "./overview-view";
-import { ALL_HANDS_WHEN } from "@/lib/scorecard/escalation";
+import { ESCALATION_RULES } from "@/lib/scorecard/escalation";
 
 export const ESC_FILTERS = [
   { key: "all", label: "All" },
@@ -42,10 +42,4 @@ export function hiddenEscLine(n: number | undefined): string | null {
   return n && n > 0 ? `${n} more escalated item${n === 1 ? "" : "s"} from projects you can't open.` : null;
 }
 
-export const LADDER_NOTE = [
-  "Stale: in progress with no time log, comment or status change for 2 business days.",
-  "High risk: 2 business days left to the committed date.",
-  "Critical: 1 business day left, or due today.",
-  "Overdue: past the committed date; included in the daily digest.",
-  `All hands: ${ALL_HANDS_WHEN}`, // task 582: follows ALL_HANDS_BUSINESS_HOURS_ONLY
-] as const;
+export const LADDER_NOTE: readonly string[] = ESCALATION_RULES.map((r) => r.short); // task 588; All hands follows ALL_HANDS_BUSINESS_HOURS_ONLY (582)
