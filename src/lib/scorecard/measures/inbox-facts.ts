@@ -6,7 +6,8 @@ import { scopeQuarterOf, withinCustomerScope } from "../project-scope";
 import { loadProjects } from "./data";
 import { manilaDate } from "../deadline";
 import { firstDelivered } from "../ontime";
-import { fetchAll, MeasureUnavailable } from "../paginate";
+import { fetchAll, fetchByIds, MeasureUnavailable } from "../paginate";
+import { appliesTrialResolution, isAutoReply, resolutionTimeForTrial } from "../trial-resolution";
 import { finalClose, pausesFromEvents, slaDeadline, type SlaStatusEvent } from "../sla-deadline";
 import { loadSlaPolicies } from "../sla-policies";
 import { toSlaSeverity, type SlaSeverity } from "../severity";
@@ -31,7 +32,11 @@ export type TicketFacts = {
   firstCloseDeadline: string;
   firstClose: string | null;
   finalClose: string | null;
+  /** Task 600: the real final close (finalClose may be moved back to the last staff reply in the trial); the SLA period test uses this one. */
+  realFinalClose: string | null;
   noHistory: boolean;
+  /** Task 600: the trial rule moved the resolution time back to the last staff reply (note it on the item). */
+  trialResolution: boolean;
   /** Open ticket whose latest on_hold carries no reason (needs attention). */
   holdWithoutReason: boolean;
 };
@@ -76,6 +81,7 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
     : new Set<string>();
   const inScope = withinCustomerScope(notTest, projectScope, countedCustomers);
   const events = await loadStatusEvents("inbox", inScope.map((r) => r.id));
+  const lastReplies = appliesTrialResolution(period) ? await loadLastStaffReplies(inScope.filter((r) => r.status === "closed").map((r) => r.id)) : new Map<string, string>();
   const holidays = await loadHolidaySet(period.start, manilaDate(nowIso) > period.end ? manilaDate(nowIso) : period.end);
 
   return inScope.map((r) => {
@@ -91,8 +97,12 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
     const closeByEvents = hasHistory ? finalClose(ev) : null;
     const resolvedFallback = r.resolved_at ?? r.updated_at;
     const noHistory = closedNow && closeByEvents == null;
-    const final = closedNow ? (closeByEvents ?? resolvedFallback) : null;
-    const first = firstDelivered(ev, "ticket") ?? (noHistory ? resolvedFallback : null);
+    const realFinal = closedNow ? (closeByEvents ?? resolvedFallback) : null;
+    const realFirst = firstDelivered(ev, "ticket") ?? (noHistory ? resolvedFallback : null);
+    // Task 600 (trial): the resolution time is the last public staff reply when that is earlier than the close.
+    const lastReply = lastReplies.get(r.id) ?? null;
+    const final = resolutionTimeForTrial(realFinal, lastReply, r.first_response_at);
+    const first = resolutionTimeForTrial(realFirst, lastReply, r.first_response_at);
     const upToFirst = first ? ev.filter((e) => Date.parse(e.at) <= Date.parse(first)) : ev;
     const lastHold = [...ev].reverse().find((e) => e.to === "on_hold");
 
@@ -102,10 +112,34 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
       responseDeadline: slaDeadline({ createdAt: r.created_at, value: policy.response_value, unit: policy.response_unit, holidays, window }),
       resolutionDeadline: dl(policy.resolution_value, policy.resolution_unit, ev),
       firstCloseDeadline: dl(policy.resolution_value, policy.resolution_unit, upToFirst),
-      firstClose: first, finalClose: final, noHistory,
+      firstClose: first, finalClose: final, realFinalClose: realFinal, noHistory,
+      trialResolution: final !== realFinal || first !== realFirst,
       holdWithoutReason: r.status === "on_hold" && !!lastHold && !lastHold.reason,
     };
   });
+}
+
+/**
+ * Task 600 — the last public, undeleted, non-automatic staff message per ticket (created_at). Paged. Any failure gives an empty map: the real
+ * close time then counts, so the rule can only ever be skipped, never break a measure.
+ */
+async function loadLastStaffReplies(ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (ids.length === 0) return out;
+  try {
+    const rows = await fetchByIds<{ id: string; inbox_id: string; created_at: string; source_meta: Record<string, unknown> | null }>("inbox_messages", ids, (chunk, from, to) =>
+      adminClient.from("inbox_messages").select("id, inbox_id, created_at, source_meta")
+        .in("inbox_id", chunk).eq("author_type", "staff").eq("visibility", "public").is("deleted_at", null).order("id").range(from, to) as never);
+    for (const m of rows) {
+      if (isAutoReply(m.source_meta)) continue;
+      const seen = out.get(m.inbox_id);
+      if (!seen || Date.parse(m.created_at) > Date.parse(seen)) out.set(m.inbox_id, m.created_at);
+    }
+  } catch (e) {
+    console.error("[scorecard/inbox-facts] last staff reply lookup failed; real close times used:", e instanceof Error ? e.message : e);
+    return new Map();
+  }
+  return out;
 }
 
 /** "07:00:00" → minutes after midnight. */

@@ -1,6 +1,7 @@
 import { manilaDate } from "../deadline";
 import { guardUnavailable } from "../paginate";
 import { loadTicketFacts, type TicketFacts } from "./inbox-facts";
+import { TRIAL_RESOLUTION_NOTE } from "../trial-resolution";
 import { inboxHref } from "./data";
 import type { AttentionCandidate, MeasureItem, MeasurePeriod, MeasureResult } from "./types";
 
@@ -24,7 +25,7 @@ export async function loadSla(period: MeasurePeriod, now: Date = new Date(), sha
       }
       const resolutionDue = Date.parse(t.resolutionDeadline);
       let countedOn: string | null = null;
-      if (t.finalClose) countedOn = manilaDate(t.finalClose);
+      if (t.finalClose) countedOn = manilaDate(t.realFinalClose ?? t.finalClose); // task 600: counted in the month it was really closed
       else if (nowMs > resolutionDue) countedOn = manilaDate(t.resolutionDeadline);
       if (!countedOn || countedOn < period.start || countedOn > period.end) continue;
 
@@ -36,6 +37,7 @@ export async function loadSla(period: MeasurePeriod, now: Date = new Date(), sha
       if (!responseMet) notes.push(t.first_response_at ? "first response late" : "no first response");
       if (!resolutionMet) notes.push(t.finalClose ? "resolution late" : "still open past its deadline");
       if (t.noHistory) notes.push("no event history");
+      if (t.trialResolution) notes.push(TRIAL_RESOLUTION_NOTE);
       items.push({
         type: "ticket", id: t.id, display_id: t.ticket_id, title: t.subject, project: null, project_id: null,
         committed: manilaDate(t.resolutionDeadline), done: t.finalClose ? manilaDate(t.finalClose) : null,

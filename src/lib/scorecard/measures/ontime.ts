@@ -7,6 +7,7 @@ import { fetchAll, fetchByIds, guardUnavailable } from "../paginate";
 import {
   checklistHref, committedWithException, inboxHref, loadDeadlineChanges, loadProjects, loadStatusEvents, projectHref, taskHref, type ProjectInfo,
 } from "./data";
+import { TRIAL_RESOLUTION_NOTE } from "../trial-resolution";
 import { loadTicketFacts, type TicketFacts } from "./inbox-facts";
 import type { AttentionCandidate, MeasureItem, MeasurePeriod, MeasureResult } from "./types";
 
@@ -133,7 +134,7 @@ export async function loadOnTime(period: MeasurePeriod, now: Date = new Date(), 
       const due = Date.parse(t.firstCloseDeadline);
       const verdict = t.firstClose ? (Date.parse(t.firstClose) <= due ? "good" : "late") : nowMs > due ? "late" : "pending";
       if (verdict === "pending") continue;
-      add({ type: "ticket", id: t.id, display_id: t.ticket_id, title: t.subject, project: null, project_id: null, committed, done: t.firstClose ? manilaDate(t.firstClose) : null, outcome: verdict, outcome_note: t.noHistory ? NO_HISTORY : null, exception_id: null, href: inboxHref(t.id) });
+      add({ type: "ticket", id: t.id, display_id: t.ticket_id, title: t.subject, project: null, project_id: null, committed, done: t.firstClose ? manilaDate(t.firstClose) : null, outcome: verdict, outcome_note: [t.noHistory ? NO_HISTORY : null, t.trialResolution ? TRIAL_RESOLUTION_NOTE : null].filter(Boolean).join("; ") || null, exception_id: null, href: inboxHref(t.id) });
     }
 
     const good = items.filter((i) => i.outcome === "good").length;
