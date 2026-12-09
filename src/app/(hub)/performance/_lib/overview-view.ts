@@ -175,7 +175,7 @@ export function resultText(m: OverviewMeasure): string {
 }
 
 export function targetText(m: OverviewMeasure): string {
-  if (m.key === "improve") return `${m.target} a quarter`;
+  if (m.key === "improve") return `${m.target} verified a quarter`;
   if (m.key === "rework") return `under ${pct(m.target)}`;
   return pct(m.target);
 }
@@ -295,9 +295,9 @@ export function measureSubline(m: OverviewMeasure): string {
 const TARGET_WORDS: Record<string, string> = {
   ontime: "on time", sla: "within SLA", firstpass: "accepted first time", process: "pass the spot-check",
 };
-/** "90% on time" / "Under 10% reworked" / "3 a quarter" (the prototype's tgtTxt). */
+/** "90% on time" / "Under 10% reworked" / "3 verified a quarter" (the prototype's tgtTxt; "verified" added in task 588 to match the rules page and the Guide). */
 export function targetWords(m: OverviewMeasure): string {
-  if (m.key === "improve") return `${m.target} a quarter`;
+  if (m.key === "improve") return `${m.target} verified a quarter`;
   const p = `${Math.round(m.target * 1000) / 10}%`;
   if (m.key === "rework") return `Under ${p} reworked`;
   return `${p} ${TARGET_WORDS[m.key] ?? ""}`.trim();
