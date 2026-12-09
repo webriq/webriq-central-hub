@@ -13,12 +13,13 @@ import { manilaDate } from "@/lib/scorecard/deadline";
 import { itemsFromTree, type TreeRow } from "@/lib/scorecard/ontime";
 import { fetchAll, fetchByIds, MeasureUnavailable } from "@/lib/scorecard/paginate";
 import { toSlaSeverity } from "@/lib/scorecard/severity";
-import { committedWithException, loadDeadlineChanges, loadHolidaySet, loadStatusEvents } from "@/lib/scorecard/measures/data";
+import { committedWithException, loadDeadlineChanges, loadHolidaySet, loadProjects, loadStatusEvents } from "@/lib/scorecard/measures/data";
 import { loadTicketFacts } from "@/lib/scorecard/measures/inbox-facts";
 import {
-  digestRecipients, dropLostDigests, emailAction, isNotMigrated, itemsWithAllInAppFailed, planDelivery, resolveRecipients,
-  type AlertEvent, type Channel, type Directory, type EmailMode, type Rule,
+  buildCustomerPmIds, digestRecipients, dropLostDigests, emailAction, isNotMigrated, itemsWithAllInAppFailed, planDelivery, resolveRecipients,
+  type AlertEvent, type Channel, type Directory, type EmailMode, type Rule, type TicketPmFallback,
 } from "./plan";
+import { DEFAULT_SETTINGS, parseSettingsRow, SETTINGS_COLS, SETTINGS_COLS_LEGACY, type Settings } from "./settings";
 
 // Task 524 — the escalation run (spec D10, R10, R15). Server-only: reads team-wide with adminClient (a cron service job, no session), writes
 // only tasks/inbox.risk_level, escalation_log and notifications. Test data is INCLUDED but only Test Users hear about it, in-app only (R15).
@@ -42,7 +43,6 @@ export type RunSummary = {
   logFailed?: string;
 };
 
-type Settings = { go_live_date: string | null; email_mode: EmailMode; email_send_cap: number };
 type TaskRow = {
   id: string; project_id: string; parent_task_id: string | null; title: string; status: string; kind: "task" | "checklist";
   due_date: string | null; baseline_due_date: string | null; display_id: string | null; assignees: string[] | null; created_at: string;
@@ -54,6 +54,8 @@ type InboxRow = {
 };
 type Entity = {
   entityType: "task" | "inbox"; id: string; title: string; href: string | null; projectId: string | null; assignees: string[];
+  /** Task 592: a ticket's customer (its "Assigned PMs" are that customer's PMs); undefined for a task. */
+  customerId?: string | null;
   isTest: boolean; old: RiskLevel | null; oldRaisedAt: string | null; next: RiskLevel | null; overdueNow: boolean;
 };
 
@@ -61,12 +63,25 @@ const TASK_COLS = "id, project_id, parent_task_id, title, status, kind, due_date
 const LEVEL_TITLE: Record<RiskLevel, string> = { stale: "Stale", high_risk: "High risk", critical: "Critical", overdue: "Overdue", all_hands: "All hands" };
 
 async function loadSettings(): Promise<Settings | null> {
-  const { data, error } = await adminClient.from("escalation_settings").select("go_live_date, email_mode, email_send_cap").maybeSingle();
+  // Task 592: migration 232's columns may not exist yet (42703): read the original three and use the default fallback (all_pm).
+  // 42703 on the ORIGINAL columns still means migration 228 is missing (skip, as before).
+  let { data, error } = await adminClient.from("escalation_settings").select(SETTINGS_COLS).maybeSingle();
+  if (error && error.code === "42703") ({ data, error } = await adminClient.from("escalation_settings").select(SETTINGS_COLS_LEGACY).maybeSingle());
   if (error) {
     if (["42P01", "PGRST205", "42703"].includes(error.code ?? "")) return null;
     throw new Error(`escalation_settings: ${error.message}`);
   }
-  return (data as Settings | null) ?? { go_live_date: null, email_mode: "off", email_send_cap: 30 };
+  return data ? parseSettingsRow(data as never) : DEFAULT_SETTINGS;
+}
+
+/** Task 592: the ticket PM fallback for read-only callers (the Escalations page). Never throws: any failure is the default (all_pm). */
+export async function loadTicketPmFallback(): Promise<TicketPmFallback> {
+  try {
+    return await liveFallback((await loadSettings())?.ticket_pm_fallback ?? DEFAULT_SETTINGS.ticket_pm_fallback);
+  } catch (err) {
+    console.error("[escalation] fallback setting read failed; using all_pm:", err);
+    return DEFAULT_SETTINGS.ticket_pm_fallback;
+  }
 }
 
 export async function loadRules(): Promise<Map<RiskLevel, Rule>> {
@@ -75,19 +90,46 @@ export async function loadRules(): Promise<Map<RiskLevel, Rule>> {
   return new Map(rows.map((r) => [r.level, r]));
 }
 
-export async function loadDirectory(projectIds: readonly string[]): Promise<Directory> {
+export async function loadDirectory(projectIds: readonly string[], customerIds: readonly string[] = []): Promise<Directory> {
   const profiles = await fetchAll<{ id: string; role: string }>("profiles", (from, to) =>
     adminClient.from("profiles").select("id, role").in("role", ["pm", "developer"]).order("id").range(from, to));
-  const members = await fetchByIds<{ project_id: string; user_id: string; is_owner: boolean }>("project_members", projectIds, (chunk, from, to) =>
-    adminClient.from("project_members").select("project_id, user_id, is_owner").in("project_id", chunk).order("id").range(from, to));
   const pmIds = new Set(profiles.filter((p) => p.role === "pm").map((p) => p.id));
+  // Task 592: a ticket's customer PMs. Fails soft: on any error the map stays empty, so the fallback setting applies and the run goes on.
+  let customerPmIds: Map<string, string[]> | undefined;
+  let customerProjects: { id: string; customer_id: string | null }[] = [];
+  if (customerIds.length > 0) {
+    try {
+      const wanted = new Set(customerIds);
+      customerProjects = [...(await loadProjects()).values()].filter((p) => p.customer_id && wanted.has(p.customer_id)).map((p) => ({ id: p.id, customer_id: p.customer_id }));
+    } catch (err) {
+      console.error("[escalation] customer projects lookup failed; using the ticket PM fallback:", err);
+    }
+  }
+  const allProjectIds = [...new Set([...projectIds, ...customerProjects.map((p) => p.id)])];
+  const members = await fetchByIds<{ project_id: string; user_id: string; is_owner: boolean }>("project_members", allProjectIds, (chunk, from, to) =>
+    adminClient.from("project_members").select("project_id, user_id, is_owner").in("project_id", chunk).order("id").range(from, to));
   const projectPmIds = new Map<string, string[]>();
   const projectOwnerIds = new Map<string, string[]>();
   for (const m of members) {
     if (pmIds.has(m.user_id)) projectPmIds.set(m.project_id, [...(projectPmIds.get(m.project_id) ?? []), m.user_id]);
     if (m.is_owner) projectOwnerIds.set(m.project_id, [...(projectOwnerIds.get(m.project_id) ?? []), m.user_id]);
   }
-  return { pmIds: [...pmIds], developerIds: profiles.filter((p) => p.role === "developer").map((p) => p.id), projectPmIds, projectOwnerIds };
+  if (customerProjects.length > 0) customerPmIds = buildCustomerPmIds(customerProjects, members, pmIds);
+  return { pmIds: [...pmIds], developerIds: profiles.filter((p) => p.role === "developer").map((p) => p.id), projectPmIds, projectOwnerIds, customerPmIds };
+}
+
+/** Task 592: the named fallback people that still exist as staff (an unknown or client id is ignored, like a rule's named people). Fails soft. */
+async function liveFallback(fb: TicketPmFallback): Promise<TicketPmFallback> {
+  if (fb.mode !== "named" || fb.profileIds.length === 0) return fb;
+  try {
+    const rows = await fetchByIds<{ id: string; role: string }>("profiles", fb.profileIds, (chunk, from, to) =>
+      adminClient.from("profiles").select("id, role").in("id", chunk).order("id").range(from, to));
+    const ok = new Set(rows.filter((r) => r.role !== "client").map((r) => r.id));
+    return { mode: "named", profileIds: fb.profileIds.filter((id) => ok.has(id)) };
+  } catch (err) {
+    console.error("[escalation] fallback people lookup failed; using them as stored:", err);
+    return fb;
+  }
 }
 
 /** Distinct staff authors per thread (inbox_messages, any visibility): the ticket "assignees". */
@@ -202,7 +244,7 @@ async function evaluateTickets(now: Date, goLive: string, holidays: ReadonlySet<
       next = riskLevel({ ...item, priority: "normal" }, now, holidays);
     }
     return {
-      entityType: "inbox", id: r.id, title: `${r.ticket_id}: ${r.subject}`, href: ticketHref(r.id), projectId: null, assignees: [],
+      entityType: "inbox", id: r.id, title: `${r.ticket_id}: ${r.subject}`, href: ticketHref(r.id), projectId: null, customerId: r.customer_id, assignees: [],
       isTest: !!r.customer_id && testCustomers.has(r.customer_id), old: r.risk_level, oldRaisedAt: r.risk_raised_at, next,
       overdueNow: due != null && r.status.toLowerCase() !== "closed" && now.getTime() > Date.parse(due),
     };
@@ -280,12 +322,16 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
     // 1. Resolve everything read-only BEFORE any write (a failure here loses nothing): recipients, test users (R15) and email addresses,
     // for every candidate line. Lines of a raise that another run wins are dropped after the write.
     const rules = await loadRules();
-    const dir = await loadDirectory([...new Set(alertSet.map(({ e }) => e.projectId).filter((p): p is string => !!p))]);
+    const dir = await loadDirectory(
+      [...new Set(alertSet.map(({ e }) => e.projectId).filter((p): p is string => !!p))],
+      [...new Set(alertSet.filter(({ e }) => e.entityType === "inbox").map(({ e }) => e.customerId).filter((c): c is string => !!c))],
+    );
+    const fallback = await liveFallback(settings.ticket_pm_fallback);
     const staff = await loadThreadStaff(alertSet.filter(({ e }) => e.entityType === "inbox").map(({ e }) => e.id));
     const candidate: (AlertEvent & { key: string })[] = alertSet.map(({ e, digest }) => {
       const level: RiskLevel = digest ? "overdue" : e.next!;
       const rule = rules.get(level);
-      const recipients = resolveRecipients(rule, { projectId: e.projectId, assignees: e.entityType === "inbox" ? staff.get(e.id) ?? [] : e.assignees }, dir);
+      const recipients = resolveRecipients(rule, { projectId: e.projectId, customerId: e.customerId, assignees: e.entityType === "inbox" ? staff.get(e.id) ?? [] : e.assignees }, dir, fallback);
       if (recipients.length === 0) summary.noRecipients.push({ level, entityType: e.entityType, id: e.id });
       return {
         key: `${e.entityType}:${e.id}`, entityType: e.entityType, id: e.id, title: e.title, href: e.href, level, digest, recipients, isTest: e.isTest,

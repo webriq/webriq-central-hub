@@ -4870,9 +4870,9 @@ export interface Database {
         Relationships: [];
       };
       escalation_settings: {
-        Row: { id: boolean; go_live_date: string | null; email_mode: "off" | "dry_run" | "live"; email_send_cap: number; updated_at: string; updated_by: string | null };
-        Insert: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; updated_at?: string; updated_by?: string | null };
-        Update: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; updated_at?: string; updated_by?: string | null };
+        Row: { id: boolean; go_live_date: string | null; email_mode: "off" | "dry_run" | "live"; email_send_cap: number; ticket_pm_fallback: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids: string[]; updated_at: string; updated_by: string | null };
+        Insert: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; ticket_pm_fallback?: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids?: string[]; updated_at?: string; updated_by?: string | null };
+        Update: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; ticket_pm_fallback?: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids?: string[]; updated_at?: string; updated_by?: string | null };
         Relationships: [];
       };
       escalation_log: {

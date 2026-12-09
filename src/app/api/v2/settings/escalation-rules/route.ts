@@ -5,7 +5,7 @@ import { getSettingsViewer } from "@/lib/test-data";
 import { validateRulePatch, validateSettingsPatch } from "@/lib/escalation/validate";
 
 // Task 524 — Settings › Escalation: PATCH { rule: {level, recipient_roles?, recipient_profile_ids?, channels?, is_active?} } or
-// { settings: {go_live_date?, email_mode?, email_send_cap?} }. admin / super_admin only; written with the session client so RLS
+// { settings: {go_live_date?, email_mode?, email_send_cap?, ticket_pm_fallback?, ticket_pm_fallback_profile_ids?} }. admin / super_admin only; written with the session client so RLS
 // (migration 228: admin write) is the second gate. Named people must be existing staff (not clients).
 const MISSING = new Set(["42P01", "PGRST205"]);
 const NOT_APPLIED = "Migration 228 (escalation) is not applied yet.";
@@ -38,7 +38,15 @@ export async function PATCH(req: NextRequest) {
 
   const v = validateSettingsPatch(body.settings);
   if (!v.ok) return NextResponse.json({ error: v.error }, { status: 400 });
+  if (v.value.ticket_pm_fallback_profile_ids?.length) {
+    const { data: people, error: peopleError } = await adminClient.from("profiles").select("id, role").in("id", v.value.ticket_pm_fallback_profile_ids);
+    if (peopleError) return NextResponse.json({ error: "Could not check the named people" }, { status: 500 });
+    const ok = new Set((people ?? []).filter((p) => p.role !== "client").map((p) => p.id));
+    if (v.value.ticket_pm_fallback_profile_ids.some((id) => !ok.has(id))) return NextResponse.json({ error: "Named people must be existing staff" }, { status: 400 });
+  }
   const { data, error } = await supabase.from("escalation_settings").update({ ...v.value, ...stamp }).eq("id", true).select("id");
+  // Task 592: the ticket fallback columns come with migration 232; before it is applied the update fails on the missing column.
+  if (error && (error.code === "42703" || error.code === "PGRST204")) return NextResponse.json({ error: "Migration 232 (ticket PM fallback) is not applied yet." }, { status: 503 });
   if (error) return NextResponse.json({ error: MISSING.has(error.code) ? NOT_APPLIED : error.message }, { status: MISSING.has(error.code) ? 503 : 500 });
   if (!data?.length) return NextResponse.json({ error: "Settings row not found" }, { status: 404 });
   return NextResponse.json({ ok: true });

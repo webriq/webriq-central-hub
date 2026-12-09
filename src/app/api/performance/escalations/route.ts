@@ -9,7 +9,7 @@ import { committedWithException, loadDeadlineChanges, loadStatusEvents } from "@
 import { paginate } from "@/lib/scorecard/compose";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
-import { loadDirectory, loadRules, loadThreadStaff } from "@/lib/escalation/run";
+import { loadDirectory, loadRules, loadThreadStaff, loadTicketPmFallback } from "@/lib/escalation/run";
 import { countsByLevel, neverReaches, noChannels, stillRaised, visibleRows } from "@/lib/escalation/list";
 import { resolveRecipients } from "@/lib/escalation/plan";
 
@@ -54,7 +54,8 @@ export async function GET(req: NextRequest) {
     const events = await loadStatusEvents("task", inProgress);
     const rules = await loadRules();
     const staff = await loadThreadStaff(tickets.map((t) => t.id));
-    const dir = await loadDirectory([...new Set(tasks.map((t) => t.project_id))]);
+    const dir = await loadDirectory([...new Set(tasks.map((t) => t.project_id))], [...new Set(tickets.map((t) => t.customer_id).filter((c): c is string => !!c))]);
+    const fallback = await loadTicketPmFallback();
     const by = <T extends { task_id: string | null }>(rs: T[], id: string) => rs.filter((r) => r.task_id === id);
 
     const rows: Row[] = stillRaised<Row>([
@@ -75,7 +76,7 @@ export async function GET(req: NextRequest) {
       ...tickets.map<Row>((t) => ({
         entityType: "inbox", id: t.id, level: t.risk_level, projectId: null, raisedAt: t.risk_raised_at, displayId: t.ticket_id, title: t.subject, status: t.status,
         isTest: !!t.customer_id && testCustomers.has(t.customer_id), project: null, href: `${V2_ROUTES.DESK_INBOX}/${t.id}`, due: null, lastActivityAt: null,
-        assigneeIds: staff.get(t.id) ?? [], recipients: resolveRecipients(rules.get(t.risk_level), { projectId: null, assignees: staff.get(t.id) ?? [] }, dir).length,
+        assigneeIds: staff.get(t.id) ?? [], recipients: resolveRecipients(rules.get(t.risk_level), { projectId: null, customerId: t.customer_id, assignees: staff.get(t.id) ?? [] }, dir, fallback).length,
       })),
     ]);
 

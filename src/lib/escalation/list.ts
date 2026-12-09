@@ -30,13 +30,14 @@ export function countsByLevel(rows: readonly { level: RiskLevel }[]): Record<Ris
 
 /**
  * Level × item type that can never reach anybody, whatever the item: the rule is missing or off, or has no named people and only roles that
- * cannot resolve for the type. A ticket has no project, so assigned_pm and project_owner_pm reach nobody; its `assignees` is the thread's staff
- * authors (per item), so a rule with `assignees` is only "possible". A task can resolve every role.
+ * cannot resolve for the type. A ticket has no project, so project_owner_pm reaches nobody; task 592: its assigned_pm is the PMs of its customer's
+ * projects (or the Settings fallback), so it is "possible" per item; its `assignees` is the thread's staff authors (per item), so a rule with
+ * `assignees` is only "possible". A task can resolve every role.
  */
 export function neverReaches(rule: Rule | undefined, type: "task" | "inbox"): boolean {
   if (!rule || !rule.is_active) return true;
   if (rule.recipient_profile_ids.length > 0) return false;
-  const usable = type === "inbox" ? rule.recipient_roles.filter((r) => r !== "assigned_pm" && r !== "project_owner_pm") : rule.recipient_roles;
+  const usable = type === "inbox" ? rule.recipient_roles.filter((r) => r !== "project_owner_pm") : rule.recipient_roles;
   return usable.length === 0;
 }
 

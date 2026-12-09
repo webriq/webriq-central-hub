@@ -12,7 +12,18 @@ import { ESCALATION_RULES, type RiskLevel } from "@/lib/scorecard/escalation";
 // on/off) and the run settings (go-live date, email mode, send cap). Every change PATCHes /api/v2/settings/escalation-rules at once.
 
 export type RuleRow = Rule;
-export type SettingsRow = { go_live_date: string | null; email_mode: EmailMode; email_send_cap: number };
+export type TicketFallback = "all_pm" | "none" | "named";
+// Task 592: ticket_pm_fallback* come with migration 232 (`fallbackReady` false = not applied yet: the control is shown disabled).
+export type SettingsRow = {
+  go_live_date: string | null; email_mode: EmailMode; email_send_cap: number;
+  ticket_pm_fallback?: TicketFallback; ticket_pm_fallback_profile_ids?: string[];
+};
+const FALLBACK_LABEL: Record<TicketFallback, string> = { all_pm: "All PMs", none: "Nobody", named: "Named people" };
+const FALLBACK_HELP: Record<TicketFallback, string> = {
+  all_pm: "Every PM is told.",
+  none: "Nobody extra is told. The ticket may show \"No one to notify\" on the Escalations page.",
+  named: "Only the people you pick are told.",
+};
 
 const LEVELS = ESCALATION_RULES; // task 588: the rule text is built from the thresholds the run uses
 const ROLE_OPTIONS: ShareRoleOption[] = [
@@ -30,13 +41,13 @@ async function patch(body: unknown): Promise<string | null> {
   return (res ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null) ?? "Couldn't save. Check your connection and try again.";
 }
 
-export function EscalationRules({ rules, settings, people, migrated, missingText }: {
-  rules: RuleRow[]; settings: SettingsRow | null; people: SharePerson[]; migrated: boolean; missingText: string;
+export function EscalationRules({ rules, settings, people, migrated, missingText, fallbackReady = true }: {
+  rules: RuleRow[]; settings: SettingsRow | null; people: SharePerson[]; migrated: boolean; missingText: string; fallbackReady?: boolean;
 }) {
   const [rows, setRows] = useState(() => new Map(rules.map((r) => [r.level, r])));
   const [saving, setSaving] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [run, setRun] = useState<SettingsRow>(settings ?? { go_live_date: null, email_mode: "off", email_send_cap: 30 });
+  const [run, setRun] = useState<SettingsRow>({ ticket_pm_fallback: "all_pm", ticket_pm_fallback_profile_ids: [], ...(settings ?? { go_live_date: null, email_mode: "off", email_send_cap: 30 }) });
   const [savedRun, setSavedRun] = useState(run);
 
   const fail = (key: string, msg: string | null) => setErrors((e) => (msg ? { ...e, [key]: msg } : Object.fromEntries(Object.entries(e).filter(([k]) => k !== key))));
@@ -54,13 +65,19 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
 
   async function saveRun() {
     setSaving("run");
-    const msg = await patch({ settings: run });
+    // Before migration 232 the fallback columns don't exist: send only the original three so saving the rest still works.
+    const body = fallbackReady ? run : { go_live_date: run.go_live_date, email_mode: run.email_mode, email_send_cap: run.email_send_cap };
+    const msg = await patch({ settings: body });
     setSaving(null);
     fail("run", msg);
     if (!msg) { setSavedRun(run); toast.success("Escalation settings saved"); }
   }
 
-  const dirty = run.go_live_date !== savedRun.go_live_date || run.email_mode !== savedRun.email_mode || run.email_send_cap !== savedRun.email_send_cap;
+  const fbIds = run.ticket_pm_fallback_profile_ids ?? [];
+  const fbSavedIds = savedRun.ticket_pm_fallback_profile_ids ?? [];
+  const fallbackDirty = fallbackReady && (run.ticket_pm_fallback !== savedRun.ticket_pm_fallback || fbIds.join() !== fbSavedIds.join());
+  const namedEmpty = fallbackReady && run.ticket_pm_fallback === "named" && fbIds.length === 0;
+  const dirty = run.go_live_date !== savedRun.go_live_date || run.email_mode !== savedRun.email_mode || run.email_send_cap !== savedRun.email_send_cap || fallbackDirty;
   const off = !run.go_live_date;
 
   return (
@@ -69,7 +86,8 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
         <h2 id="escalation-heading" className="text-[15px] font-semibold text-[#0B1533]">Escalation</h2>
         <p className="mt-1 text-[13px] text-[#5F6A88]">
           Who hears when a task or Desk ticket moves up the risk ladder. Admin and Super Admin only. A ticket has no assignee or project: for a ticket,
-          Assignees are the staff who replied on the thread, and Assigned PMs and Project owner PM reach nobody. Add a named person (for example the desk lead) to tell someone about every ticket.
+          Assignees are the staff who replied on the thread, Assigned PMs are the PMs on its customer&apos;s projects (or the fallback below when the customer has none),
+          and Project owner PM reaches nobody. Add a named person (for example the desk lead) to tell someone about every ticket.
         </p>
       </header>
 
@@ -100,8 +118,36 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
             <span className="block text-[11px] text-[#5F6A88]">More people to email than this: no emails go out and it is logged.</span>
           </label>
         </div>
+        <div className="space-y-2 text-[12px] text-[#3A4565]">
+          <label className="block space-y-1">
+            <span className="font-medium">If a ticket&apos;s customer has no PM, alert:</span>
+            <select value={run.ticket_pm_fallback ?? "all_pm"} disabled={!migrated || !fallbackReady || saving === "run"}
+              onChange={(e) => setRun({ ...run, ticket_pm_fallback: e.target.value as TicketFallback })}
+              className="w-full max-w-xs rounded-md border border-[#D5DBE8] bg-white px-2 py-1.5 text-[13px] text-[#0B1533] transition-colors hover:border-[#B8C1D6] focus-visible:outline-2 focus-visible:outline-[#3B5BDB] disabled:opacity-60">
+              {(Object.keys(FALLBACK_LABEL) as TicketFallback[]).map((m) => <option key={m} value={m}>{FALLBACK_LABEL[m]}</option>)}
+            </select>
+            <span className="block text-[11px] text-[#5F6A88]">
+              {fallbackReady ? `Applies to levels that tell Assigned PMs. ${FALLBACK_HELP[run.ticket_pm_fallback ?? "all_pm"]}` : "Available once migration 232 is applied. Until then every PM is told."}
+            </span>
+          </label>
+          {fallbackReady && run.ticket_pm_fallback === "named" && (
+            <div className="space-y-1">
+              <SharePicker
+                aria-label="People told when a ticket's customer has no PM"
+                roles={[]}
+                people={people}
+                value={{ roles: [], userIds: fbIds }}
+                disabled={!migrated || saving === "run"}
+                placeholder="Add people…"
+                emptyLabel="Nobody picked"
+                onChange={(next) => setRun({ ...run, ticket_pm_fallback_profile_ids: next.userIds })}
+              />
+              {namedEmpty && <p className="text-[11px] text-[#8A5A00]">Pick at least one person, or choose All PMs or Nobody.</p>}
+            </div>
+          )}
+        </div>
         {errors.run && <p role="alert" className="text-[12px] text-[#C92A2A]">{errors.run}</p>}
-        <button type="button" onClick={saveRun} disabled={!migrated || !dirty || saving === "run"}
+        <button type="button" onClick={saveRun} disabled={!migrated || !dirty || namedEmpty || saving === "run"}
           className="inline-flex items-center gap-1.5 rounded-full bg-[#FB914E] px-4 py-1.5 text-[13px] font-semibold text-[#471F02] transition-colors hover:bg-[#F9812F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3B5BDB] disabled:opacity-50">
           {saving === "run" && <Loader2 size={13} className="animate-spin" aria-hidden />} Save run settings
         </button>
