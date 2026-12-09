@@ -7,6 +7,7 @@ import { Clock, Trash2, Users, X } from "lucide-react";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
+import { SortIndicator } from "@/components/list-filters/sort-indicator";
 import type { SortKey, SortDir } from "@/lib/tasks/task-sort";
 
 // checkbox · name · status · assignee · due · priority · hours · timer
@@ -20,14 +21,22 @@ export const TASK_GRID_PANEL = "grid-cols-[32px_minmax(0,1fr)_120px_28px_92px_40
 // Task 487 — 10.5px/700 (the guide's 9.5px is too small for a dense daily table).
 const HEADER_LABEL = "flex items-center gap-1 text-[10.5px] font-bold text-[#5F6A88] uppercase tracking-[0.08em]";
 
-function SortHeader({ label, active, dir, onClick }: { label: string; active: boolean; dir: SortDir; onClick: () => void }) {
+// Task 589 — `label` may be an icon (Logged hours); `ariaLabel` then names the column.
+function SortHeader({ label, active, dir, onClick, ariaLabel }: { label: ReactNode; active: boolean; dir: SortDir; onClick: () => void; ariaLabel?: string }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      className={cn(HEADER_LABEL, "hover:text-[#0B1533] cursor-pointer transition-colors")}
+      aria-label={ariaLabel}
+      className={cn(
+        HEADER_LABEL,
+        "group rounded hover:text-[#0B1533] cursor-pointer transition-colors",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40",
+        active && "text-[#0B1533]",
+      )}
     >
       {label}
-      {active && <span className="text-[9px]">{dir === "asc" ? "▲" : "▼"}</span>}
+      <SortIndicator active={active} dir={dir} />
     </button>
   );
 }
@@ -46,7 +55,8 @@ export function TaskTableHeader({
     <div className={cn(`grid ${panel ? TASK_GRID_PANEL : TASK_GRID} items-center ${panel ? "gap-2 px-3" : "gap-3 px-4"} py-2.5 border-b border-[#EDF0F7] bg-[#FAFBFE]`, className)}>
       {leading ?? <div />}
       <SortHeader label="Task Name" active={sortKey === "title"} dir={sortDir} onClick={() => onToggleSort("title")} />
-      <SortHeader label="Status" active={sortKey === "status"} dir={sortDir} onClick={() => onToggleSort("status")} />
+      {/* Task 589 — the header sorts A–Z; it also shows the dropdown's pipeline-order Status sort as active. */}
+      <SortHeader label="Status" active={sortKey === "status" || sortKey === "status_alpha"} dir={sortDir} onClick={() => onToggleSort("status_alpha")} />
       {panel ? (
         <span className={HEADER_LABEL} title="Assignee"><Users size={11} aria-label="Assignee" /></span>
       ) : (
@@ -54,7 +64,12 @@ export function TaskTableHeader({
       )}
       <SortHeader label="Due Date" active={sortKey === "due_date"} dir={sortDir} onClick={() => onToggleSort("due_date")} />
       {!panel && <SortHeader label="Priority" active={sortKey === "priority"} dir={sortDir} onClick={() => onToggleSort("priority")} />}
-      {!panel && <span className={HEADER_LABEL}><Clock size={11} /></span>}
+      {!panel && (
+        <SortHeader
+          label={<Clock size={11} aria-hidden />} ariaLabel="Sort by logged hours"
+          active={sortKey === "hours"} dir={sortDir} onClick={() => onToggleSort("hours")}
+        />
+      )}
       <div /> {/* timer spacer */}
     </div>
   );

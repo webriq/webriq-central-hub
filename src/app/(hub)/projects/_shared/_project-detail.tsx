@@ -67,11 +67,14 @@ const STATUS_FILTER_OPTIONS = STATUS_OPTS.map((s) => ({ value: s, label: STATUS_
 export const SEVERITY_OPTS: TicketSeverity[] = ["Show stopper", "Critical", "Major", "Minor", "None"];
 const SEVERITY_FILTER_OPTIONS = SEVERITY_OPTS.map((s) => ({ value: s, label: SEVERITY_STYLE[s].label }));
 
-type TicketSortValue = "istatus_asc" | "istatus_desc" | "iname_asc" | "iname_desc" | "idue_soonest" | "idue_latest" | "severity_high" | "severity_low";
+type TicketSortValue = "istatus_asc" | "istatus_desc" | "istatus_az" | "istatus_za" | "iname_asc" | "iname_desc" | "idue_soonest" | "idue_latest" | "severity_high" | "severity_low";
 
 const TICKET_SORT_OPTIONS: { value: TicketSortValue; label: string; key: TicketSortKey; dir: TicketSortDir }[] = [
   { value: "istatus_asc",    label: "Status (pipeline order)",   key: "status",   dir: "asc" },
   { value: "istatus_desc",   label: "Status (reverse order)",    key: "status",   dir: "desc" },
+  // Task 589 — alphabetical by label (what the Status column header sorts by).
+  { value: "istatus_az",     label: "Status (A–Z)",              key: "status_alpha", dir: "asc" },
+  { value: "istatus_za",     label: "Status (Z–A)",              key: "status_alpha", dir: "desc" },
   { value: "iname_asc",      label: "Ticket name (A–Z)",          key: "title",    dir: "asc" },
   { value: "iname_desc",     label: "Ticket name (Z–A)",          key: "title",    dir: "desc" },
   { value: "idue_soonest",   label: "Due date (soonest)",        key: "due_date", dir: "asc" },

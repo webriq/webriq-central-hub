@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
 import type { AssigneeMember } from "@/app/(hub)/projects/_shared/_assignee-multi-select";
 import { FiledIssuesTable } from "./_filed-issues-table";
-import { SORT_PARAM, parseDueSort } from "@/lib/list-filters/sort";
+import { SORT_PARAM, TICKET_SORT_KEYS, parseListSort, serializeListSort } from "@/lib/list-filters/sort";
 import { FilterMultiSelect } from "./_filter-multi-select";
 import { NewTicketModal } from "./_new-ticket-modal";
 import { STATUS_FILTER_OPTIONS, ALL_STATUS_VALUES, parseStatusFilterParam } from "./_status-filter";
@@ -311,8 +311,8 @@ export default function FiledIssuesIndex({
         ) : (
           <FiledIssuesTable
             issues={issues} allMembers={members} onUpdate={updateIssue} stickyTop={pageHeaderHeight}
-            dueSort={parseDueSort(searchParams.get(SORT_PARAM))}
-            onDueSort={(next) => navigate({ [SORT_PARAM]: next, page: 1 })}
+            sort={parseListSort(searchParams.get(SORT_PARAM), TICKET_SORT_KEYS)}
+            onSort={(next) => navigate({ [SORT_PARAM]: serializeListSort(next), page: 1 })}
           />
         )}
       </div>

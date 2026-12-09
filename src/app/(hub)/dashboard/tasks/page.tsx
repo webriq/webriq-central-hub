@@ -6,10 +6,17 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import AllTasksIndex, { type AllTasksPaginationMeta, type AllTaskListItem } from "./_all-tasks-index";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
 import { applyListFilters, hasListFilters, parseListFilters, toDateKey } from "@/lib/list-filters/params";
-import { parseDueSort } from "@/lib/list-filters/sort";
+import { TASK_SORT_KEYS, parseListSort } from "@/lib/list-filters/sort";
+import { orderBySpec, withRankFallback, type SortColumns } from "@/lib/list-filters/apply-sort";
+
+// Task 589 — the DB column(s) behind each Tasks header sort (`priority_rank`: migration 232). Status is A–Z
+// (user decision): the stored values sort in the same order as their labels, and the collation ignores case.
+const TASK_SORT_COLUMNS: SortColumns = {
+  title: ["title"], project: ["projects(name)"], status: ["status"], priority: ["priority_rank"], due: ["due_date"],
+};
 
 // Task 385 — cross-project Tasks table (all tasks from all projects, sorted by created_at DESC;
-// task 587 adds an optional `?sort=` due-date order).
+// tasks 587/589 add the optional `?sort=<key>_<dir>` header sorts).
 // Replaces the Sprint 1A stub. Mirrors `src/app/(hub)/desk/tickets/page.tsx`'s exact shape
 // (same role gate, same pagination/search pattern, same projects join) against `tasks` instead
 // of `tickets` — Desk > Tickets is the precedent for a cross-project, non-project-scoped listing
@@ -57,10 +64,10 @@ export default async function TasksPage({
   // "today" is the server's local calendar date, same as the Dev Dashboard's `localDateKey`.
   const listFilters = parseListFilters(params);
   const today = toDateKey(new Date());
-  // Task 587 — `?sort=due_asc|due_desc` (Due date header); undated tasks last either way.
-  const dueSort = parseDueSort(params.sort);
+  // Tasks 587/589 — `?sort=<key>_<dir>` header sorts; nulls last either way.
+  const listSort = parseListSort(params.sort, TASK_SORT_KEYS);
 
-  const { data, count, error } = await excludingChecklist((exclude) => {
+  const { data, count, error } = await withRankFallback(listSort, (sort) => excludingChecklist((exclude) => {
     let query = supabase
       .from("tasks")
       .select(
@@ -73,9 +80,8 @@ export default async function TasksPage({
       query = query.or(`title.ilike.%${esc}%,display_id.ilike.%${esc}%`);
     }
     query = applyListFilters(query, listFilters, { today });
-    if (dueSort) query = query.order("due_date", { ascending: dueSort === "due_asc", nullsFirst: false });
-    return query.order("created_at", { ascending: false }).range(from, to);
-  });
+    return orderBySpec(query, sort, TASK_SORT_COLUMNS).range(from, to);
+  }));
   // A failed query used to render as "0 tasks / No tasks yet" — log it and show an error state.
   if (error) console.error("[dashboard/tasks] listing query failed:", error.code, error.message);
   const rows = (data ?? []) as unknown as TaskRow[];

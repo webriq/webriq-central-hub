@@ -81,11 +81,12 @@ export default function ListView(p: {
   const groups = useMemo(() => phases.flatMap((ph) => ph.groups), [phases]);
   // Task 587 — a due-date sort is a global order, so it renders as one flat list of root tasks (no Phase ›
   // Task list sections, no drag-and-drop); subtasks stay nested under their parent, in the same order.
-  const flat = p.sortKey === "due_date";
-  const orderTasks = (list: Task[]) => sortTaskList(list, p.sortKey, p.sortDir, normalizeStatus);
+  // Task 589 — Logged hours is project-wide too (re-sorts live as hours are logged). Grouped sorts never read hours.
+  const flat = p.sortKey === "due_date" || p.sortKey === "hours";
+  const orderTasks = (list: Task[]) => sortTaskList(list, p.sortKey, p.sortDir, normalizeStatus, p.hoursById);
   const flatRoots = useMemo(
-    () => (flat ? sortTaskList(tasks.filter((t) => !t.parent_task_id && t.depth === 0), "due_date", p.sortDir, normalizeStatus) : []),
-    [flat, tasks, p.sortDir],
+    () => (flat ? sortTaskList(tasks.filter((t) => !t.parent_task_id && t.depth === 0), p.sortKey, p.sortDir, normalizeStatus, p.hoursById) : []),
+    [flat, tasks, p.sortKey, p.sortDir, p.hoursById],
   );
   const ctx: TaskCtx<Task> = { byId, children, groups, phases, groupOf };
   const sel = useListSelection(tasks, groupOf, (t) => permOf(t).canDelete);

@@ -85,39 +85,6 @@ export function AIChip({ label = "AI plan" }: { label?: string }) {
   );
 }
 
-// ─── Status Chip ─────────────────────────────────────────────────────────────
-
-// v2.0 hex (task 166) — mapped onto DESIGN.md's ok/warn/late/neutral/blue/violet/ai tones so
-// classification-record status/priority keeps distinguishable colors within the new palette.
-const STATUS_COLORS: Record<string, { text: string; bg: string; border: string }> = {
-  "In progress": { text: "#007BFF", bg: "#E5F1FF", border: "#BBDCFF" },
-  "in progress": { text: "#007BFF", bg: "#E5F1FF", border: "#BBDCFF" },
-  "active":      { text: "#177E48", bg: "#E3F5EA", border: "#BEE7CD" },
-  "Review":      { text: "#8A5A00", bg: "#FFF3D6", border: "#F0D896" },
-  "review":      { text: "#8A5A00", bg: "#FFF3D6", border: "#F0D896" },
-  "open":        { text: "#007BFF", bg: "#E5F1FF", border: "#BBDCFF" },
-  "pending":     { text: "#6A48E0", bg: "#EFEAFD", border: "#D9CDFB" },
-  "planning":    { text: "#0B8A93", bg: "#E2F6F7", border: "#BCE9EC" },
-  "closed":      { text: "#5F6A88", bg: "#EDF0F7", border: "#E2E7F2" },
-  "on_hold":     { text: "#5F6A88", bg: "#EDF0F7", border: "#E2E7F2" },
-  "Critical":    { text: "#C0392B", bg: "#FDE8E6", border: "#F5C6C2" },
-  "High":        { text: "#E2762F", bg: "#FFEFE3", border: "#F9C9A0" },
-  "Normal":      { text: "#007BFF", bg: "#E5F1FF", border: "#BBDCFF" },
-  "Low":         { text: "#5F6A88", bg: "#EDF0F7", border: "#E2E7F2" },
-};
-
-export function StatusChip({ status }: { status: string }) {
-  const c = STATUS_COLORS[status] ?? STATUS_COLORS.open;
-  return (
-    <span
-      className="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full border capitalize whitespace-nowrap"
-      style={{ color: c.text, background: c.bg, borderColor: c.border }}
-    >
-      {status.replace("_", " ")}
-    </span>
-  );
-}
-
 // ─── Priority Chip ────────────────────────────────────────────────────────────
 
 const PRIORITY_COLORS: Record<string, string> = {

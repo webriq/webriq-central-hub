@@ -1,17 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ListChecks, Search, TriangleAlert, X } from "lucide-react";
 import { cn, formatDate } from "@/lib/utils";
 import { V2_ROUTES } from "@/config/constants";
-import { StatusChip } from "@/app/(hub)/dashboard/_components/dashboard-shared";
+import { STATUS_LABEL, STATUS_STYLE, normalizeStatus, type TaskStatus } from "@/app/(hub)/projects-old/_pm-shared";
 import { AssigneeMultiSelect, type AssigneeMember } from "@/app/(hub)/projects/_shared/_assignee-multi-select";
 import { ListFilterBar } from "@/components/list-filters/list-filter-bar";
 import { useListFilters } from "@/components/list-filters/use-list-filters";
-import { DueSortHeader, dueAriaSort } from "@/components/list-filters/due-sort-header";
-import { SORT_PARAM, parseDueSort } from "@/lib/list-filters/sort";
+import { ListSortHeader, listAriaSort } from "@/components/list-filters/list-sort-header";
+import { SORT_PARAM, TASK_SORT_KEYS, parseListSort, serializeListSort, type ListSort, type ListSortKey } from "@/lib/list-filters/sort";
 
 export type AllTaskListItem = {
   id: string;
@@ -33,6 +33,8 @@ const PAGE_SIZES = [20, 50, 100] as const;
 
 // Task 493 — column headers stick to the top of the list scroller. A sticky cell in a collapsed-border table loses
 // its own border, so the bottom hairline is an inset shadow instead.
+// Task 589 — the header text style, repeated on the sort buttons inside the cells.
+const TH_LABEL_CLASS = "font-semibold text-[#5F6A88] text-[11px] uppercase tracking-wide";
 const TH_CLASS =
   "sticky top-0 z-10 bg-[#F9FAFD] shadow-[inset_0_-1px_0_#E2E7F2] px-4 py-2.5 font-semibold text-[#5F6A88] text-[11px] uppercase tracking-wide";
 
@@ -47,6 +49,23 @@ const PRIORITY_STYLE: Record<string, { label: string; color: string }> = {
   low: { label: "Low", color: "#5F6A88" },
   none: { label: "None", color: "#94A0BE" },
 };
+
+// Same label + pipeline colours + leading dot as the project Tasks tab's status pill (`_task-row.tsx`). The old
+// generic dashboard chip had no colours for the pipeline statuses (all fell back to blue) and replaced only the
+// first underscore ("Ready For_qa"). Legacy Zoho spellings ("In Progress", "Closed") are normalised first.
+function TaskStatusPill({ status }: { status: string }) {
+  const key = normalizeStatus(status) as TaskStatus;
+  const s = STATUS_STYLE[key];
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold text-(--status-fg) bg-(--status-bg) border-(--status-border)"
+      style={{ "--status-fg": s.text, "--status-bg": s.bg, "--status-border": s.border } as CSSProperties}
+    >
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-(--status-fg)" />
+      {STATUS_LABEL[key]}
+    </span>
+  );
+}
 
 function PriorityLabel({ priority }: { priority: string | null }) {
   const s = PRIORITY_STYLE[priority ?? "none"] ?? PRIORITY_STYLE.none;
@@ -73,8 +92,14 @@ export default function AllTasksIndex({
   // so the table dims while the server re-queries.
   const filters = useListFilters(V2_ROUTES.DASHBOARD_TASKS);
   const { navigate, isPending } = filters;
-  // Task 587 — Due date header sort (server-side, URL-backed); a new order starts at page 1.
-  const dueSort = parseDueSort(searchParams.get(SORT_PARAM));
+  // Tasks 587/589 — header sorts (server-side, URL-backed); a new order starts at page 1.
+  const listSort = parseListSort(searchParams.get(SORT_PARAM), TASK_SORT_KEYS);
+  const onSort = (next: ListSort | null) => navigate({ [SORT_PARAM]: serializeListSort(next), page: 1 });
+  const sortTh = (key: ListSortKey, label: string) => (
+    <th className={TH_CLASS} aria-sort={listAriaSort(listSort, key)}>
+      <ListSortHeader sortKey={key} sort={listSort} onSort={onSort} label={label} className={TH_LABEL_CLASS} />
+    </th>
+  );
 
   // Re-sync local state when the server hands us a new page/search result — same
   // adjusting-state-during-render pattern `_filed-issues-index.tsx` uses.
@@ -276,19 +301,13 @@ export default function AllTasksIndex({
               <table className="w-full text-[13px]">
                 <thead>
                   <tr className="text-left">
-                    <th className={TH_CLASS}>Task</th>
-                    <th className={TH_CLASS}>Project</th>
-                    <th className={TH_CLASS}>Status</th>
-                    <th className={TH_CLASS}>Priority</th>
+                    {sortTh("title", "Task")}
+                    {sortTh("project", "Project")}
+                    {sortTh("status", "Status")}
+                    {sortTh("priority", "Priority")}
                     <th className={TH_CLASS}>Assignees</th>
-                    <th className={TH_CLASS} aria-sort={dueAriaSort(dueSort)}>
-                      <DueSortHeader
-                        sort={dueSort}
-                        onSort={(next) => navigate({ [SORT_PARAM]: next, page: 1 })}
-                        className="font-semibold text-[#5F6A88] text-[11px] uppercase tracking-wide"
-                      />
-                    </th>
-                    <th className={TH_CLASS}>Created</th>
+                    {sortTh("due", "Due date")}
+                    {sortTh("created", "Created")}
                   </tr>
                 </thead>
                 <tbody>
@@ -313,7 +332,7 @@ export default function AllTasksIndex({
                           <span className="text-[#3A4565] truncate block">{t.projectName}</span>
                         )}
                       </td>
-                      <td className="px-4 py-3"><StatusChip status={t.status} /></td>
+                      <td className="px-4 py-3"><TaskStatusPill status={t.status} /></td>
                       <td className="px-4 py-3"><PriorityLabel priority={t.priority} /></td>
                       <td className="px-4 py-3 min-w-[160px]">
                         <AssigneeMultiSelect value={t.assignees ?? []} members={members} onChange={() => {}} editable={false} />

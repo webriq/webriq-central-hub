@@ -4,7 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Bug, ClipboardCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { STATUS_LABEL, STATUS_STYLE, PRIORITY_STYLE } from "@/app/(hub)/projects-old/_pm-shared";
+import { STATUS_LABEL, STATUS_STYLE, PRIORITY_STYLE, normalizeStatus, type TaskStatus } from "@/app/(hub)/projects-old/_pm-shared";
 import { dueBucket, daysLate, type DevPriority, type DevWorkKind } from "./_types";
 
 // Task 360 — presentational primitives shared by the developer dashboard panels.
@@ -144,13 +144,15 @@ export function RunningBadge() {
 // ─── Status pill ──────────────────────────────────────────────────────────────
 
 export function StatusPill({ status }: { status: string }) {
-  const c = STATUS_STYLE[status] ?? STATUS_STYLE.open;
+  // Legacy Zoho spellings ("In Progress", "Closed") map onto the canonical key first, so they get their own colour.
+  const key = normalizeStatus(status) as TaskStatus;
+  const c = STATUS_STYLE[key];
   return (
     <span
       className="inline-flex items-center text-[10.5px] font-bold px-2 py-[3px] rounded-full whitespace-nowrap shrink-0"
       style={{ color: c.text, background: c.bg }}
     >
-      {STATUS_LABEL[status] ?? status}
+      {STATUS_LABEL[key]}
     </span>
   );
 }
