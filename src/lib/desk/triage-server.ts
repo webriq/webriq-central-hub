@@ -5,7 +5,7 @@ import { generateObject } from "ai";
 import { adminClient } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { getModelConfig } from "@/lib/ai/model-config";
-import { getLanguageModel } from "@/lib/ai/providers";
+import { getLanguageModel, type AIProvider } from "@/lib/ai/providers";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { createNotification } from "@/lib/notifications";
 import { V2_ROUTES } from "@/config/constants";
@@ -91,7 +91,7 @@ export async function triageNewThread(input: TriageInput, settings: TriageSettin
     const config = await getModelConfig(LAYER);
     model = config.model_id;
     const { object, usage } = await generateObject({
-      model: getLanguageModel((config.provider ?? "anthropic") as "anthropic" | "openai", config.model_id),
+      model: getLanguageModel((config.provider ?? "anthropic") as AIProvider, config.model_id),
       schema: TriageSchema,
       system: TRIAGE_SYSTEM_PROMPT,
       prompt: buildTriagePrompt({ subject: input.subject, senderDomain: domain, senderIsStaff: isStaffDomain(domain), body }),

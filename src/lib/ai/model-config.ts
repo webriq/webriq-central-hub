@@ -1,5 +1,5 @@
 import { adminClient } from "@/lib/supabase/admin";
-import { getLanguageModel } from "@/lib/ai/providers";
+import { getLanguageModel, type AIProvider } from "@/lib/ai/providers";
 import type { OrchestrationLayer } from "@/types/hub";
 import type { LLMConfigRow } from "@/types/database";
 import type { LanguageModel } from "ai";
@@ -34,6 +34,6 @@ export async function getModelConfig(layer: OrchestrationLayer): Promise<LLMConf
 /** Convenience: get the ready-to-use LanguageModel for a given orchestration layer. */
 export async function getModel(layer: OrchestrationLayer): Promise<LanguageModel> {
   const config = await getModelConfig(layer);
-  const provider = (config.provider ?? "anthropic") as "anthropic" | "openai";
+  const provider = (config.provider ?? "anthropic") as AIProvider;
   return getLanguageModel(provider, config.model_id);
 }

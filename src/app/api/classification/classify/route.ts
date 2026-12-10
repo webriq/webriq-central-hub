@@ -4,7 +4,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { generateObject } from "ai";
 import { z } from "zod";
 import { getModelConfig } from "@/lib/ai/model-config";
-import { getLanguageModel } from "@/lib/ai/providers";
+import { getLanguageModel, type AIProvider } from "@/lib/ai/providers";
 import { logLLMInvocation } from "@/lib/ai/logger";
 
 const ClassificationSchema = z.object({
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
     const config = await getModelConfig("classification");
     modelId = config.model_id;
     const model = getLanguageModel(
-      (config.provider ?? "anthropic") as "anthropic" | "openai",
+      (config.provider ?? "anthropic") as AIProvider,
       config.model_id
     );
 

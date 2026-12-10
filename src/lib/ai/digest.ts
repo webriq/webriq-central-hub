@@ -3,7 +3,7 @@ import { generateObject } from "ai";
 import { z } from "zod";
 import { adminClient } from "@/lib/supabase/admin";
 import { getModelConfig } from "@/lib/ai/model-config";
-import { getLanguageModel } from "@/lib/ai/providers";
+import { getLanguageModel, type AIProvider } from "@/lib/ai/providers";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { sendCliqNotification } from "@/lib/zoho";
 import type { Database } from "@/types/database";
@@ -229,7 +229,7 @@ export async function generateDigest(type: DigestType): Promise<DigestLogRow | n
 
   try {
     const config = await getModelConfig("digest");
-    const model = getLanguageModel((config.provider ?? "anthropic") as "anthropic" | "openai", config.model_id);
+    const model = getLanguageModel((config.provider ?? "anthropic") as AIProvider, config.model_id);
     modelId = config.model_id;
 
     const pmPrompt = `You are an operational assistant for a web development agency PM.

@@ -14,7 +14,7 @@ export type OrchestrationLayer =
   | "translate"
   | "email_triage"; // task 596 (migration 235)
 
-export type AIProvider = "anthropic" | "openai";
+export type AIProvider = "anthropic" | "openai" | "openrouter";
 
 // Tech spec §6.1: CONTENT_UPDATE | SETTINGS_CHANGE | BLOG_PUBLISH | ASSET_UPLOAD |
 // CODE_CHANGE_MINOR | SEO_UPDATE | BUG_REPORT | FEATURE_REQUEST | STRATEGIC
