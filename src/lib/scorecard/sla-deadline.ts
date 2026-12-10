@@ -1,4 +1,6 @@
 // Task 519 — SLA deadline arithmetic (R1, R9, R16, D12). Pure: no server imports, run by sla-deadline.check.ts.
+// Task 605 — SLA deadlines now use the calendar-day rule (slaDeadlineByDay, below, via slaDeadlineFor and SLA_DEADLINE_MODE). The business-time
+// rule documented here is kept for the stale rule in escalation.ts and as the switch-back.
 // Everything is computed on Manila local time (UTC+8, no DST) by shifting instants +8 h and doing plain UTC arithmetic.
 //
 //  * business_days  : B(t) = wall-clock time counted only on business days (Mon–Fri, not a holiday), 24 h per day.
@@ -96,6 +98,58 @@ export function slaDeadline(input: SlaDeadlineInput): string {
   }
   return fromLocal(due);
 }
+
+// ── Task 605 — calendar-day deadlines (Allen, 2026-12-09) ───────────────────────────────────────────────────────────────
+// "Days (including weekend), not specific time." SLA first response and resolution are judged on the Manila calendar DATE:
+//  * N = the policy's business_days value read as calendar days (weekends and holidays count); a window_minutes policy (Critical response
+//    60 min, Critical resolution 4 h, High response 4 h) becomes 0 days = SAME DAY.
+//  * deadline date = Manila creation date + N days (+ pause days, below); the deadline instant is the END of that Manila day,
+//    23:59:59.999 +08:00, so every existing `at <= deadline` / `now > deadline` comparison and the displayed date keep working.
+//  * Met = the Manila date of the response / resolution is on or before the deadline date, whatever the time.
+//  * Pauses: each pause [start, end] adds (Manila date of end − Manila date of start) whole days, i.e. the calendar days it reaches past the
+//    day it started (a pause that starts and ends on the same day adds 0; Mon 10:00 → Wed 09:00 adds 2). As in the business-time rule, a
+//    pause counts only if it STARTS on or before the deadline date in force (before the deadline instant); pauses are applied in time
+//    order and the deadline date is recomputed after each. Consecutive pauses (a hold, then a closed→reopen gap) add up without overlap.
+// The business-time `slaDeadline` above stays (the escalation Stale rule still uses it): flip SLA_DEADLINE_MODE to "business_time" to go back.
+
+export type SlaDeadlineMode = "calendar_days" | "business_time";
+/** Task 605 — the one switch. "calendar_days" = Allen's 2026-12-09 decision; "business_time" = the 519 rule (07:00–19:00 Mon–Fri Manila). */
+export const SLA_DEADLINE_MODE: SlaDeadlineMode = "calendar_days";
+
+/** The policy as calendar days: business_days keep their number, minute limits are same day (0). */
+export const slaCalendarDays = (value: number, unit: SlaUnit): number => (unit === "business_days" ? Math.max(0, Math.round(value)) : 0);
+
+/** Task 605 — the calendar-day deadline: end of the Manila day N (+ pause) days after the Manila creation date. Holidays and window ignored. */
+export function slaDeadlineByDay(input: Pick<SlaDeadlineInput, "createdAt" | "value" | "unit" | "pauses">): string {
+  const { createdAt, value, unit, pauses = [] } = input;
+  let dueDay = dayIndex(toLocal(createdAt)) + slaCalendarDays(value, unit);
+  const spans = pauses.map(([s, e]) => [toLocal(s), toLocal(e)] as const).filter(([s, e]) => e > s).sort((a, b) => a[0] - b[0]);
+  for (const [s, e] of spans) {
+    if (dayIndex(s) > dueDay) continue; // starts after the deadline day in force: cannot move it
+    dueDay += dayIndex(e) - dayIndex(s);
+  }
+  return fromLocal((dueDay + 1) * DAY - 1);
+}
+
+/** Task 605 — what every SLA caller uses: the calendar-day rule, or the business-time rule when the switch says so. */
+export function slaDeadlineFor(input: SlaDeadlineInput, mode: SlaDeadlineMode = SLA_DEADLINE_MODE): string {
+  return mode === "calendar_days" ? slaDeadlineByDay(input) : slaDeadline(input);
+}
+
+/** Task 605 — the policy in words for the current rule ("same day", "3 days", or the business-time wording). */
+export function slaPolicyText(value: number, unit: SlaUnit, mode: SlaDeadlineMode = SLA_DEADLINE_MODE): string {
+  if (mode === "calendar_days") {
+    const n = slaCalendarDays(value, unit);
+    return n === 0 ? "same day" : `${n} day${n === 1 ? "" : "s"} (calendar, Manila)`;
+  }
+  return unit === "business_days" ? `${value} business day${value === 1 ? "" : "s"}` : `${value} minutes (07:00–19:00 Mon–Fri Manila)`;
+}
+
+/** Task 605 — the SLA clock in words, for the measure copy and the Guide. */
+export const SLA_CLOCK_TEXT: string =
+  SLA_DEADLINE_MODE === "calendar_days"
+    ? "Deadlines are calendar days in Manila time, weekends and holidays included, with no time of day: the deadline is the end of the Manila day N days after the ticket was created (the policy's business days read as calendar days; the 60-minute and 4-hour limits are the same day). A response or close on the deadline date, at any hour, is on time. Each pause waiting on the client adds the calendar days it spans."
+    : "The clock runs on business days and hours from the policy, 07:00–19:00 Mon–Fri Manila time by default.";
 
 // ── Status timeline → pauses and final close ─────────────────────────────────────────────────────────────────────────
 
