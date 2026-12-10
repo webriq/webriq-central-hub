@@ -9,6 +9,7 @@ import { getSettingsViewer, MIGRATION_MISSING } from "@/lib/test-data";
 import { SettingsFields } from "./_settings-fields";
 import type { PickerItem } from "./_chip-picker";
 import { EscalationRules, type RuleRow, type SettingsRow } from "./_escalation-rules";
+import { parseTestTo, TEST_TO_ENV } from "@/lib/escalation/email-test";
 import type { SharePerson } from "@/components/share-picker";
 import { ProjectScopeEditor } from "../performance/_components/project-scope-editor";
 import { RolePermissions, type GridValues, type HistoryEntry } from "./_role-permissions";
@@ -42,6 +43,8 @@ export default async function SettingsPage() {
   const [grid, rlsDone] = viewer.isAdmin ? await Promise.all([loadRolePermissions(), rlsConvertedAreas()]) : [null, { projects: false, customers: false, desk: false, tasks: false, tickets: false }];
 
   const escalation = viewer.isAdmin ? await loadEscalation() : null;
+  // Task 613 — test mode for escalation emails (server-only env var), shown to admins next to the email mode. Only the parsed result is passed.
+  const emailTest = parseTestTo(process.env[TEST_TO_ENV]);
   const triage = viewer.isAdmin ? await loadDeskTriage() : null;
 
   return (
@@ -58,7 +61,7 @@ export default async function SettingsPage() {
         <p role="alert" className="rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{MIGRATION_MISSING}</p>
       )}
       {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} rlsConverted={rlsDone} />}
-      {escalation && <EscalationRules rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} fallbackReady={escalation.fallbackReady} missingText="Migration 228 (escalation) is not applied yet." />}
+      {escalation && <EscalationRules emailTest={emailTest} rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} fallbackReady={escalation.fallbackReady} missingText="Migration 228 (escalation) is not applied yet." />}
       {viewer.isAdmin && <ProjectScopeEditor canEdit />}
       {triage && <DeskTriage initial={triage.settings} migrated={triage.migrated} missingText="Migration 235 (email triage) is not applied yet." />}
       {viewer.isAdmin && <StackShiftTools />}

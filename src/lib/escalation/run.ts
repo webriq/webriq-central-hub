@@ -3,6 +3,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope } from "@/lib/test-data";
 import { createNotification } from "@/lib/notifications";
 import { sendEscalationEmail } from "@/lib/email/escalation-email";
+import { emailLogDetail, parseTestTo, TEST_TO_ENV } from "./email-test";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import {
@@ -34,7 +35,8 @@ export type RunSummary = {
   raised: { level: RiskLevel; entityType: "task" | "inbox"; id: string; from: RiskLevel | null }[];
   changed: number;
   inApp: number;
-  email: { mode: EmailMode; action: string; recipients: number };
+  /** test_to (task 613): ESCALATION_EMAIL_TEST_TO is set to a valid address, so any email sent goes to it instead (never the address itself). */
+  email: { mode: EmailMode; action: string; recipients: number; test_to: boolean };
   noRecipients: { level: RiskLevel; entityType: "task" | "inbox"; id: string }[];
   /** Task 583: the deployed All hands business-hours switch (NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY), on every result. */
   allHandsBusinessHoursOnly: boolean;
@@ -160,6 +162,19 @@ async function emailsFor(ids: ReadonlySet<string>): Promise<Map<string, string>>
     if (data.users.length < 1000) break;
   }
   return out;
+}
+
+/** Task 613 — profile names for the test-mode marks. Best effort: a failed read returns none (the email address is used instead). */
+async function fullNames(ids: ReadonlySet<string>): Promise<Map<string, string | null>> {
+  if (!ids.size) return new Map();
+  try {
+    const rows = await fetchByIds<{ id: string; full_name: string | null }>("profiles", [...ids], (chunk, from, to) =>
+      adminClient.from("profiles").select("id, full_name").in("id", chunk).order("id").range(from, to));
+    return new Map(rows.map((r) => [r.id, r.full_name]));
+  } catch (err) {
+    console.error("[escalation] profile names for test mode failed:", err instanceof Error ? err.message : err);
+    return new Map();
+  }
 }
 
 const addDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -290,12 +305,16 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
   const now = opts.now ?? new Date();
   const summary: RunSummary = {
     scope: opts.scope, dryRun: opts.dryRun, evaluated: 0, raised: [], changed: 0, inApp: 0,
-    email: { mode: "off", action: "none", recipients: 0 }, noRecipients: [], allHandsBusinessHoursOnly: ALL_HANDS_BUSINESS_HOURS_ONLY,
+    email: { mode: "off", action: "none", recipients: 0, test_to: false }, noRecipients: [], allHandsBusinessHoursOnly: ALL_HANDS_BUSINESS_HOURS_ONLY,
   };
   try {
     const settings = await loadSettings();
     if (!settings) return { ...summary, skipped: "migration 228 not applied" };
     summary.email.mode = settings.email_mode;
+    // Task 613 — test mode: read once per run. Set but not a valid address = normal behaviour, with one warning (never the value in the log).
+    const testTo = parseTestTo(process.env[TEST_TO_ENV]);
+    if (testTo.invalid) console.warn(`[escalation] ${TEST_TO_ENV} is set but is not a valid email address: test mode is OFF, emails go to the real recipients.`);
+    summary.email.test_to = !!testTo.to;
     if (!settings.go_live_date) return { ...summary, skipped: "escalation is off (no go-live date)" };
     const today = manilaDate(now.toISOString());
     if (opts.scope === "daily" && !isBusinessDay(now, await loadHolidaySet(today, today))) return { ...summary, skipped: "not a business day" };
@@ -352,6 +371,8 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
       .catch((err) => { console.error("[escalation] test-user lookup failed:", err); return new Set<string>(); });
     const resolved = candidate.map((e) => (e.isTest ? { ...e, recipients: e.recipients.filter((r) => testers.has(r)) } : e));
     const emails = settings.email_mode === "off" ? new Map<string, string>() : await emailsFor(new Set(planDelivery(resolved).email.keys()));
+    // Task 613: the names for "[TEST for <name>]", only when test mode would send. A failed read uses each person's email instead.
+    const names = testTo.to && settings.email_mode === "live" ? await fullNames(new Set(emails.keys())) : new Map<string, string | null>();
 
     // 2. Write the new levels (conditional on the old value, so two overlapping runs never alert the same raise twice).
     const won = new Set<string>();
@@ -398,7 +419,7 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
       const plan = planDelivery(final);
       const emailTargets = [...plan.email].filter(([id]) => emails.has(id));
       const action = emailAction(settings.email_mode, emailTargets.length, settings.email_send_cap);
-      summary.email = { mode: settings.email_mode, action, recipients: emailTargets.length };
+      summary.email = { mode: settings.email_mode, action, recipients: emailTargets.length, test_to: !!testTo.to };
       summary.inApp = plan.inApp.length;
       if (opts.dryRun) return summary;
 
@@ -432,14 +453,18 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
       if (action === "send") {
         for (let i = 0; i < emailTargets.length; i += 5) {
           const batch = emailTargets.slice(i, i + 5);
-          const res = await Promise.allSettled(batch.map(([id, evs]) => sendEscalationEmail(emails.get(id)!, evs.map((x) => ({ title: x.title, level: x.level, digest: x.digest, href: x.href })))));
+          // Task 613: in test mode each email still goes out once per original recipient, to the test address, marked with who it was for.
+          const res = await Promise.allSettled(batch.map(([id, evs]) => sendEscalationEmail(emails.get(id)!, evs.map((x) => ({ title: x.title, level: x.level, digest: x.digest, href: x.href })),
+            testTo.to ? { to: testTo.to, fullName: names.get(id) ?? null } : undefined)));
           res.forEach((r, idx) => {
             if (r.status === "rejected") console.error(`[escalation] email to ${batch[idx][0]} failed:`, r.reason);
-            logs.push({ ...base, kind: "email", status: r.status === "fulfilled" ? "ok" : "failed", recipient_ids: [batch[idx][0]], channels: ["email"], dry_run: false, detail: { items: batch[idx][1].length, ...(r.status === "rejected" ? { error: String(r.reason?.message ?? r.reason) } : {}) } });
+            // The log keeps the REAL recipient and test_to; the test address is never stored (scrubbed from errors too).
+            logs.push({ ...base, kind: "email", status: r.status === "fulfilled" ? "ok" : "failed", recipient_ids: [batch[idx][0]], channels: ["email"], dry_run: false,
+              detail: emailLogDetail(batch[idx][1].length, testTo.to, r.status === "rejected" ? String(r.reason?.message ?? r.reason) : undefined) });
           });
         }
       } else if (action === "dry_run") {
-        for (const [id, evs] of emailTargets) logs.push({ ...base, kind: "email", recipient_ids: [id], channels: ["email"], dry_run: true, detail: { items: evs.length } });
+        for (const [id, evs] of emailTargets) logs.push({ ...base, kind: "email", recipient_ids: [id], channels: ["email"], dry_run: true, detail: emailLogDetail(evs.length, testTo.to) });
       } else if (action === "cap_exceeded") {
         logs.push({ ...base, kind: "cap_exceeded", dry_run: false, detail: { recipients: emailTargets.length, cap: settings.email_send_cap } });
       }

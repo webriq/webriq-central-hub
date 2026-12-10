@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { testModeNotice } from "@/lib/escalation/email-test";
 import { BellOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SharePicker, type SharePerson, type ShareRoleOption, type ShareSelection } from "@/components/share-picker";
@@ -41,9 +42,12 @@ async function patch(body: unknown): Promise<string | null> {
   return (res ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null) ?? "Couldn't save. Check your connection and try again.";
 }
 
-export function EscalationRules({ rules, settings, people, migrated, missingText, fallbackReady = true }: {
+export function EscalationRules({ rules, settings, people, migrated, missingText, fallbackReady = true, emailTest }: {
   rules: RuleRow[]; settings: SettingsRow | null; people: SharePerson[]; migrated: boolean; missingText: string; fallbackReady?: boolean;
+  /** Task 613 — ESCALATION_EMAIL_TEST_TO, parsed on the server: `to` = test mode on; `invalid` = set but not an address (test mode off). */
+  emailTest?: { to: string | null; invalid: boolean };
 }) {
+  const testNotice = testModeNotice(emailTest?.to ?? null);
   const [rows, setRows] = useState(() => new Map(rules.map((r) => [r.level, r])));
   const [saving, setSaving] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -109,6 +113,14 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
               {(Object.keys(MODE_LABEL) as EmailMode[]).map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
             </select>
             <span className="block text-[11px] text-[#5F6A88]">In-app notifications are not affected.</span>
+            {testNotice && (
+              <span role="status" className="block rounded-md border border-[#F0D896] bg-[#FFF3D6] px-2 py-1.5 text-[11px] font-medium text-[#8A5A00]">
+                {testNotice} Each email is still one per person, marked with who it was for.
+              </span>
+            )}
+            {emailTest?.invalid && (
+              <span role="status" className="block text-[11px] font-medium text-[#B42318]">The test address (ESCALATION_EMAIL_TEST_TO) is not a valid email, so test mode is off: Live sends to the real recipients.</span>
+            )}
           </label>
           <label className="space-y-1 text-[12px] text-[#3A4565]">
             <span className="font-medium">Email send cap per run</span>
