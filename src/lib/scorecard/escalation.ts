@@ -1,7 +1,8 @@
 // Task 524 — the escalation ladder (spec D10, R10, R15). Pure: no database, no server imports, run by escalation.check.ts.
 // A separate RISK LEVEL (it never touches the priority a person set), raised by the daily and all-hands crons and alerted once per raise.
 //
-//   stale      in_progress and no time log, comment or status change for 2 business days (the SLA business-time clock)
+//   stale      in_progress and no time log, comment or status change for 2 business days (the SLA business-time clock), and some activity in
+//              the last 30 calendar days (task 608: a task idle longer than that is abandoned, not at risk, and has no stale level)
 //   high_risk  ≤ 2 business days to the committed date
 //   critical   ≤ 1 business day to it (due today counts)
 //   overdue    past it
@@ -47,6 +48,8 @@ export const ALL_HANDS_BUSINESS_HOURS_ONLY = allHandsBusinessHoursOnly(process.e
 
 /** Task 588 — the thresholds riskLevel() / dueLevel() use, named so the rule text below (and the Guide) is built from the same numbers. */
 export const STALE_AFTER_BUSINESS_DAYS = 2;
+/** Task 608 — a task whose last real activity is more than this many calendar days ago (Manila dates) is never Stale. */
+export const STALE_IGNORE_AFTER_DAYS = 30;
 export const HIGH_RISK_WITHIN_BUSINESS_DAYS = 2;
 export const CRITICAL_WITHIN_BUSINESS_DAYS = 1;
 export const ALL_HANDS_AFTER_HOURS = 2;
@@ -68,14 +71,14 @@ const bd = (n: number) => `${n} business day${n === 1 ? "" : "s"}`;
  */
 /** Task 591 — the data the escalation levels read (checked against escalation/run.ts), shown in the Guide. */
 export const ESCALATION_DATA_USED =
-  "A task's committed date (its due date after approved changes: tasks.due_date, baseline_due_date, deadline_changes). For Stale, its last time log, comment or status change (time_logs.date_logged, task_comments.created_at, status_events). For a Desk ticket, its SLA resolution deadline, priority, created time and hold reason (inbox.priority, created_at, status, hold_reason, with sla_policies). HR holidays set the business days (hr_holidays). Only items due on or after the go-live date escalate (escalation_settings.go_live_date). The level is kept on the item (tasks.risk_level, inbox.risk_level).";
+  `A task's committed date (its due date after approved changes: tasks.due_date, baseline_due_date, deadline_changes). For Stale, its last time log, comment or status change (time_logs.date_logged, task_comments.created_at, status_events), which must be in the last ${STALE_IGNORE_AFTER_DAYS} days. For a Desk ticket, its SLA resolution deadline, priority, created time and hold reason (inbox.priority, created_at, status, hold_reason, with sla_policies). HR holidays set the business days (hr_holidays). Only items due on or after the go-live date escalate (escalation_settings.go_live_date). The level is kept on the item (tasks.risk_level, inbox.risk_level).`;
 
 export const ESCALATION_RULES: readonly { level: RiskLevel; label: string; when: string; short: string; guide: string }[] = [
   {
     level: "stale", label: "Stale",
-    when: `In progress with no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)} (tasks only).`,
-    short: `Stale: in progress with no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)}.`,
-    guide: `Stale: a task that is in progress and has had no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)}. Tasks only.`,
+    when: `In progress with no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)}, and active in the last ${STALE_IGNORE_AFTER_DAYS} days (tasks only).`,
+    short: `Stale: in progress with no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)}, and active in the last ${STALE_IGNORE_AFTER_DAYS} days.`,
+    guide: `Stale: a task that is in progress and has had no time log, comment or status change for ${bd(STALE_AFTER_BUSINESS_DAYS)}, but did have some in the last ${STALE_IGNORE_AFTER_DAYS} days (one idle longer than that is left alone as abandoned). Tasks only.`,
   },
   {
     level: "high_risk", label: "High risk",
@@ -143,6 +146,11 @@ export type TaskItem = {
   lastActivityAt: string | null;
   /** Fallback for stale when lastActivityAt is null. */
   createdAt?: string | null;
+  /**
+   * Task 608 — the real last activity, before run.ts's go-live floor (lastActivityAt never starts before go-live, so it can't tell an
+   * abandoned task). The 30-day test reads this; absent, it reads lastActivityAt ?? createdAt.
+   */
+  realLastActivityAt?: string | null;
 };
 export type TicketItem = {
   kind: "ticket";
@@ -172,6 +180,14 @@ function dueLevel(today: string, committed: string, holidays: ReadonlySet<string
   return null;
 }
 
+/** Task 608 — the last activity is within STALE_IGNORE_AFTER_DAYS calendar days of today (Manila dates; exactly 30 days ago still counts). */
+export function activeWithinStaleWindow(lastActivityIso: string, now: Date): boolean {
+  const day = (iso: string) => Date.parse(`${manilaDate(iso)}T00:00:00Z`);
+  const ms = Date.parse(lastActivityIso);
+  if (!Number.isFinite(ms)) return false;
+  return (day(now.toISOString()) - day(new Date(ms).toISOString())) / 86_400_000 <= STALE_IGNORE_AFTER_DAYS;
+}
+
 const pick = (levels: (RiskLevel | null)[]): RiskLevel | null =>
   levels.reduce<RiskLevel | null>((best, l) => (rankOf(l) > rankOf(best) ? l : best), null);
 
@@ -185,6 +201,7 @@ export function riskLevel(item: EscalationItem, now: Date, holidays: ReadonlySet
     const since = item.lastActivityAt ?? item.createdAt ?? null;
     const stale =
       item.status.toLowerCase() === "in_progress" && since != null &&
+      activeWithinStaleWindow(item.realLastActivityAt ?? since, now) &&
       now.getTime() >= Date.parse(slaDeadline({ createdAt: since, value: STALE_AFTER_BUSINESS_DAYS, unit: "business_days", holidays }))
         ? "stale"
         : null;

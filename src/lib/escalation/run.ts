@@ -206,15 +206,18 @@ async function evaluateTasks(now: Date, goLive: string, holidays: ReadonlySet<st
     const committed = itemIds.has(t.id) ? committedWithException(dateOf(t), changes.get(t.id)).committed : null;
     const due = isEscalatable(committed, goLive) ? committed : null;
     // F1 for stale: the inactivity clock never starts before go-live, so day one flags nothing.
+    // Task 608: the real (unfloored) time also goes on the item, for the 30-day rule.
     let lastActivityAt: string | null = null;
+    let realLastActivityAt: string | null = null;
     if (t.status.toLowerCase() === "in_progress") {
       const la = lastActivity({
         logDates: (logsBy.get(t.id) ?? []).map((l) => l.date_logged), commentAts: (commentsBy.get(t.id) ?? []).map((c) => c.created_at),
         statusAts: (events.get(t.id) ?? []).map((e) => e.at), createdAt: t.created_at,
       });
+      realLastActivityAt = la;
       lastActivityAt = new Date(Math.max(Date.parse(la), floor)).toISOString();
     }
-    const item: EscalationItem = { kind: "task", status: t.status, committed: due, lastActivityAt, createdAt: t.created_at };
+    const item: EscalationItem = { kind: "task", status: t.status, committed: due, lastActivityAt, realLastActivityAt, createdAt: t.created_at };
     entities.push({
       entityType: "task", id: t.id, title: t.title, projectId: t.project_id, assignees: t.assignees ?? [], isTest: isTest(t.project_id),
       href: p ? buildItemHref(buildProjectHref({ projectDisplayId: p.project_id, isLegacy: p.external_project_id != null }), "task", t.display_id) : null,
