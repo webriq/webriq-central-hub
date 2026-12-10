@@ -226,6 +226,11 @@ ok("task 578: the route never recomputes a past quarter", () => {
   assert.ok(route.includes('if (plan.mode === "reject") return NextResponse.json({ error: plan.error }, { status: plan.status });'));
   assert.ok(route.includes('decisions: plan.mode === "frozen" ? null : card.decisions'));
 });
+ok("task 578: a failed past-quarter load never leaves another quarter's numbers under today's", () => {
+  const page = readFileSync("src/app/(hub)/performance/_components/performance-overview.tsx", "utf8");
+  const branch = page.slice(page.indexOf('if (quarter && ov.status === "rejected")'), page.indexOf("return;", page.indexOf('if (quarter && ov.status === "rejected")')));
+  for (const step of ["pickedRef.current = null;", "setPicked(null);", "setData(null);", "void reloadRef.current?.(true);"]) assert.ok(branch.includes(step), step);
+});
 ok("task 578: 612's page scope follows the picked quarter", () => {
   const page = readFileSync("src/app/(hub)/performance/_components/performance-overview.tsx", "utf8");
   assert.ok(page.includes("<CountedOnlyLine outside={past ? null : escOutside} quarter={past ? q?.key : null} />"));

@@ -39,6 +39,7 @@ export function PerformanceOverview() {
   const [pickError, setPickError] = useState<string | null>(null);
   const pickedRef = useRef<string | null>(null);
   const seq = useRef(0);
+  const reloadRef = useRef<((force?: boolean) => Promise<void>) | null>(null); // `load` itself, for the failed-pick reload
 
   const load = useCallback(async (force = false) => {
     if (inflight.current && !force) return;
@@ -54,13 +55,16 @@ export function PerformanceOverview() {
       ]);
       if (mine !== seq.current) return; // a newer pick superseded this load
       if (quarter && ov.status === "rejected") {
-        // A picked past quarter that couldn't load: back to today's period, keeping today's data and escalations as they were.
+        // A picked past quarter that couldn't load: back to today's period. The data on screen may be ANOTHER past quarter (Q1 loaded, then
+        // Q2 failed), so it is cleared and today's period is loaded again: the numbers always match the dropdown. The reload supersedes
+        // this load (seq), so this load's finally leaves `loading` to it.
         pickedRef.current = null;
         setPicked(null);
         setPickError("That quarter couldn't be loaded. Showing today's period.");
+        setData(null);
+        void reloadRef.current?.(true);
         return;
       }
-      setPickError(null);
       if (ov.status === "fulfilled") { setData(ov.value); setFailed(false); } else setFailed(true);
       // An error or an empty list both fall back to the overview's attention rows (see `attention` below).
       setEsc(es.status === "fulfilled" && !es.value.unavailable && Array.isArray(es.value.items) ? es.value.items : []);
@@ -76,11 +80,13 @@ export function PerformanceOverview() {
       }
     }
   }, []);
+  useEffect(() => { reloadRef.current = load; }, [load]);
 
   function pick(key: string) {
     const next = key === data?.current?.key ? null : key;
     pickedRef.current = next;
     setPicked(next);
+    setPickError(null);
     void load(true);
   }
 
