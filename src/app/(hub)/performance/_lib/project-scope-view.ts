@@ -48,6 +48,16 @@ export function copyFromPrevious(projects: readonly ScopeProject[], previousCoun
 export const REASON_MIN = 10;
 export const reasonOk = (reason: string) => reason.trim().length >= REASON_MIN;
 
+/** Task 612 — the line on every Team Performance page that filters by the list. */
+export function countedOnlyLine(counted: number): string {
+  return `Showing counted projects only (${counted} project${counted === 1 ? "" : "s"}, set in Settings → Projects that count)`;
+}
+
+/** Task 612 — rows left out because their project doesn't count: a count only, so nothing disappears silently. null when there are none. */
+export function outsideLine(n: number | null | undefined): string | null {
+  return n && n > 0 ? `${n} more on projects that don't count.` : null;
+}
+
 export function countLine(label: string, listed: boolean, counted: number, total: number): string {
   return listed ? `Counting ${counted} of ${total} projects (${label})` : `Counting all ${total} projects (no list set for ${label})`;
 }

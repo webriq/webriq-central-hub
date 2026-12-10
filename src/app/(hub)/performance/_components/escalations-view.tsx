@@ -9,6 +9,7 @@ import { LEVEL_WORD } from "../_lib/overview-view";
 import { ESC_FILTERS, LADDER_NOTE, channelsText, filterCount, filterParam, hiddenEscLine, lastActivityText, type EscFilter, type EscResponse } from "../_lib/escalations-view";
 import { fmtDay } from "../_lib/overview-view";
 import { PageHeader } from "./page-header";
+import { CountedOnlyLine } from "./counted-only-line";
 import { Pill } from "./pill";
 import { Pagination } from "./pagination";
 import { usePerformanceFetch } from "./use-performance-fetch";
@@ -28,6 +29,7 @@ export function EscalationsView() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Escalations" subtitle="Work that needs attention before it slips. Tracks the team, never individuals." />
+      <CountedOnlyLine outside={data?.outside_count} />
 
       <div role="group" aria-label="Filter by level" className="flex flex-wrap gap-2">
         {ESC_FILTERS.map((f) => (

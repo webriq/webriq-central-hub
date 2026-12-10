@@ -6,7 +6,7 @@ import { MEASURE_COPY, MEASURE_TARGET_TEXT, NON_TICKET_TEXT } from "./measure-co
 import { ONTIME_COUNTS_TICKETS } from "@/lib/scorecard/ontime";
 import { DEFAULT_THRESHOLD, MOOD_LABEL, REASON_LABEL } from "@/lib/desk/triage";
 import { KIND_LABEL, TICKET_KINDS } from "@/lib/desk/ticket-kind";
-import { DESK_TICKET_STEPS, GUIDE, IMAGE_KEY_RE, guideImageKeys, guideProblems, imagePath, stepAlt, type GuideWalkthrough } from "./guide-content";
+import { DESK_TICKET_STEPS, GUIDE, IMAGE_KEY_RE, PAGES_FOLLOW_SCOPE_TEXT, guideImageKeys, guideProblems, imagePath, stepAlt, type GuideWalkthrough } from "./guide-content";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", name); };
@@ -122,5 +122,14 @@ ok("validation catches each problem", () => {
 ok("alt text names the walkthrough and step, and is capped", () => {
   assert.equal(stepAlt({ title: "Read the Overview" }, 1, "Look at the score"), "Read the Overview, step 2: Look at the score");
   assert.equal(stepAlt({ title: "T" }, 0, "x".repeat(500)).length, 200);
+});
+ok("task 612: pages show counted projects only; alerts and chips still cover every project", () => {
+  const all = GUIDE.flatMap((w) => w.steps.map((s) => s.text)).join(" ");
+  assert.equal(all.includes("Escalation alerts are not affected"), false);
+  const settings = GUIDE.find((x) => x.id === "settings")!.steps[1].text;
+  assert.ok(settings.includes(PAGES_FOLLOW_SCOPE_TEXT));
+  assert.ok(PAGES_FOLLOW_SCOPE_TEXT.includes("risk chips") && PAGES_FOLLOW_SCOPE_TEXT.includes("every project"));
+  const esc = GUIDE.find((x) => x.id === "escalations-page")!.steps[0].text;
+  assert.ok(esc.includes("tasks on counted projects") && esc.includes("no customer") && esc.includes("projects that don't count"));
 });
 console.log(`${n} ok`);

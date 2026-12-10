@@ -67,6 +67,10 @@ export const DESK_TICKET_STEPS: readonly GuideStep[] = [
   },
 ];
 
+// Task 612 — the pages follow the list; alerts don't (Allen, 2026-12-10).
+export const PAGES_FOLLOW_SCOPE_TEXT =
+  "Every Team Performance page (Overview, the measures, Escalations, Exceptions) shows only the counted projects. Escalations, Exceptions and Waiting on a decision also say how many more sit on projects that don't count. Escalation alerts, the daily digests and the risk chips on Tasks and in the Desk still cover every project.";
+
 export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "open", title: "Open Team Performance", summary: "For PMs and admins. It tracks the team, never individuals.",
@@ -114,7 +118,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "escalations-page", title: "The Escalations page",
     steps: [
-      { text: "Team Performance › Escalations lists every escalated item, most urgent first, with its project, assignee, due date, last activity and how people were notified. \"No one to notify\" means the item reached nobody; admins can fix that in Settings › Escalation.", image: "escalations-page.list" },
+      { text: "Team Performance › Escalations lists the escalated items that count (tasks on counted projects, and tickets whose customer has a counted project or no customer), most urgent first, each with its project, assignee, due date, last activity and how people were notified. A line at the top says how many more sit on projects that don't count; their alerts and chips still go out. \"No one to notify\" means the item reached nobody; admins can fix that in Settings › Escalation.", image: "escalations-page.list" },
       { text: "Use the chips at the top (Critical, Overdue, High risk, Stale) to see one level at a time.", image: "escalations-page.filter" },
     ],
   },
@@ -141,7 +145,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
     id: "settings", title: "Admins: Settings",
     steps: [
       { text: "Admins only. Run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live) and the email cap per run. In-app notices are not affected by the email mode. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. For a Desk ticket, Assigned PMs are the PMs on that customer's projects. If the customer has no PM, the setting \"If a ticket's customer has no PM, alert\" decides: All PMs (the default), Nobody, or named people. Add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
-      { text: "Which projects count: admins choose the projects Team Performance scores for each quarter (Settings → Projects that count). Tickets count when their customer has at least one counted project. With no list for a quarter, every project counts. A change after the quarter starts needs a reason and shows on the Exceptions page, and a project added mid-quarter counts from the next quarter. Escalation alerts are not affected.", image: null },
+      { text: `Which projects count: admins choose the projects Team Performance scores for each quarter (Settings → Projects that count). Tickets count when their customer has at least one counted project. With no list for a quarter, every project counts. A change after the quarter starts needs a reason and shows on the Exceptions page, and a project added mid-quarter counts from the next quarter. ${PAGES_FOLLOW_SCOPE_TEXT}`, image: null },
       { text: "Count a ticket as Met (December 2026 trial only): on the SLA page an admin can open Count as Met on a late or missed ticket, write a reason of at least 10 characters and save. The ticket then counts as Met, and the row shows the reason. Remove undoes it. Every override is listed on the Exceptions page. Escalation and the Desk are not affected.", image: null },
     ],
   },

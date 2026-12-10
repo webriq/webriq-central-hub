@@ -5,6 +5,8 @@ import { loadMissingOutcomes } from "./measures/missing-outcomes";
 import { chainsByEntity, deadlineInForce, entityKey, loggedBeforeDeadline, type ChainRow } from "./exceptions-inforce";
 import { manilaDate } from "./deadline";
 import type { MeasurePeriod } from "./measures/types";
+import { loadPageScope } from "./page-scope-data";
+import { PAGE_NO_LIST, scopeQuarterOf, splitByScope, type PageScope } from "./project-scope";
 
 // Task 519 / 579 — the overview's `decisions` block (all team-wide, identical for every viewer, R19). Each field is null only when its source
 // is missing (a migration not applied): the page then says "Not available yet", never 0.
@@ -20,9 +22,12 @@ export type Decisions = {
   /** The latest draw; "none" = the table exists but nothing is drawn yet (the first draw is Jan 1); null = not available (migration 229 missing). */
   spot_check: { month: string; reviewed: number; total: number; due_on: string } | "none" | null;
   improvements: { verified: number; live: number } | null;
+  /** Task 612 — undecided deadline changes / missing outcomes left out because their project doesn't count this period (a count only). */
+  exceptions_outside: number | null;
+  outcomes_outside: number | null;
 };
 
-const EMPTY: Decisions = { exceptions_pending: null, exceptions_awaiting_reason: null, exceptions_late: null, outcomes_missing: null, outcomes_missing_week: null, spot_check: null, improvements: null };
+const EMPTY: Decisions = { exceptions_pending: null, exceptions_awaiting_reason: null, exceptions_late: null, outcomes_missing: null, outcomes_missing_week: null, spot_check: null, improvements: null, exceptions_outside: null, outcomes_outside: null };
 
 type RawChange = ChainRow & { id: number };
 type EntityTable = "tasks" | "tickets" | "project_phases" | "project_deliverables";
@@ -33,13 +38,13 @@ type RowLookup = { id: string; project_id: string | null; baseline_due_date: str
 
 /** Undecided deadline changes (baseline_correction rows are audit only) on entities outside the test scope, split by whether a reason is set,
  *  plus how many of the decidable ones had their reason logged AFTER the deadline in force (rule B; same helpers as the exceptions route). */
-async function exceptionCounts(): Promise<{ pending: number; awaiting: number; late: number } | null> {
+async function exceptionCounts(page: PageScope): Promise<{ pending: number; awaiting: number; late: number; outside: number } | null> {
   const r = await guardUnavailable(async () => {
     const rows = await fetchAll<RawChange>("deadline_changes", (from, to) =>
       adminClient.from("deadline_changes").select("id, entity_type, entity_id, reason, decision, reason_set_at, recorded_at, new_date").is("decision", null)
         .or("reason.is.null,reason.neq.baseline_correction").order("id").range(from, to) as never,
     );
-    if (rows.length === 0) return { pending: 0, awaiting: 0, late: 0 };
+    if (rows.length === 0) return { pending: 0, awaiting: 0, late: 0, outside: 0 };
     const projects = await loadProjects();
     const entity = new Map<string, RowLookup>();
     for (const { type, table } of LOOKUPS) {
@@ -51,10 +56,13 @@ async function exceptionCounts(): Promise<{ pending: number; awaiting: number; l
       );
       for (const f of found) entity.set(`${type}:${f.id}`, f);
     }
-    const inScope = rows.filter((x) => {
-      const pid = entity.get(`${x.entity_type}:${x.entity_id}`)?.project_id;
+    const pidOf = (x: RawChange) => entity.get(`${x.entity_type}:${x.entity_id}`)?.project_id ?? null;
+    const notTest = rows.filter((x) => {
+      const pid = pidOf(x);
       return pid != null && projects.has(pid);
     });
+    // Task 612 — only projects that count this period (no list = all); test projects are already out of `projects`.
+    const { kept: inScope, outside } = splitByScope(notTest, (x) => ({ kind: "project", projectId: pidOf(x) }), page);
     const decidable = inScope.filter((x) => x.reason != null);
 
     let late = 0;
@@ -68,7 +76,7 @@ async function exceptionCounts(): Promise<{ pending: number; awaiting: number; l
         if (loggedBeforeDeadline(x.reason_set_at, inForce) === false) late++;
       }
     }
-    return { pending: decidable.length, awaiting: inScope.length - decidable.length, late };
+    return { pending: decidable.length, awaiting: inScope.length - decidable.length, late, outside };
   });
   return "pending" in r ? r : null;
 }
@@ -76,11 +84,11 @@ async function exceptionCounts(): Promise<{ pending: number; awaiting: number; l
 const DAY_MS = 86_400_000;
 
 /** Client outcomes still to record, and how many of those exits happened in the last 7 days. null when status_events / acceptance_reviews are missing. */
-async function outcomeCounts(now: Date): Promise<{ total: number; week: number } | null> {
+async function outcomeCounts(now: Date, page: PageScope): Promise<{ total: number; week: number; outside: number } | null> {
   const r = await guardUnavailable(async () => {
-    const all = await loadMissingOutcomes();
+    const { kept: all, outside } = splitByScope(await loadMissingOutcomes(), (o) => ({ kind: "project", projectId: o.project_id }), page);
     const since = now.getTime() - 7 * DAY_MS;
-    return { total: all.length, week: all.filter((o) => Date.parse(o.moved_at) >= since).length };
+    return { total: all.length, week: all.filter((o) => Date.parse(o.moved_at) >= since).length, outside };
   });
   return "total" in r ? r : null;
 }
@@ -116,7 +124,9 @@ async function improvementCounts(period: MeasurePeriod | null): Promise<Decision
 }
 
 export async function loadDecisions(period: MeasurePeriod | null = null, now: Date = new Date()): Promise<Decisions> {
-  const [c, o, spot, imp] = await Promise.all([exceptionCounts(), outcomeCounts(now), spotCheckNow(now), improvementCounts(period)]);
+  // Task 612 — the counts follow the card's period list, like the score (the escalation run never reads these).
+  const page = period ? await loadPageScope(scopeQuarterOf(period.end)).catch(() => PAGE_NO_LIST) : PAGE_NO_LIST;
+  const [c, o, spot, imp] = await Promise.all([exceptionCounts(page), outcomeCounts(now, page), spotCheckNow(now), improvementCounts(period)]);
   return {
     ...EMPTY,
     exceptions_pending: c?.pending ?? null,
@@ -126,5 +136,7 @@ export async function loadDecisions(period: MeasurePeriod | null = null, now: Da
     outcomes_missing_week: o?.week ?? null,
     spot_check: spot,
     improvements: imp,
+    exceptions_outside: c?.outside ?? null,
+    outcomes_outside: o?.outside ?? null,
   };
 }

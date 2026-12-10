@@ -1,6 +1,7 @@
 // Task 524 — pure helpers for GET /api/performance/escalations: R19 row limiting, R15 test rows, counts and the "no recipients" markers.
 import { RISK_LEVELS, isRiskCleared, type RiskLevel } from "@/lib/scorecard/escalation";
 import type { Rule } from "./plan";
+import { splitByScope, type PageScope } from "@/lib/scorecard/project-scope";
 
 export type RiskRowBase = { projectId: string | null; isTest: boolean; level: RiskLevel };
 
@@ -12,6 +13,17 @@ export function visibleRows<T extends RiskRowBase>(rows: readonly T[], filter: S
   const candidates = rows.filter((r) => viewerIsTest || !r.isTest);
   const kept = candidates.filter((r) => filter === null || r.projectId === null || filter.has(r.projectId));
   return { rows: kept, hidden_count: candidates.length - kept.length };
+}
+
+/**
+ * Task 612 — the Escalations PAGE shows counted projects only (the alerts themselves keep covering every project). Tasks by their project,
+ * tickets by the SLA rule (no customer, or a customer with a counted project); test rows are exempt. Run BEFORE visibleRows, so hidden_count
+ * ("projects you can't open") and `outside` ("projects that don't count") never overlap.
+ */
+export function scopedRows<T extends RiskRowBase & { entityType: "task" | "inbox"; customerId: string | null }>(rows: readonly T[], page: PageScope): { kept: T[]; outside: number } {
+  return splitByScope(rows, (r) => (r.entityType === "task"
+    ? { kind: "project", projectId: r.projectId, exempt: r.isTest }
+    : { kind: "ticket", customerId: r.customerId, exempt: r.isTest }), page);
 }
 
 /**

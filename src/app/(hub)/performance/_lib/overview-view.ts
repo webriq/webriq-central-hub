@@ -15,6 +15,8 @@ export type Decisions = {
   exceptions_pending: number | null; exceptions_awaiting_reason: number | null; exceptions_late: number | null; outcomes_missing: number | null; outcomes_missing_week?: number | null;
   spot_check: { month: string; reviewed: number; total: number; due_on: string } | "none" | null;
   improvements: { verified: number; live: number } | null;
+  /** Task 612 — left out because their project doesn't count this period. */
+  exceptions_outside?: number | null; outcomes_outside?: number | null;
 };
 export type OverviewData = {
   computed_at: string;

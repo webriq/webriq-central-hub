@@ -6,6 +6,8 @@ import { MeasureUnavailable } from "@/lib/scorecard/paginate";
 import { loadMissingOutcomes } from "@/lib/scorecard/measures/missing-outcomes";
 import { scoreUnavailable } from "@/lib/scorecard/score-error";
 import { parseAcceptance } from "@/lib/scorecard/acceptance";
+import { currentScopeQuarter, loadPageScope } from "@/lib/scorecard/page-scope-data";
+import { splitByScope } from "@/lib/scorecard/project-scope";
 
 const PER_PAGE = 50;
 
@@ -24,17 +26,20 @@ export async function GET(req: NextRequest) {
   try {
     all = await loadMissingOutcomes();
   } catch (e) {
-    if (e instanceof MeasureUnavailable) return NextResponse.json({ items: [], hidden_count: 0, page, per_page: PER_PAGE, total: 0, unavailable: true });
+    if (e instanceof MeasureUnavailable) return NextResponse.json({ items: [], hidden_count: 0, outside_count: 0, page, per_page: PER_PAGE, total: 0, unavailable: true });
     return scoreUnavailable("api/performance/outcomes", e); // task 581: a failed read (incl. the test scope) → JSON 503, not a bare 500
   }
+  // Task 612 — counted projects only (today's period list); uncounted outcomes don't affect the score and are only counted. Test data is
+  // already out of loadMissingOutcomes for everyone.
+  const scoped = splitByScope(all, (r) => ({ kind: "project", projectId: r.project_id }), await loadPageScope(currentScopeQuarter()));
   const filter = await viewerProjectFilter(guard.userId, guard.role);
-  const visible = all.filter((r) => filter === null || filter.has(r.project_id));
+  const visible = scoped.kept.filter((r) => filter === null || filter.has(r.project_id));
   const isAdmin = guard.role === "admin" || guard.role === "super_admin";
   const items = visible.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(({ project_id: _p, owner_ids, ...row }) => ({
     ...row,
     can_record: isAdmin || owner_ids.includes(guard.userId),
   }));
-  return NextResponse.json({ items, hidden_count: all.length - visible.length, page, per_page: PER_PAGE, total: visible.length });
+  return NextResponse.json({ items, hidden_count: scoped.kept.length - visible.length, outside_count: scoped.outside, page, per_page: PER_PAGE, total: visible.length });
 }
 
 // POST /api/performance/outcomes { exit_event_id, outcome, return_reason?, note? } records a missing outcome later.

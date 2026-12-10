@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { SectionCard } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
 import { decisionRows, type DecisionRow, type Decisions, type PhaseName } from "../_lib/overview-view";
+import { outsideLine } from "../_lib/project-scope-view";
 import { TargetLink } from "./target-link";
 
 const HREF: Record<DecisionRow["target"], string> = {
@@ -30,6 +31,11 @@ export function DecisionsCard({ decisions, phase }: { decisions: Decisions | nul
           </li>
         ))}
       </ul>
+      {outsideLine((decisions?.exceptions_outside ?? 0) + (decisions?.outcomes_outside ?? 0)) && (
+        <p className="mt-2 border-t border-slate-100 pt-2 text-[12px] text-slate-500">
+          {outsideLine((decisions?.exceptions_outside ?? 0) + (decisions?.outcomes_outside ?? 0))}
+        </p>
+      )}
     </SectionCard>
   );
 }
