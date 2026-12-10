@@ -67,7 +67,9 @@ export async function GET(request: Request) {
             const url = urlBase.startsWith(WORKDRIVE)
               ? `${urlBase}${sep}page%5Blimit%5D=${WD_PAGE}&page%5Boffset%5D=${(page - 1) * WD_PAGE}`
               : `${urlBase}${sep}page=${page}&per_page=100`;
-            const { res, token: newToken, throttleExhausted } = await fetchZohoWithRetry(url, token, { label: "documents" });
+            const { res, token: newToken, throttleExhausted: rollingExhausted, rateLimited } = await fetchZohoWithRetry(url, token, { label: "documents" });
+            // Task 610 — a long 429 (rateLimited) gives up like an exhausted rolling throttle.
+            const throttleExhausted = rollingExhausted || rateLimited != null;
             token = newToken;
             if (!res.ok) {
               // 404 = project has no Documents module / folder is gone; anything else (incl. throttle) marks the project failed

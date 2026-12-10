@@ -21,6 +21,8 @@
 //   - Published rate/credit limits — not found; the poll cron interval should be revisited
 //     once real limits are confirmed.
 
+import { parseRetryAfter, shouldWaitInline } from "@/lib/zoho/rate-limit";
+
 const ZOHO_MAIL_API_BASE = process.env.ZOHO_MAIL_API_BASE_URL ?? "https://mail.zoho.com";
 
 function requireAccountId(): string {
@@ -107,7 +109,13 @@ async function zohoMailFetch(path: string, init?: RequestInit, retriesLeft = 1):
   });
 
   if (res.status === 429 && retriesLeft > 0) {
-    const retryAfter = parseInt(res.headers.get("Retry-After") ?? "5", 10);
+    const retryAfter = parseRetryAfter(res.headers.get("Retry-After"));
+    // Task 610 — never sleep a long Retry-After inside the request (the function would time out at 300 s).
+    // Return the 429: every caller throws on a non-OK response, and email-poll stops without moving its cursor.
+    if (!shouldWaitInline(retryAfter)) {
+      console.warn(`[zoho-mail] 429 — Retry-After ${retryAfter}s is too long to wait; giving up this call`);
+      return res;
+    }
     console.log(`[zoho-mail] 429 — waiting ${retryAfter}s`);
     await sleep(retryAfter * 1000);
     return zohoMailFetch(path, init, retriesLeft - 1);

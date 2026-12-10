@@ -129,7 +129,9 @@ export async function POST(request: Request) {
       // One Zoho download, paced. Never throws; callers record the detail.
       async function download(id: string): Promise<{ ok: true; buf: Buffer } | { ok: false; detail: string }> {
         try {
-          const { res, token: next, throttleExhausted } = await fetchZohoWithRetry(`${DOWNLOAD}/${id}`, token, { label: "documents-import" });
+          const { res, token: next, throttleExhausted: rollingExhausted, rateLimited } = await fetchZohoWithRetry(`${DOWNLOAD}/${id}`, token, { label: "documents-import" });
+          // Task 610 — a long 429 (rateLimited) gives up like an exhausted rolling throttle.
+          const throttleExhausted = rollingExhausted || rateLimited != null;
           token = next;
           if (throttleExhausted) return { ok: false, detail: "Zoho rolling throttle exhausted" };
           if (!res.ok) {

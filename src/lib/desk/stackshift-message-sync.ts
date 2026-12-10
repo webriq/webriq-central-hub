@@ -9,6 +9,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { fetchZohoWithRetry } from "@/lib/zoho";
 import { fetchAllDeskPages, enrichThreadContent, DESK_MESSAGE_CONTENT_TYPE, deskHeaders } from "@/lib/zoho/desk";
 import { correctedContentType } from "@/config/attachment-types";
+import { isZohoRateLimited, ZohoRateLimitedError } from "@/lib/zoho/rate-limit";
 
 // Same bucket/limit the dev-only ticket-attachments importer and email-poll's own attachment
 // ingestion already use (src/app/api/admin/zoho-import/ticket-attachments/route.ts) — kept in
@@ -241,6 +242,7 @@ export async function syncTicketMessages(
       attachmentsAdded += attachResult.added;
       attachmentsFailed += attachResult.failed;
     } catch (e) {
+      if (isZohoRateLimited(e)) throw e; // task 610
       console.error(`[desk-message-sync] ticket-level attachments fetch failed for ${ticketExternalId}`, e);
       attachmentsFailed++;
     }
@@ -362,11 +364,14 @@ async function syncMessageAttachments(
     if (existingAttachment) continue; // already downloaded — nothing to do
 
     try {
-      const { res, token: nextToken, throttleExhausted } = await fetchZohoWithRetry(href, currentToken, {
+      const { res, token: nextToken, throttleExhausted, rateLimited } = await fetchZohoWithRetry(href, currentToken, {
         label: "stackshift-desk-attachment",
         headers,
       });
       currentToken = nextToken;
+      // Task 610 — out of Desk credits: stop the sync instead of counting a failure (that would use up the
+      // ticket's attachment-retry attempts while the limit lasts).
+      if (rateLimited) throw new ZohoRateLimitedError("stackshift-desk-attachment", rateLimited);
 
       if (throttleExhausted || !res.ok) {
         console.warn(`[desk-message-sync] attachment ${externalId} fetch failed (throttled=${throttleExhausted}, status=${res.status})`);
@@ -410,6 +415,7 @@ async function syncMessageAttachments(
         added++;
       }
     } catch (e) {
+      if (isZohoRateLimited(e)) throw e;
       console.error(`[desk-message-sync] attachment ${externalId} processing failed`, e);
       failed++;
     }

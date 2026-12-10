@@ -60,7 +60,9 @@ export async function GET(request: NextRequest) {
         if (commentId && projectId) {
           const qp = new URLSearchParams({ entity_type: "task_comment", entity_id: commentId });
           const url = `${BASE}/projects/${projectId}/attachments?${qp}`;
-          const { res, token: newToken, throttleExhausted } = await fetchZohoWithRetry(url, token, { label: "comment-attachment-meta" });
+          const { res, token: newToken, throttleExhausted: rollingExhausted, rateLimited } = await fetchZohoWithRetry(url, token, { label: "comment-attachment-meta" });
+          // Task 610 — a long 429 (rateLimited) gives up like an exhausted rolling throttle.
+          const throttleExhausted = rollingExhausted || rateLimited != null;
           token = newToken;
 
           if (res.ok) {

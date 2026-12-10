@@ -114,7 +114,9 @@ export async function GET(request: Request) {
                 module: JSON.stringify({ id: issueId, type: "issue" }),
               });
               const url = `${BASE}/projects/${projectId}/timelogs?${qp}`;
-              const { res, token: newToken, throttleExhausted } = await fetchZohoWithRetry(url, token, { label: "issue-timelogs" });
+              const { res, token: newToken, throttleExhausted: rollingExhausted, rateLimited } = await fetchZohoWithRetry(url, token, { label: "issue-timelogs" });
+              // Task 610 — a long 429 (rateLimited) gives up like an exhausted rolling throttle.
+              const throttleExhausted = rollingExhausted || rateLimited != null;
               token = newToken;
 
               if (!res.ok) {

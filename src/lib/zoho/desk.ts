@@ -2,6 +2,7 @@
 // Separate from the Zoho Projects client in src/lib/zoho/index.ts: different base URL,
 // and every Desk call (except org-level ones) requires an additional "orgId" header.
 import { fetchZohoWithRetry } from "@/lib/zoho";
+import { isZohoRateLimited, ZohoRateLimitedError } from "@/lib/zoho/rate-limit";
 
 const DESK_API_BASE = "https://desk.zoho.com/api/v1";
 
@@ -32,7 +33,11 @@ export async function fetchDeskPage(
   label: string
 ) {
   const url = `${DESK_API_BASE}${path}?${new URLSearchParams(params)}`;
-  return fetchZohoWithRetry(url, token, { label, headers: deskHeaders() });
+  const result = await fetchZohoWithRetry(url, token, { label, headers: deskHeaders() });
+  // Task 610 — a long 429 (the org's daily Desk credits are used up) is never a page or a per-item failure:
+  // it stops whatever run is calling. Every Desk caller goes through here, so none can read it as empty.
+  if (result.rateLimited) throw new ZohoRateLimitedError(label, result.rateLimited);
+  return result;
 }
 
 // Paginates a Zoho Desk list endpoint (`{ data: [...] }` shape, `from`/`limit` params)
@@ -245,7 +250,8 @@ export async function enrichThreadContent(
         const detail = (await res.json()) as Record<string, unknown>;
         enriched.push({ ...raw, ...detail });
       }
-    } catch {
+    } catch (e) {
+      if (isZohoRateLimited(e)) throw e; // task 610 — never keep an empty body because Desk is out of credits
       enriched.push(raw);
     }
   }
@@ -264,10 +270,16 @@ export async function exportThreadsForTickets(
   let currentToken = token;
   let total = 0;
   const failedTicketIds: string[] = [];
+  let limited = false; // task 610
 
   for (let i = 0; i < ticketIds.length; i++) {
     const ticketId = String(ticketIds[i] ?? "");
     if (!ticketId) continue;
+    if (limited) {
+      failedTicketIds.push(ticketId);
+      cb.onProgress(i + 1, ticketIds.length, ticketId);
+      continue;
+    }
 
     try {
       const { items, token: listToken } = await fetchAllDeskPages(
@@ -290,6 +302,8 @@ export async function exportThreadsForTickets(
       cb.onProgress(i + 1, ticketIds.length, ticketId);
       cb.onBatch(enriched);
     } catch (e) {
+      // Task 610 — out of Desk credits: no further calls; this and every later ticket is reported failed.
+      if (isZohoRateLimited(e)) limited = true;
       failedTicketIds.push(ticketId);
       console.log(`[${label}] Giving up on ticket=${ticketId}:`, e instanceof Error ? e.message : e);
       cb.onProgress(i + 1, ticketIds.length, ticketId);
@@ -310,10 +324,16 @@ export async function exportCommentsForTickets(
   let currentToken = token;
   let total = 0;
   const failedTicketIds: string[] = [];
+  let limited = false; // task 610
 
   for (let i = 0; i < ticketIds.length; i++) {
     const ticketId = String(ticketIds[i] ?? "");
     if (!ticketId) continue;
+    if (limited) {
+      failedTicketIds.push(ticketId);
+      cb.onProgress(i + 1, ticketIds.length, ticketId);
+      continue;
+    }
 
     try {
       const { items, token: nextToken } = await fetchAllDeskPages(
@@ -328,6 +348,8 @@ export async function exportCommentsForTickets(
       cb.onProgress(i + 1, ticketIds.length, ticketId);
       cb.onBatch(withTicket);
     } catch (e) {
+      // Task 610 — out of Desk credits: no further calls; this and every later ticket is reported failed.
+      if (isZohoRateLimited(e)) limited = true;
       failedTicketIds.push(ticketId);
       console.log(`[${label}] Giving up on ticket=${ticketId}:`, e instanceof Error ? e.message : e);
       cb.onProgress(i + 1, ticketIds.length, ticketId);
@@ -361,10 +383,19 @@ export async function enrichTicketsWithCf(
   let currentToken = token;
   const enriched: Record<string, unknown>[] = [];
   const failedTicketIds: string[] = [];
+  let limited = false; // task 610
 
   for (let i = 0; i < stubs.length; i++) {
     const stub = stubs[i];
     const ticketId = String(stub.id ?? "");
+    if (limited && ticketId) {
+      failedTicketIds.push(ticketId);
+      cb?.onProgress?.(i + 1, stubs.length, ticketId);
+      const row = { ...stub, cf: null };
+      enriched.push(row);
+      cb?.onEnriched?.(row);
+      continue;
+    }
 
     if (!ticketId) {
       cb?.onProgress?.(i + 1, stubs.length, "");
@@ -401,6 +432,7 @@ export async function enrichTicketsWithCf(
       enriched.push(row);
       cb?.onEnriched?.(row);
     } catch (e) {
+      if (isZohoRateLimited(e)) limited = true; // task 610 — later stubs are reported failed without a call
       failedTicketIds.push(ticketId);
       console.log(`[${label}] Giving up on ticket=${ticketId}:`, e instanceof Error ? e.message : e);
       cb?.onProgress?.(i + 1, stubs.length, ticketId);
@@ -433,10 +465,19 @@ export async function enrichArticlesWithBody(
   let currentToken = token;
   const enriched: Record<string, unknown>[] = [];
   const failedArticleIds: string[] = [];
+  let limited = false; // task 610
 
   for (let i = 0; i < stubs.length; i++) {
     const stub = stubs[i];
     const articleId = String(stub.id ?? "");
+    if (limited && articleId) {
+      failedArticleIds.push(articleId);
+      cb?.onProgress?.(i + 1, stubs.length, articleId);
+      const row = { ...stub, answer: stub.answer ?? null };
+      enriched.push(row);
+      cb?.onEnriched?.(row);
+      continue;
+    }
 
     if (!articleId) {
       cb?.onProgress?.(i + 1, stubs.length, "");
@@ -472,6 +513,7 @@ export async function enrichArticlesWithBody(
       enriched.push(row);
       cb?.onEnriched?.(row);
     } catch (e) {
+      if (isZohoRateLimited(e)) limited = true; // task 610 — later stubs are reported failed without a call
       failedArticleIds.push(articleId);
       console.log(`[${label}] Giving up on article=${articleId}:`, e instanceof Error ? e.message : e);
       cb?.onProgress?.(i + 1, stubs.length, articleId);
