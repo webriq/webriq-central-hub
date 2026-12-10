@@ -5,7 +5,7 @@ import { validateSettingsPatch } from "./validate";
 
 // The exact shape the run gets BEFORE migration 232 (the 42703 retry reads only the original three columns): the run must still work.
 const before = { go_live_date: "2026-12-21", email_mode: "dry_run" as const, email_send_cap: 30 };
-assert.deepEqual(parseSettingsRow(before), { go_live_date: "2026-12-21", email_mode: "dry_run", email_send_cap: 30, ticket_pm_fallback: { mode: "all_pm", profileIds: [] } });
+assert.deepEqual(parseSettingsRow(before), { go_live_date: "2026-12-21", email_mode: "dry_run", email_send_cap: 30, ticket_pm_fallback: { mode: "all_pm", profileIds: [] }, email_recipients: "normal", email_only_to: [] }); // 614: before 240 = normal
 assert.equal(parseSettingsRow(before).go_live_date, "2026-12-21");
 assert.deepEqual(parseSettingsRow(null), DEFAULT_SETTINGS);
 assert.deepEqual(parseSettingsRow(undefined).ticket_pm_fallback, { mode: "all_pm", profileIds: [] });

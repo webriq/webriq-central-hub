@@ -34,8 +34,9 @@ export function buildEscalationEmail(items: readonly EscalationEmailItem[], appU
   return { subject, text, html };
 }
 
-/** Task 613: `test` = test mode (ESCALATION_EMAIL_TEST_TO): the email goes to `test.to`, marked with who it was for. */
-export async function sendEscalationEmail(to: string, items: readonly EscalationEmailItem[], test?: { to: string; fullName: string | null }): Promise<void> {
+/** Task 613/614: `test` = test mode (the env override or Settings "only these addresses"): ONE email, to every address in `test.to`,
+ *  marked with who it was meant for. */
+export async function sendEscalationEmail(to: string, items: readonly EscalationEmailItem[], test?: { to: readonly string[]; fullName: string | null }): Promise<void> {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://hub.webriq.com";
   const built = buildEscalationEmail(items, appUrl);
   const { subject, text, html } = test ? markTestEmail(built, testName(test.fullName, to), to) : built;

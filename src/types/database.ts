@@ -4952,10 +4952,11 @@ export interface Database {
         };
         Relationships: [];
       };
+      // email_recipients / email_only_to: migration 240 (task 614).
       escalation_settings: {
-        Row: { id: boolean; go_live_date: string | null; email_mode: "off" | "dry_run" | "live"; email_send_cap: number; ticket_pm_fallback: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids: string[]; updated_at: string; updated_by: string | null };
-        Insert: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; ticket_pm_fallback?: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids?: string[]; updated_at?: string; updated_by?: string | null };
-        Update: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; ticket_pm_fallback?: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids?: string[]; updated_at?: string; updated_by?: string | null };
+        Row: { id: boolean; go_live_date: string | null; email_mode: "off" | "dry_run" | "live"; email_send_cap: number; ticket_pm_fallback: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids: string[]; email_recipients: "normal" | "only"; email_only_to: string[]; updated_at: string; updated_by: string | null };
+        Insert: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; ticket_pm_fallback?: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids?: string[]; email_recipients?: "normal" | "only"; email_only_to?: string[]; updated_at?: string; updated_by?: string | null };
+        Update: { id?: boolean; go_live_date?: string | null; email_mode?: "off" | "dry_run" | "live"; email_send_cap?: number; ticket_pm_fallback?: "all_pm" | "none" | "named"; ticket_pm_fallback_profile_ids?: string[]; email_recipients?: "normal" | "only"; email_only_to?: string[]; updated_at?: string; updated_by?: string | null };
         Relationships: [];
       };
       // Task 596 — migration 235 (AI triage of incoming Desk email). WRITTEN, NOT APPLIED: code degrades on 42P01.

@@ -1,5 +1,6 @@
 // Task 524 — pure validation of the Settings PATCH bodies for escalation_rules and escalation_settings (the routes add the profile lookup).
 import { RISK_LEVELS, type RiskLevel } from "@/lib/scorecard/escalation";
+import { parseAddressList, type EmailRecipients } from "./email-test";
 import { RECIPIENT_ROLES, TICKET_PM_FALLBACK_MODES, type Channel, type EmailMode, type RecipientRole, type TicketPmFallbackMode } from "./plan";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -14,6 +15,8 @@ export type SettingsPatch = {
   go_live_date?: string | null; email_mode?: EmailMode; email_send_cap?: number;
   /** Task 592 (migration 232). */
   ticket_pm_fallback?: TicketPmFallbackMode; ticket_pm_fallback_profile_ids?: string[];
+  /** Task 614 (migration 240). */
+  email_recipients?: EmailRecipients; email_only_to?: string[];
 };
 
 const strings = (v: unknown): string[] | null => (Array.isArray(v) && v.every((x) => typeof x === "string") ? [...new Set(v as string[])] : null);
@@ -75,6 +78,17 @@ export function validateSettingsPatch(body: unknown): Result<SettingsPatch> {
     if (v.length > MAX_NAMED_PEOPLE) return { ok: false, error: `at most ${MAX_NAMED_PEOPLE} named people` };
     out.ticket_pm_fallback_profile_ids = [...new Set(v.map((id) => id.toLowerCase()))];
   }
+  if ("email_recipients" in b) {
+    if (b.email_recipients !== "normal" && b.email_recipients !== "only") return { ok: false, error: "email_recipients must be normal or only" };
+    out.email_recipients = b.email_recipients;
+  }
+  if ("email_only_to" in b) {
+    const v = parseAddressList(b.email_only_to);
+    if (!v.ok) return { ok: false, error: v.error };
+    out.email_only_to = v.list;
+  }
+  // Task 614: "only these addresses" needs at least one, sent with it (a partial patch can't rely on the stored list).
+  if (out.email_recipients === "only" && !out.email_only_to?.length) return { ok: false, error: "Add at least one email address, or choose the normal recipients" };
   if (out.ticket_pm_fallback === "named" && out.ticket_pm_fallback_profile_ids?.length === 0) return { ok: false, error: "Pick at least one person, or choose All PMs or Nobody" };
   if (Object.keys(out).length === 0) return { ok: false, error: "nothing to change" };
   return { ok: true, value: out };

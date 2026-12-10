@@ -3,7 +3,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope } from "@/lib/test-data";
 import { createNotification } from "@/lib/notifications";
 import { sendEscalationEmail } from "@/lib/email/escalation-email";
-import { emailLogDetail, parseTestTo, TEST_TO_ENV } from "./email-test";
+import { emailLogDetail, parseTestTo, resolveRedirect, sendErrorForConsole, TEST_TO_ENV } from "./email-test";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import {
@@ -21,7 +21,7 @@ import {
   type AlertEvent, type Channel, type Directory, type EmailMode, type Rule, type TicketPmFallback,
 } from "./plan";
 import { levelForKind, withKindFallback } from "@/lib/desk/ticket-kind";
-import { DEFAULT_SETTINGS, parseSettingsRow, SETTINGS_COLS, SETTINGS_COLS_LEGACY, type Settings } from "./settings";
+import { DEFAULT_SETTINGS, parseSettingsRow, SETTINGS_COLS, SETTINGS_COLS_240, SETTINGS_COLS_LEGACY, type Settings } from "./settings";
 
 // Task 524 — the escalation run (spec D10, R10, R15). Server-only: reads team-wide with adminClient (a cron service job, no session), writes
 // only tasks/inbox.risk_level, escalation_log and notifications. Test data is INCLUDED but only Test Users hear about it, in-app only (R15).
@@ -35,8 +35,9 @@ export type RunSummary = {
   raised: { level: RiskLevel; entityType: "task" | "inbox"; id: string; from: RiskLevel | null }[];
   changed: number;
   inApp: number;
-  /** test_to (task 613): ESCALATION_EMAIL_TEST_TO is set to a valid address, so any email sent goes to it instead (never the address itself). */
-  email: { mode: EmailMode; action: string; recipients: number; test_to: boolean };
+  /** test_to (task 613/614): emails are redirected (the env override, or Settings "only these addresses"); test_source says which.
+   *  Never the addresses themselves. */
+  email: { mode: EmailMode; action: string; recipients: number; test_to: boolean; test_source?: "env" | "settings" | null };
   noRecipients: { level: RiskLevel; entityType: "task" | "inbox"; id: string }[];
   /** Task 583: the deployed All hands business-hours switch (NEXT_PUBLIC_ALL_HANDS_BUSINESS_HOURS_ONLY), on every result. */
   allHandsBusinessHoursOnly: boolean;
@@ -70,7 +71,9 @@ const LEVEL_TITLE: Record<RiskLevel, string> = { stale: "Stale", high_risk: "Hig
 async function loadSettings(): Promise<Settings | null> {
   // Task 592: migration 232's columns may not exist yet (42703): read the original three and use the default fallback (all_pm).
   // 42703 on the ORIGINAL columns still means migration 228 is missing (skip, as before).
-  let { data, error } = await adminClient.from("escalation_settings").select(SETTINGS_COLS).maybeSingle();
+  // Task 614: migration 240's columns (email_recipients / email_only_to) may not exist yet either: then 'normal' recipients.
+  let { data, error } = await adminClient.from("escalation_settings").select(SETTINGS_COLS_240).maybeSingle();
+  if (error && error.code === "42703") ({ data, error } = await adminClient.from("escalation_settings").select(SETTINGS_COLS).maybeSingle());
   if (error && error.code === "42703") ({ data, error } = await adminClient.from("escalation_settings").select(SETTINGS_COLS_LEGACY).maybeSingle());
   if (error) {
     if (["42P01", "PGRST205", "42703"].includes(error.code ?? "")) return null;
@@ -305,7 +308,7 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
   const now = opts.now ?? new Date();
   const summary: RunSummary = {
     scope: opts.scope, dryRun: opts.dryRun, evaluated: 0, raised: [], changed: 0, inApp: 0,
-    email: { mode: "off", action: "none", recipients: 0, test_to: false }, noRecipients: [], allHandsBusinessHoursOnly: ALL_HANDS_BUSINESS_HOURS_ONLY,
+    email: { mode: "off", action: "none", recipients: 0, test_to: false, test_source: null }, noRecipients: [], allHandsBusinessHoursOnly: ALL_HANDS_BUSINESS_HOURS_ONLY,
   };
   try {
     const settings = await loadSettings();
@@ -314,7 +317,11 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
     // Task 613 — test mode: read once per run. Set but not a valid address = normal behaviour, with one warning (never the value in the log).
     const testTo = parseTestTo(process.env[TEST_TO_ENV]);
     if (testTo.invalid) console.warn(`[escalation] ${TEST_TO_ENV} is set but is not a valid email address: test mode is OFF, emails go to the real recipients.`);
-    summary.email.test_to = !!testTo.to;
+    // Task 614 — the effective redirect: the env override wins, then Settings "only these addresses", else the normal recipients.
+    const redirect = resolveRedirect(testTo, settings);
+    const redirectTo = redirect?.to ?? null;
+    summary.email.test_to = !!redirect;
+    summary.email.test_source = redirect?.source ?? null;
     if (!settings.go_live_date) return { ...summary, skipped: "escalation is off (no go-live date)" };
     const today = manilaDate(now.toISOString());
     if (opts.scope === "daily" && !isBusinessDay(now, await loadHolidaySet(today, today))) return { ...summary, skipped: "not a business day" };
@@ -372,7 +379,7 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
     const resolved = candidate.map((e) => (e.isTest ? { ...e, recipients: e.recipients.filter((r) => testers.has(r)) } : e));
     const emails = settings.email_mode === "off" ? new Map<string, string>() : await emailsFor(new Set(planDelivery(resolved).email.keys()));
     // Task 613: the names for "[TEST for <name>]", only when test mode would send. A failed read uses each person's email instead.
-    const names = testTo.to && settings.email_mode === "live" ? await fullNames(new Set(emails.keys())) : new Map<string, string | null>();
+    const names = redirect && settings.email_mode === "live" ? await fullNames(new Set(emails.keys())) : new Map<string, string | null>();
 
     // 2. Write the new levels (conditional on the old value, so two overlapping runs never alert the same raise twice).
     const won = new Set<string>();
@@ -419,7 +426,7 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
       const plan = planDelivery(final);
       const emailTargets = [...plan.email].filter(([id]) => emails.has(id));
       const action = emailAction(settings.email_mode, emailTargets.length, settings.email_send_cap);
-      summary.email = { mode: settings.email_mode, action, recipients: emailTargets.length, test_to: !!testTo.to };
+      summary.email = { mode: settings.email_mode, action, recipients: emailTargets.length, test_to: !!redirect, test_source: redirect?.source ?? null };
       summary.inApp = plan.inApp.length;
       if (opts.dryRun) return summary;
 
@@ -455,16 +462,17 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
           const batch = emailTargets.slice(i, i + 5);
           // Task 613: in test mode each email still goes out once per original recipient, to the test address, marked with who it was for.
           const res = await Promise.allSettled(batch.map(([id, evs]) => sendEscalationEmail(emails.get(id)!, evs.map((x) => ({ title: x.title, level: x.level, digest: x.digest, href: x.href })),
-            testTo.to ? { to: testTo.to, fullName: names.get(id) ?? null } : undefined)));
+            redirectTo ? { to: redirectTo, fullName: names.get(id) ?? null } : undefined)));
           res.forEach((r, idx) => {
-            if (r.status === "rejected") console.error(`[escalation] email to ${batch[idx][0]} failed:`, r.reason);
+            // Task 613 QA fix: in test mode only a scrubbed message reaches the console, never the error object (it carries the addresses).
+            if (r.status === "rejected") console.error(`[escalation] email to ${batch[idx][0]} failed:`, sendErrorForConsole(r.reason, redirectTo));
             // The log keeps the REAL recipient and test_to; the test address is never stored (scrubbed from errors too).
             logs.push({ ...base, kind: "email", status: r.status === "fulfilled" ? "ok" : "failed", recipient_ids: [batch[idx][0]], channels: ["email"], dry_run: false,
-              detail: emailLogDetail(batch[idx][1].length, testTo.to, r.status === "rejected" ? String(r.reason?.message ?? r.reason) : undefined) });
+              detail: emailLogDetail(batch[idx][1].length, redirectTo, r.status === "rejected" ? String(r.reason?.message ?? r.reason) : undefined) });
           });
         }
       } else if (action === "dry_run") {
-        for (const [id, evs] of emailTargets) logs.push({ ...base, kind: "email", recipient_ids: [id], channels: ["email"], dry_run: true, detail: emailLogDetail(evs.length, testTo.to) });
+        for (const [id, evs] of emailTargets) logs.push({ ...base, kind: "email", recipient_ids: [id], channels: ["email"], dry_run: true, detail: emailLogDetail(evs.length, redirectTo) });
       } else if (action === "cap_exceeded") {
         logs.push({ ...base, kind: "cap_exceeded", dry_run: false, detail: { recipients: emailTargets.length, cap: settings.email_send_cap } });
       }

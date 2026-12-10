@@ -18,9 +18,49 @@ export function parseTestTo(raw: string | undefined | null): TestTo {
   return EMAIL_RE.test(v) ? { to: v, invalid: false } : { to: null, invalid: true };
 }
 
-/** The address one escalation email goes to: the test address in test mode, else the recipient's own. */
-export function emailAddressee(realEmail: string, testTo: string | null): string {
-  return testTo ?? realEmail;
+// Task 614 — Settings › Escalation "Send to: only these addresses" (escalation_settings.email_recipients = 'only', email_only_to).
+export const MAX_ONLY_TO = 5;
+export type EmailRecipients = "normal" | "only";
+
+/** The typed list (a comma / semicolon / newline separated string, or an array): trimmed, blanks dropped, duplicates (any case) dropped.
+ *  Refused when an entry isn't an address or there are more than MAX_ONLY_TO. An empty list is ok here (the caller decides). */
+export function parseAddressList(input: unknown): { ok: true; list: string[] } | { ok: false; error: string } {
+  const parts = typeof input === "string" ? input.split(/[,;\n]/) : Array.isArray(input) && input.every((x) => typeof x === "string") ? (input as string[]) : null;
+  if (!parts) return { ok: false, error: "email_only_to must be a list of email addresses" };
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const raw of parts) {
+    const v = raw.trim();
+    if (!v) continue;
+    if (!EMAIL_RE.test(v)) return { ok: false, error: `"${v.slice(0, 80)}" is not an email address` };
+    if (seen.has(v.toLowerCase())) continue;
+    seen.add(v.toLowerCase());
+    list.push(v);
+  }
+  if (list.length > MAX_ONLY_TO) return { ok: false, error: `Up to ${MAX_ONLY_TO} addresses` };
+  return { ok: true, list };
+}
+
+export type Redirect = { to: string[]; source: "env" | "settings" } | null;
+
+/**
+ * Task 614 — where escalation emails go. 1. ESCALATION_EMAIL_TEST_TO, when valid: it wins (an emergency override). 2. Settings "only these
+ * addresses" with at least one valid address. 3. null = the normal recipients. A stored list is re-checked (invalid entries dropped).
+ */
+export function resolveRedirect(env: TestTo, settings: { email_recipients?: EmailRecipients | null; email_only_to?: readonly string[] | null }): Redirect {
+  if (env.to) return { to: [env.to], source: "env" };
+  if (settings.email_recipients === "only") {
+    const list = (settings.email_only_to ?? []).map((x) => x.trim()).filter((x) => EMAIL_RE.test(x)).slice(0, MAX_ONLY_TO);
+    if (list.length) return { to: list, source: "settings" };
+  }
+  return null;
+}
+
+/** The address(es) one escalation email goes to: the redirect list in test mode, else the recipient's own. */
+export function emailAddressee(realEmail: string, redirect: string | readonly string[] | null): string[] {
+  if (redirect === null) return [realEmail];
+  const list = typeof redirect === "string" ? [redirect] : [...redirect];
+  return list.length ? list : [realEmail];
 }
 
 export type EmailBody = { subject: string; text: string; html: string };
@@ -44,18 +84,28 @@ export function markTestEmail(email: EmailBody, name: string, realEmail: string)
   };
 }
 
-/** A send error as stored in escalation_log: the test address (SMTP errors often quote the recipient) is replaced, never stored. */
-export function scrubTestTo(message: string, testTo: string | null): string {
-  if (!testTo) return message;
-  return message.replace(new RegExp(testTo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[test address]");
+const asList = (to: string | readonly string[] | null | undefined): string[] => (to == null ? [] : typeof to === "string" ? [to] : [...to]);
+const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A send error as logged or stored: every redirect address (SMTP errors often quote the recipient) is replaced, any case. Never stored. */
+export function scrubTestTo(message: string, to: string | readonly string[] | null): string {
+  return asList(to).reduce((m, a) => (a ? m.replace(new RegExp(reEsc(a), "gi"), "[test address]") : m), message);
 }
 
-/** detail of one email log row: item count, test_to, and a scrubbed error. Never the test address. */
-export function emailLogDetail(items: number, testTo: string | null, error?: string): Record<string, unknown> {
-  return { items, test_to: !!testTo, ...(error !== undefined ? { error: scrubTestTo(error, testTo) } : {}) };
+/** Task 613 QA fix — the console line for a failed send. In test mode only a scrubbed message, never the error object (nodemailer's
+ *  .rejected / .response carry the redirect addresses); otherwise the error as before. */
+export function sendErrorForConsole(reason: unknown, to: string | readonly string[] | null): unknown {
+  if (!asList(to).length) return reason;
+  const msg = reason instanceof Error ? reason.message : typeof reason === "object" && reason && "message" in reason ? String((reason as { message: unknown }).message) : String(reason);
+  return scrubTestTo(msg, to);
 }
 
-/** Settings › Escalation notice; null when test mode is off. */
+/** detail of one email log row: item count, test_to, and a scrubbed error. Never the redirect addresses. */
+export function emailLogDetail(items: number, to: string | readonly string[] | null, error?: string): Record<string, unknown> {
+  return { items, test_to: asList(to).length > 0, ...(error !== undefined ? { error: scrubTestTo(error, to) } : {}) };
+}
+
+/** Settings › Escalation notice for the env override; null when it is off. */
 export function testModeNotice(testTo: string | null): string | null {
   return testTo ? `Test mode: all escalation emails go to ${testTo} instead of the real recipients.` : null;
 }
