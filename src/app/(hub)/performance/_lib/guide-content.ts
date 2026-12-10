@@ -6,6 +6,8 @@
 import { MEASURES, MINIMUM_SCORE, PROVISIONAL_BUSINESS_DAYS, SCORECARD_CACHE_SECONDS, TARGET_SCORE, WATCH_SCORE } from "@/lib/scorecard/score";
 import { ESCALATION_DATA_USED, ESCALATION_RULES } from "@/lib/scorecard/escalation";
 import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
+import { DEFAULT_THRESHOLD, MOOD_LABEL, REASON_LABEL } from "@/lib/desk/triage";
+import { KIND_LABEL, TICKET_KINDS } from "@/lib/desk/ticket-kind";
 
 export type GuideStep = { text: string; image: string | null };
 export type GuideWalkthrough = { id: string; title: string; summary?: string; steps: readonly GuideStep[] };
@@ -34,6 +36,36 @@ function scoreSteps(): GuideStep[] {
     },
   ];
 }
+
+// Task 611 — Desk ticket types (594), AI triage (596/606/609) and the daily triage digest (603). The rules come from the triage code:
+// routeTriage (what Live does), neverHiddenBecause (Misdirected and staff senders), moodNeedsAlert (the mood alert) and DEFAULT_THRESHOLD.
+const kinds = TICKET_KINDS.map((k) => KIND_LABEL[k]).join(", ");
+export const DESK_TICKET_STEPS: readonly GuideStep[] = [
+  {
+    text: `Mark a ticket's type. Every ticket in the Desk inbox has a Type control, on its row and on the ticket page: Request, or one of the kinds that are not a ticket (${kinds}). Anyone who can change a ticket's status can set it. A ticket marked as not a ticket is left out of SLA, On-time, escalation and the monthly spot-check draw. It stays in the Desk and is not deleted, and setting the type back to Request undoes it.`,
+    image: "desk-tickets.type",
+  },
+  {
+    text: "The Filtered view, in the inbox's status list, shows every ticket marked as not a ticket, whether a person or the AI tagged it. The Type filter narrows any view to Requests only or to one kind. If you find a real request in Filtered, set its type back to Request.",
+    image: "desk-tickets.filtered",
+  },
+  {
+    text: `AI triage. Every new ticket, by email or from StackShift, is read by AI when it arrives. It decides whether it's a ticket or not (and which kind), suggests a severity and reads the client's mood, each with a quote from the message. Admins choose the mode in Settings › Desk triage: Off, Dry run (the answer is only recorded; nothing changes) or Live. In Live, a ticket gets the AI's severity as its priority. When the AI is at least as sure as the threshold (${DEFAULT_THRESHOLD}% unless an admin changes it) that something is not a ticket, it is tagged with its kind and the sender gets no "ticket created" email. Two cases are never hidden and stay normal tickets: when the AI says ${REASON_LABEL.misdirected}, and when the sender is WebriQ staff. If the AI is unsure, fails or doesn't answer in time, the message stays a normal ticket, as it did before triage. The ticket page shows the AI's call, how sure it was and the words it went on.`,
+    image: "desk-tickets.triage",
+  },
+  {
+    text: `Mood chips. When the client's mood isn't neutral, the inbox row shows a chip: "${MOOD_LABEL.IRATE} client", "${MOOD_LABEL.FRUSTRATED} client" or "${MOOD_LABEL.SATISFIED} client". In Live, the PMs on the customer's projects are alerted when a client is ${MOOD_LABEL.IRATE}, or ${MOOD_LABEL.FRUSTRATED} on a High or Critical ticket. If the mood is wrong, open the ticket and pick the right one under AI triage (Client mood). The ticket then shows what the AI said next to your correction.`,
+    image: "desk-tickets.mood",
+  },
+  {
+    text: "The AI verdicts view, in the inbox's status list, shows the tickets the AI said are not a ticket and the ones it was unsure about. Open each one: if it's a real request, set its type to Request; if it isn't a ticket, pick its kind. The AI reads a ticket only once, when it arrives, so it never changes your choice back.",
+    image: "desk-tickets.ai-verdicts",
+  },
+  {
+    text: `The AI triage digest arrives in the bell for admins and PMs at 08:00 Manila, Monday to Friday, and by email too when the escalation email mode is Live. It covers everything since the last digest (Monday's covers the weekend) and opens the AI verdicts view. Review two sections first: "Kept as tickets (AI said not a ticket)", the ${REASON_LABEL.misdirected} calls and staff senders, and "AI unsure", the calls under the threshold; set the type where it's wrong. "Hidden as not a ticket": skim it for real requests. "Corrected by staff": mistakes already fixed, for the record. "Mood alerts sent": check that the PMs have followed up. In Dry run, "Hidden as not a ticket" reads "Would have been hidden" and "Kept as tickets" reads "Would be kept".`,
+    image: "desk-tickets.digest",
+  },
+];
 
 export const GUIDE: readonly GuideWalkthrough[] = [
   {
@@ -87,6 +119,11 @@ export const GUIDE: readonly GuideWalkthrough[] = [
     ],
   },
   {
+    id: "desk-tickets", title: "Desk tickets: not a ticket, AI triage and mood",
+    summary: `Only real requests count. Mail that isn't a ticket (${kinds}) is tagged so it doesn't count against SLA, and AI helps sort new tickets as they arrive.`,
+    steps: DESK_TICKET_STEPS,
+  },
+  {
     id: "spot-check", title: "Review a spot-check", summary: "Each month the Hub draws a sample of last month's closed work. Each item is reviewed by a PM or admin who isn't on that project.",
     steps: [
       { text: "Open Team Performance › Spot-checks. The top shows how many items are reviewed and passing, and the due date. Items not reviewed by the due date count as failed.", image: "spot-check.list" },
@@ -111,9 +148,9 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "checklists", title: "Daily, weekly and monthly checklists",
     steps: [
-      { text: "Every day (PMs, about 10 minutes): act on your High risk and Critical items before they go Overdue, give on-hold items a reason, decide deadline changes on other PMs' projects, oldest first, and record any missing client outcomes.", image: null },
+      { text: "Every day (PMs, about 10 minutes): act on your High risk and Critical items before they go Overdue, give on-hold items a reason, decide deadline changes on other PMs' projects, oldest first, and record any missing client outcomes. Check the 08:00 AI triage digest and correct any wrong AI call.", image: null },
       { text: "Every day (admins, about 5 minutes): check the score band and anything new under Needs attention, and decide deadline changes on items with no project.", image: null },
-      { text: "Every week: look for anything sitting at Overdue or marked \"No one to notify\", and nudge any decision pending for more than a week.", image: null },
+      { text: "Every week: look for anything sitting at Overdue or marked \"No one to notify\", and nudge any decision pending for more than a week. Admins: look through the Desk inbox's Filtered view for real requests tagged by mistake.", image: null },
       { text: "Every month (from the 1st): review your spot-check items within 8 business days of the draw, and get improvements verified by someone else.", image: null },
       { text: "Every quarter: check that pending exceptions are decided before the quarter freezes, then look at Quarter history for the measures that lost points.", image: null },
     ],

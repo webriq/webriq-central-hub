@@ -2,18 +2,63 @@
 import assert from "node:assert/strict";
 import { MEASURES, MINIMUM_SCORE, SCORECARD_CACHE_SECONDS, TARGET_SCORE, WATCH_SCORE, PROVISIONAL_BUSINESS_DAYS } from "@/lib/scorecard/score";
 import { ESCALATION_DATA_USED, ESCALATION_RULES } from "@/lib/scorecard/escalation";
-import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
-import { GUIDE, IMAGE_KEY_RE, guideImageKeys, guideProblems, imagePath, stepAlt, type GuideWalkthrough } from "./guide-content";
+import { MEASURE_COPY, MEASURE_TARGET_TEXT, NON_TICKET_TEXT } from "./measure-copy";
+import { ONTIME_COUNTS_TICKETS } from "@/lib/scorecard/ontime";
+import { DEFAULT_THRESHOLD, MOOD_LABEL, REASON_LABEL } from "@/lib/desk/triage";
+import { KIND_LABEL, TICKET_KINDS } from "@/lib/desk/ticket-kind";
+import { DESK_TICKET_STEPS, GUIDE, IMAGE_KEY_RE, guideImageKeys, guideProblems, imagePath, stepAlt, type GuideWalkthrough } from "./guide-content";
 
 let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", name); };
 const w = (o: Partial<GuideWalkthrough> = {}): GuideWalkthrough => ({ id: "a", title: "A", steps: [{ text: "x", image: "a.one" }], ...o });
 
 ok("the shipped content is valid", () => { assert.deepEqual(guideProblems(GUIDE), []); });
-ok("the 12 walkthroughs are present, in order", () => {
-  assert.equal(GUIDE.length, 12);
+ok("the 13 walkthroughs are present, in order", () => {
+  assert.equal(GUIDE.length, 13);
   assert.equal(GUIDE[0].title, "Open Team Performance");
-  assert.equal(GUIDE[11].title, "Daily, weekly and monthly checklists");
+  assert.equal(GUIDE[12].title, "Daily, weekly and monthly checklists");
+});
+ok("task 611: the desk-tickets walkthrough sits right after the Escalations page, one screenshot key per step", () => {
+  const i = GUIDE.findIndex((x) => x.id === "escalations-page");
+  const d = GUIDE[i + 1];
+  assert.equal(d.id, "desk-tickets");
+  assert.equal(d.title, "Desk tickets: not a ticket, AI triage and mood");
+  assert.equal(d.steps, DESK_TICKET_STEPS);
+  assert.deepEqual(d.steps.map((s) => s.image), [
+    "desk-tickets.type", "desk-tickets.filtered", "desk-tickets.triage", "desk-tickets.mood", "desk-tickets.ai-verdicts", "desk-tickets.digest",
+  ]);
+  for (const k of d.steps.map((s) => s.image!)) assert.ok(guideImageKeys().includes(k), k);
+});
+ok("task 611: the steps follow the triage code (kinds, threshold, never hidden, fail-open, mood alert)", () => {
+  const [type, filtered, triage, mood, verdicts, digest] = DESK_TICKET_STEPS.map((s) => s.text);
+  for (const k of TICKET_KINDS) assert.ok(type.includes(KIND_LABEL[k]), k);
+  assert.ok(type.includes("SLA, On-time, escalation and the monthly spot-check draw") && type.includes("not deleted") && type.includes("back to Request"));
+  assert.ok(filtered.includes("Filtered view") && filtered.includes("Type filter"));
+  for (const m of ["Off", "Dry run", "Live"]) assert.ok(triage.includes(m), m);
+  assert.ok(triage.includes(`${DEFAULT_THRESHOLD}%`), "threshold from the constant");
+  assert.ok(triage.includes(`when the AI says ${REASON_LABEL.misdirected}`) && triage.includes("sender is WebriQ staff"), "neverHiddenBecause");
+  assert.ok(triage.includes("doesn't answer in time") && triage.includes("stays a normal ticket"), "fail-open (AS_TODAY)");
+  assert.ok(triage.includes("severity as its priority") && triage.includes('no "ticket created" email'), "routeTriage in Live");
+  assert.ok(triage.includes("email or from StackShift"));
+  assert.ok(mood.includes(`"${MOOD_LABEL.IRATE} client"`) && mood.includes(`${MOOD_LABEL.FRUSTRATED} on a High or Critical ticket`), "moodNeedsAlert");
+  assert.ok(mood.includes("Client mood"));
+  assert.ok(verdicts.includes("AI verdicts view") && verdicts.includes("set its type to Request"));
+  assert.ok(digest.includes("08:00 Manila") && digest.includes("Monday to Friday"));
+  for (const sec of ["Kept as tickets (AI said not a ticket)", "AI unsure", "Hidden as not a ticket", "Corrected by staff", "Mood alerts sent"]) assert.ok(digest.includes(sec), sec);
+  assert.ok(digest.indexOf("Review two sections first") < digest.indexOf("Hidden as not a ticket"), "review Kept and Unsure first");
+  const all = DESK_TICKET_STEPS.map((s) => s.text).join(" ");
+  assert.equal(/Allen|Claude|Haiku|Sonnet|Opus|GPT|OpenRouter/i.test(all), false, "no names or model names");
+});
+ok("task 611: SLA (and On-time when it counts tickets) leaves out non-tickets", () => {
+  for (const k of TICKET_KINDS) assert.ok(NON_TICKET_TEXT.includes(KIND_LABEL[k]), k);
+  assert.ok(MEASURE_COPY.sla.dataUsed.includes(`Not counted: deleted tickets, ${NON_TICKET_TEXT} and test customers.`));
+  assert.equal(MEASURE_COPY.ontime.dataUsed.includes(NON_TICKET_TEXT), ONTIME_COUNTS_TICKETS);
+});
+ok("task 611: checklists add the daily digest check and the weekly Filtered look", () => {
+  const steps = GUIDE.find((x) => x.id === "checklists")!.steps;
+  assert.ok(steps[0].text.includes("08:00 AI triage digest"));
+  assert.ok(steps[2].text.includes("Filtered view"));
+  assert.ok(steps.every((s) => s.image === null));
 });
 ok("task 588: the score walkthrough sits right after the overview, text only", () => {
   const i = GUIDE.findIndex((x) => x.id === "overview");

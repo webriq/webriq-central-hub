@@ -1,6 +1,7 @@
 import type { MeasureKey } from "@/lib/scorecard/score";
 import { ONTIME_COUNTS_PROGRAMME_DELIVERABLES, ONTIME_COUNTS_TICKETS } from "@/lib/scorecard/ontime";
 import { SLA_CLOCK_TEXT } from "@/lib/scorecard/sla-deadline";
+import { KIND_LABEL, TICKET_KINDS } from "@/lib/desk/ticket-kind";
 
 // Task 530 (shared with 526) — the plain-language copy for each Team Performance measure. One source for the rules page
 // (/performance/rules) and the "Counts" / "Not held against us" panels on each measure page. Wording is the approved prototype's
@@ -31,6 +32,11 @@ export const MEASURE_TARGET_TEXT: Readonly<Record<MeasureKey, string>> = {
   improve: "3 verified a quarter",
 };
 
+// Task 611 — 594's non-tickets are left out of SLA, On-time (when it counts tickets), escalation and the spot-check draw. The kinds come
+// from ticket-kind.ts so a new kind shows up here too.
+const kindList = TICKET_KINDS.map((k) => KIND_LABEL[k]);
+export const NON_TICKET_TEXT = `tickets marked as not a ticket (${kindList.slice(0, -1).join(", ")} or ${kindList[kindList.length - 1]})`;
+
 export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
   ontime: {
     counts: ONTIME_COUNTS_TICKETS ? "Work reaches Ready for QA (or a later step), or a ticket is closed, by the date we committed to." : "Work reaches Ready for QA (or a later step) by the date we committed to. Desk tickets are scored in SLA.",
@@ -40,7 +46,7 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     howPoints:
       "The target is 90% of the items due this quarter. Points are 30 × the on-time items ÷ the target, up to 30. For example, 16 on time out of 20 due: the target is 18.0, so 16 ÷ 18.0 gives 26.7 of 30.",
     dataUsed:
-      `A task's due date and original due date (tasks.due_date, baseline_due_date) and approved deadline changes (deadline_changes). Delivery is the first move into a delivery status in its history (status_events): Ready for QA or any later step (Testing completed, For client approval, Ready to merge, Post-live QA, Closed, Done) for a task${ONTIME_COUNTS_TICKETS ? ", Closed for a ticket" : ""} (tasks.completed_on is a fallback). ${ONTIME_COUNTS_PROGRAMME_DELIVERABLES ? "Programme deliverables (Done) and the" : "Programme deliverables are not counted for now (their statuses are not kept up). The"} Phase 1 date for programme checklists (project_phases) counts once the kickoff is confirmed (projects.kickoff_confirmed_at); ${ONTIME_COUNTS_TICKETS ? "Desk tickets count at their SLA resolution deadline (inbox)." : "Desk tickets are not counted here, because SLA scores them."} Not counted: cancelled items and test projects.${ONTIME_COUNTS_TICKETS ? " December 2026 trial only: a ticket closed later than its last reply from us is judged at that last reply, because Team Performance was new." : ""}`,
+      `A task's due date and original due date (tasks.due_date, baseline_due_date) and approved deadline changes (deadline_changes). Delivery is the first move into a delivery status in its history (status_events): Ready for QA or any later step (Testing completed, For client approval, Ready to merge, Post-live QA, Closed, Done) for a task${ONTIME_COUNTS_TICKETS ? ", Closed for a ticket" : ""} (tasks.completed_on is a fallback). ${ONTIME_COUNTS_PROGRAMME_DELIVERABLES ? "Programme deliverables (Done) and the" : "Programme deliverables are not counted for now (their statuses are not kept up). The"} Phase 1 date for programme checklists (project_phases) counts once the kickoff is confirmed (projects.kickoff_confirmed_at); ${ONTIME_COUNTS_TICKETS ? "Desk tickets count at their SLA resolution deadline (inbox)." : "Desk tickets are not counted here, because SLA scores them."} Not counted: cancelled items${ONTIME_COUNTS_TICKETS ? `, ${NON_TICKET_TEXT}` : ""} and test projects.${ONTIME_COUNTS_TICKETS ? " December 2026 trial only: a ticket closed later than its last reply from us is judged at that last reply, because Team Performance was new." : ""}`,
   },
   sla: {
     counts: "We meet both the response time and the resolution time.",
@@ -49,7 +55,7 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     example: "A ticket is paused 2 days while we wait for the client's login details.",
     howPoints: "The target is 95% of the tickets closed this quarter. Points are 20 × the tickets within SLA ÷ the target, up to 20.",
     dataUsed:
-      `For each Desk ticket: its created time, priority, status and first response time (inbox.created_at, priority, status, first_response_at, with resolved_at / updated_at as a fallback), hold reasons and reopen history (status_events), the SLA policy for its priority (sla_policies) and HR holidays (hr_holidays). ${SLA_CLOCK_TEXT} Not counted: deleted tickets and test customers. December 2026 trial only: a ticket closed later than its last reply from us is judged at that last reply, because Team Performance was new.`,
+      `For each Desk ticket: its created time, priority, status and first response time (inbox.created_at, priority, status, first_response_at, with resolved_at / updated_at as a fallback), hold reasons and reopen history (status_events), the SLA policy for its priority (sla_policies) and HR holidays (hr_holidays). ${SLA_CLOCK_TEXT} Not counted: deleted tickets, ${NON_TICKET_TEXT} and test customers. December 2026 trial only: a ticket closed later than its last reply from us is judged at that last reply, because Team Performance was new.`,
   },
   firstpass: {
     counts: "The client accepts the work without a major correction.",
