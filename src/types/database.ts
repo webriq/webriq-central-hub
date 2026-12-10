@@ -953,6 +953,54 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Task 662 (migration 241): own contact details (self + HR managers read).
+      profile_private_details: {
+        Row: {
+          profile_id: string;
+          mobile_phone: string | null;
+          secondary_email: string | null;
+          birthdate: string | null;
+          address: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          profile_id: string;
+          mobile_phone?: string | null;
+          secondary_email?: string | null;
+          birthdate?: string | null;
+          address?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          mobile_phone?: string | null;
+          secondary_email?: string | null;
+          birthdate?: string | null;
+          address?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      // Task 661 (migration 240): (leave, task/ticket) pairs the "Work to reassign" alert already reported.
+      hr_leave_work_alerts: {
+        Row: {
+          leave_request_id: string;
+          item_kind: "task" | "ticket";
+          item_id: string;
+          alert_kind: "ahead" | "day_of";
+          sent_on: string;
+        };
+        Insert: {
+          leave_request_id: string;
+          item_kind: "task" | "ticket";
+          item_id: string;
+          alert_kind: "ahead" | "day_of";
+          sent_on: string;
+        };
+        Update: {
+          sent_on?: string;
+        };
+        Relationships: [];
+      };
       customers: {
         Row: {
           id: string;

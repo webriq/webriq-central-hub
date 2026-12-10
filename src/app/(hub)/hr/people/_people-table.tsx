@@ -15,6 +15,7 @@ import { btn, cellClass, fieldClass, tableHeadClass } from "../_components/ui";
 import { ManagerSelect, type ManagerOption } from "./_manager-select";
 import { AllotmentOverrideModal } from "./_allotment-override-modal";
 import { OpeningUsedModal } from "./_opening-used-modal";
+import { ContactDetailsModal } from "./_contact-details-modal";
 
 export function PeopleTable({ employees, adminIds, types, currentPeriods, adjustments, overrides }: {
   employees: EmployeeRow[];
@@ -30,6 +31,7 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<EmployeeRow | null>(null);
   const [allotting, setAllotting] = useState<EmployeeRow | null>(null);
+  const [contact, setContact] = useState<EmployeeRow | null>(null);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const shown = useMemo(() => {
@@ -93,7 +95,7 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
                   <th className={tableHeadClass}>Reporting to</th>
                   <th className={`${tableHeadClass} w-44`}>Start date</th>
                   <th className={tableHeadClass}>Used before the Hub</th>
-                  <th className={`${tableHeadClass} w-56`}><span className="sr-only">Actions</span></th>
+                  <th className={`${tableHeadClass} w-72`}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -122,6 +124,7 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
                     </td>
                     <td className={`${cellClass} font-mono text-[11px] text-[#5F6A88]`}>{usedSummary(e.id) || "—"}</td>
                     <td className={`${cellClass} whitespace-nowrap text-right`}>
+                      <button type="button" className={`${btn.ghost} ${btn.sm} mr-2`} onClick={() => setContact(e)}>Contact</button>
                       <button type="button" className={`${btn.ghost} ${btn.sm} mr-2`} onClick={() => setAllotting(e)} disabled={!currentPeriods.length}>Allotments</button>
                       <button type="button" className={`${btn.ghost} ${btn.sm} whitespace-nowrap`} onClick={() => setEditing(e)} disabled={!currentPeriods.length}>Edit used days</button>
                     </td>
@@ -136,6 +139,7 @@ export function PeopleTable({ employees, adminIds, types, currentPeriods, adjust
       </Panel>
       {!currentPeriods.length && <p className="text-[12px] text-[#5F6A88]">Set an allotment for the current period on Leave credits to set allotments or used days.</p>}
 
+      {contact && <ContactDetailsModal key={contact.id} employee={contact} onClose={() => setContact(null)} />}
       {allotting && (
         <AllotmentOverrideModal
           key={allotting.id}

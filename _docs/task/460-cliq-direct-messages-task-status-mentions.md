@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** feature
 **Recommended Tier:** balanced
-**Status:** Planned
+**Status:** Testing
 
 > **Update (2026-11-03, task 466):** R5 (the `@` mention in the task comment editors) and the
 > mention-id extractor already exist. Task 466 added `CommentMention` in
@@ -322,3 +322,65 @@ does. Correct that comment while adding the two new variables (R10).
 - No new API routes; `GET /api/staff/members` is reused unchanged.
 - One new dependency in the existing Tiptap v3 line; no popup library.
 - No migration; existing columns only.
+
+## Implementation Notes (2026-12-10)
+
+Task doc read from the working tree (CLAUDE.md: no git commands, so no fetch of the integration branch). The 2026-11-03 update (task 466) applies: steps 7–9 skipped, no new dependency.
+
+### What Changed
+- **Transport** `src/lib/cliq/index.ts`: `sendCliqDirectMessage(email, text)` → `POST {ZOHO_CLIQ_API_BASE_URL || https://cliq.zoho.com}/api/v2/buddies/{email}/message`, token cache copied from `zoho/mail.ts`, `cliqDmConfigured()`; unconfigured → no-op; every failure logged, never thrown.
+- **Senders** `src/lib/cliq/notify.ts`: `sendCliqDms(profileIds, text, path)` (email from `auth.admin.getUserById`, sequential, capped at 10) and `scheduleTaskStatusDm()` (in `after()`; assignees ∪ creator via the existing `resolveMentionRecipients()` against `getAssignableMembers()`, so actor dropped, deduped, staff only; then `filterRecipientsForProject()` for test projects; a failed task lookup sends nothing).
+- **Status trigger** `api/v2/tasks/[taskId]/route.ts`: after a successful save, DM when `data.status !== existingTask.status` (covers the task-523 client-approval path, where the status is saved by the RPC).
+- **Mention trigger** `lib/comments/notify-mentions.ts`: inside task 466's existing `after()` block, after the in-app notifications, the same `recipients` get a DM for **task** comments (text = the in-app body + link). Tickets stay in-app only (Out of Scope).
+- **Labels** `src/lib/tasks/status-labels.ts` (pure); `_pm-shared.tsx` imports it and keeps `export const STATUS_LABEL` (a `"use client"` module can't be imported by server code).
+- **Text** `src/lib/cliq/logic.ts`: `buildStatusMessage`, `taskPath` (same `/projects/v2/…` resolver as the mention link), `withLink` (no link line without `NEXT_PUBLIC_APP_URL`).
+- `env.example`: `ZOHO_CLIQ_REFRESH_TOKEN`, `ZOHO_CLIQ_API_BASE_URL` with the scope/separate-token warning; fixed the stale "defined above" comment by listing `ZOHO_CLIQ_WEBHOOK_URL` / `_TOKEN` in the Cliq section.
+
+### Files Changed
+- New: `src/lib/cliq/index.ts`, `src/lib/cliq/logic.ts`, `src/lib/cliq/notify.ts`, `src/lib/tasks/status-labels.ts`, `_docs/task/460-cliq-dm.check.ts`.
+- Modified: `src/app/api/v2/tasks/[taskId]/route.ts`, `src/lib/comments/notify-mentions.ts`, `src/app/(hub)/projects-old/_pm-shared.tsx`, `env.example`.
+
+### Deviations From Plan
+- Minor — no `extractMentionIds`/mention editor/`@tiptap/extension-mention` work (done by task 466, per the doc's update note); `scheduleCommentMentionDms` not created: the DM rides on 466's block so recipients are resolved once.
+- Minor — status recipients reuse `resolveMentionRecipients()` instead of a new `resolveRecipientIds()`; it also allow-lists active staff (drops clients, R2) and caps at 20, then `sendCliqDms` caps at 10 (D3). No `capped` flag returned (nothing used it).
+- **Medium — test-project filter added**: status DMs go through `filterRecipientsForProject()` (CLAUDE.md task 558 rule postdates this plan), so on a test project only Test Users get DMs.
+- Minor — check file asserts the logic actually used (message text, link line, recipient rules, 8 labels) rather than the plan's `capped`/mention-attribute cases already covered by `_docs/task/466-comment-mentions.check.ts`.
+
+### Verification Run
+- `npx tsx _docs/task/460-cliq-dm.check.ts` — PASS (new file; baseline: did not exist)
+- `npx tsc --noEmit` — PASS (0 → 0); eslint on changed files — 0 problems
+- AC5 (unconfigured no-op): `node --env-file=.env --import tsx _docs/task/460/out/unconfigured.ts` → `configured: false`, `direct send returned: false`, no throw. The oracle is meaningful: `after()` outside a request throws ("`after` was called outside a request scope"), so `scheduleTaskStatusDm` returned before scheduling anything.
+- AC6: `CLIQ_NOTIFICATIONS_ENABLED = false` unchanged (`src/lib/zoho/index.ts:470`); `src/lib/cliq/*` doesn't call `sendCliqNotification`; its call-site files weren't edited.
+- AC8: labels copied verbatim; the check asserts the 8 keys; `tsc` confirms every consumer still type-checks.
+- AC3/AC4 (real DMs): not run — `ZOHO_CLIQ_REFRESH_TOKEN` is not set in `.env`; post-deploy per the doc.
+- AC7: N/A (mention UI from task 466).
+
+### Attempts That Failed
+- `export { TASK_STATUS_LABEL as STATUS_LABEL } from …` in `_pm-shared.tsx`: `tsc` TS2304 (a re-export creates no local binding, and the file uses `STATUS_LABEL` itself). Switched to import + `export const`.
+
+### Operator Steps
+1. Zoho API Console → the existing Self Client → add scope `ZohoCliq.Webhooks.CREATE` → generate a code → exchange for a **new** refresh token (do not regenerate `ZOHO_REFRESH_TOKEN` or `ZOHO_MAIL_REFRESH_TOKEN`).
+2. Set `ZOHO_CLIQ_REFRESH_TOKEN` (and `ZOHO_CLIQ_API_BASE_URL` if the tenant isn't on `https://cliq.zoho.com`) in Vercel and `.env.local`; confirm `NEXT_PUBLIC_APP_URL` is the production URL (DM link line).
+3. Send one test DM to verify the base URL (e.g. change a task's status with a second assignee).
+4. Recipients must be Cliq org members under their Hub login email.
+5. Deployables: the Next.js app only; no migration.
+
+## Quality Gate Notes
+
+### Result
+PASS
+
+### Standards Review
+- Fixed during review (`src/lib/cliq/index.ts`): a failed token refresh made every recipient in the loop (up to 10) call Zoho's token endpoint again. Zoho rate-limits that endpoint, and a lockout would hit the shared Self Client used by Projects/Desk/Mail. Now a failed refresh (non-2xx, a network error, or a 200 with no `access_token`, which is how Zoho reports `invalid_code`) pauses refreshes for 60 s. `tsc` 0, eslint 0, the check file and the unconfigured no-op run still pass.
+- Coverage: the v2 `PATCH /api/v2/tasks/[taskId]` is the only UI path that changes a task's status (`grep` of `src/app/api` for task updates: subtasks POST sets an initial status, timer start only reads, the rest don't touch task status). MCP/Ops Chat writes remain the documented gap.
+- Recipients: active staff only (`getAssignableMembers`), actor dropped, test projects filtered (task 558), a failed task lookup sends nothing; capped at 10 per event (D3).
+- Post-response: everything runs in `after()`; nothing changes the PATCH or comment POST responses (AC5 run shows the unconfigured path exits before `after()`).
+- No secrets logged: errors log status codes and Zoho's error text, never the token.
+- Checks: the check file tests output (message text, link line, recipient rules, label count). AC3/AC4 need the Cliq token (post-deploy, manual).
+
+### Deviations
+- Medium (accepted): status DMs follow the task-558 test-project filter (newer CLAUDE.md rule than the plan).
+- Minor: mention work from task 466 reused (no editor change, no new dependency); recipient logic reuses `resolveMentionRecipients()`; no `capped` flag.
+
+### Required Fixes
+- None.

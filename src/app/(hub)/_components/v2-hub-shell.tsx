@@ -6,6 +6,8 @@ import V2HubSidebar from "./v2-hub-sidebar";
 import V2HubHeader from "./v2-hub-header";
 import OpsChat from "./ops-chat";
 import PushPermissionPrompt from "@/components/hub/push-permission-prompt";
+import { tierForRole } from "@/lib/hr/roles";
+import { WhosOutStrip } from "./whos-out-strip";
 import { TimerProvider } from "./timer-context";
 import { PresenceProvider } from "@/components/presence/presence-provider";
 
@@ -120,6 +122,8 @@ export default function V2HubShell({ userId, userRole, departmentName, displayNa
           onOpenChat={openChat}
           onOpenWithMessage={openChatWithMessage}
         />
+        {/* Task 660 — admins + PMs: who is out today */}
+        {userRole && ["manager", "pm"].includes(tierForRole(userRole) ?? "") && <WhosOutStrip />}
         {/* Row below header: scrollable page + OpsChat panel */}
         <div className="flex flex-1 overflow-hidden min-h-0">
           <main className="flex-1 overflow-y-auto scrollbar-light">
