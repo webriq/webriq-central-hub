@@ -34,7 +34,7 @@ import { restoreDeletedThread } from "@/lib/desk/inbox-deleted";
 import { createTriageBudget, lazyTriageSettings, storedTriageDeps, triageAppliedFor, type TriageBudget, type TriageSettings } from "@/lib/desk/triage-server";
 import { keepsAiPriority, pollTriageSkip, triageStoredTicket } from "@/lib/desk/triage-stackshift";
 // Task 610 — Desk's daily-credit 429: stop the run with cursors unchanged, tell admins once per episode.
-import { rateLimitAlertDue, walkCandidates } from "@/lib/desk/poll-run";
+import { loadOrStop, rateLimitAlertDue, walkCandidates } from "@/lib/desk/poll-run";
 import { isZohoRateLimited, manilaClock, ZOHO_MAX_INLINE_RETRY_AFTER_S, type ZohoRateLimit } from "@/lib/zoho/rate-limit";
 import { notifyAdmins } from "@/lib/stackshift-support/alerts";
 
@@ -646,11 +646,17 @@ async function runCreatedPass(token: string, startedAt: number, reconcile: Recon
     shouldStop: () => checked >= MAX_CREATED_CHECKS || budgetExhausted(startedAt, Date.now(), RUN_BUDGET_MS),
     process: async (c) => {
       // A rate limit throws out of fetchDeskPage/processTicket and stops the walk before the advance (task 610).
-      const r = await fetchDeskPage(`/tickets/${c.id}`, currentToken, {}, SEARCH_LABEL);
-      currentToken = r.token;
-      // A failed fetch stops the pass without advancing, so the ticket is retried next run.
-      if (!r.res.ok) return "stop";
-      const full = (await r.res.json()) as DeskTicketSearchRow;
+      // A failed fetch (non-OK, network error, unreadable body) stops the pass without advancing, so the ticket is retried next run.
+      const full = await loadOrStop<DeskTicketSearchRow>(
+        async () => {
+          const r = await fetchDeskPage(`/tickets/${c.id}`, currentToken, {}, SEARCH_LABEL);
+          currentToken = r.token;
+          if (!r.res.ok) return "stop";
+          return (await r.res.json()) as DeskTicketSearchRow;
+        },
+        (e) => console.error(`[cron/desk-ticket-poll] created-pass Get Ticket failed for ${c.id}; stopping the pass`, e),
+      );
+      if (full === "stop") return "stop";
       checked++;
       if (resolveCfField(full.cf, CF_TARGETS.stackShiftSite)) {
         try {

@@ -51,6 +51,18 @@ export async function walkCandidates<T>(
   return out;
 }
 
+/** Task 610 QA — the created pass's Get Ticket step: any error other than a rate limit (network, a bad JSON body) means "stop the
+ *  pass without advancing", like a non-OK answer, so the ticket is checked again next run. A rate limit is rethrown for walkCandidates. */
+export async function loadOrStop<T>(load: () => Promise<T | "stop">, onError: (e: unknown) => void): Promise<T | "stop"> {
+  try {
+    return await load();
+  } catch (e) {
+    if (isZohoRateLimited(e)) throw e;
+    onError(e);
+    return "stop";
+  }
+}
+
 /** Alert once per limit episode: only when no earlier alert's `until` is still in the future. Retry-After
  *  counts down towards the same reset, so comparing for equality would re-alert every run. */
 export function rateLimitAlertDue(storedUntil: string | null, nowMs: number): boolean {

@@ -139,6 +139,35 @@ async function main() {
   w = await walkCandidates(["a"], { shouldStop: () => true, process: async () => "done", advance: async () => {}, onError: () => {} });
   assert.equal(w.budgetHit, true);
 
+  // --- QA fix: the created pass's Get Ticket failing for any other reason stops the pass with the cursor unchanged
+  const { loadOrStop } = await import("../../src/lib/desk/poll-run");
+  const createdWalk = async (load: () => Promise<unknown>) => {
+    const moved: string[] = [];
+    const errors: unknown[] = [];
+    const res = await walkCandidates(["x", "y"], {
+      shouldStop: () => false,
+      process: async () => ((await loadOrStop(load as () => Promise<unknown>, (e) => errors.push(e))) === "stop" ? "stop" : "done"),
+      advance: async (id) => { moved.push(id); },
+      onError: () => {},
+    });
+    return { res, moved, errors };
+  };
+  let cw = await createdWalk(async () => { throw new TypeError("fetch failed"); });
+  assert.deepEqual(cw.moved, [], "Get Ticket throws → created cursor unchanged");
+  assert.equal(cw.res.stopped, true);
+  assert.equal(cw.res.failed, 0, "not counted as a skipped ticket");
+  assert.equal(cw.errors.length, 1, "logged once");
+  cw = await createdWalk(async () => new Response("<html>not json", { status: 200 }).json());
+  assert.deepEqual(cw.moved, [], "unreadable JSON body → created cursor unchanged");
+  assert.equal(cw.res.stopped, true);
+  cw = await createdWalk(async () => "stop");
+  assert.deepEqual(cw.moved, [], "non-OK answer → stop, unchanged");
+  cw = await createdWalk(async () => { throw limitErr; });
+  assert.deepEqual(cw.moved, [], "a rate limit still stops before the advance");
+  assert.equal(cw.res.rateLimited?.retryAfterSeconds, 12600);
+  cw = await createdWalk(async () => ({ id: "x" }));
+  assert.deepEqual(cw.moved, ["x", "y"], "a readable ticket still advances");
+
   // --- alert once per episode
   const now = Date.parse("2026-12-10T05:00:00Z");
   assert.equal(rateLimitAlertDue(null, now), true);
@@ -162,6 +191,8 @@ async function main() {
   assert.ok((route.match(/console\.warn\(`\[cron\/desk-ticket-poll\] Zoho Desk API limit reached/g) ?? []).length === 1, "one warn per run, in reportRateLimit");
   assert.ok(route.includes("rateLimitAlertDue(") && route.includes("notifyAdmins("), "alert deduped and sent through the StackShift alerts channel");
   assert.equal((route.match(/walkCandidates\(/g) ?? []).length, 2, "both passes use the tested walk");
+  assert.ok(/const full = await loadOrStop<DeskTicketSearchRow>\([\s\S]{0,400}fetchDeskPage\(`\/tickets\/\$\{c\.id\}`[\s\S]{0,200}r\.res\.json\(\)[\s\S]{0,300}if \(full === "stop"\) return "stop";/.test(route),
+    "created pass: Get Ticket and its JSON read run inside loadOrStop");
   assert.ok(/if \(isZohoRateLimited\(e\)\) await setAttachmentFailStamp\(inboxId, externalId, true, \{ countAttempt: false \}\);\s+throw e;/.test(route),
     "a sync cut off by the limit is stamped for the retry pass (the row is already known), without using an attempt");
   assert.ok(route.includes("if (limit.retryAfterSeconds <= ZOHO_MAX_INLINE_RETRY_AFTER_S) return;"), "a burst 429 never sends the daily-allowance alert");
