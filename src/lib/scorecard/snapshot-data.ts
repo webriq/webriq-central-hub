@@ -46,6 +46,8 @@ export async function insertFrozenQuarter(rows: SnapshotRow[]): Promise<void> {
 }
 
 export type FrozenQuarter = { rows: Stored[]; frozen_at: string };
+export type { FrozenMark } from "./quarter-pick";
+import type { FrozenMark } from "./quarter-pick";
 
 /** A quarter's frozen rows, or null when it has none. */
 export async function loadFrozenQuarter(quarterKey: string): Promise<FrozenQuarter | null> {
@@ -59,6 +61,28 @@ export async function loadFrozenQuarter(quarterKey: string): Promise<FrozenQuart
   const rows = (data ?? []) as Stored[];
   const team = rows.find((r) => r.measure === "team");
   return team ? { rows, frozen_at: team.created_at } : null;
+}
+
+/** Task 578 — every frozen quarter with the time it froze (its team row's created_at). One read, for the overview picker and the Exceptions
+ *  page's D15 line. A missing table surfaces as MeasureUnavailable (callers treat any error as "none frozen"). */
+export async function listFrozenQuarters(): Promise<FrozenMark[]> {
+  const { data, error } = await adminClient
+    .from(TABLE)
+    .select("quarter, created_at")
+    .eq("period_type", "quarter")
+    .eq("measure", "team")
+    .eq("frozen", true)
+    .order("quarter");
+  if (error) raise(error, "scorecard_snapshots frozen list");
+  return ((data ?? []) as { quarter: string; created_at: string }[]).map((r) => ({ quarter: r.quarter, frozen_at: r.created_at }));
+}
+
+/** Best effort: none frozen on any error (the picker then looks as before, and no D15 line shows). */
+export async function frozenQuartersOrNone(where: string): Promise<FrozenMark[]> {
+  return listFrozenQuarters().catch((e) => {
+    console.error(`[${where}] frozen quarter list unavailable:`, e instanceof Error ? e.message : e);
+    return [];
+  });
 }
 
 /** The latest `day` team row of a period strictly before `beforeDate` (Manila), for "since yesterday". */

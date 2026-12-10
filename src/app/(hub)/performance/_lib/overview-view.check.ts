@@ -1,7 +1,9 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/overview-view.check.ts"
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { planOverviewQuarter } from "../../../../lib/scorecard/quarter-pick";
 import {
-  mergeAttention, attentionFooter, ATTENTION_SHOWN, decisionRows, attentionPill, quarterOptions, statusBarActive, statusBarLabel, tileTarget, tileValue, tilePoints, measureSubline, targetWords, PAST_QUARTERS_SELECTABLE, deltaView, peakFraction, totalOf, isStale, monitorLabel, monitorMode, quarterEndLine, readoutLabel, resultText, tileState, barPercent, pointsText,
+  mergeAttention, attentionFooter, ATTENTION_SHOWN, decisionRows, attentionPill, quarterOptions, statusBarActive, statusBarLabel, tileTarget, tileValue, tilePoints, measureSubline, targetWords, isPastView, overviewSubtitle, pastAttentionText, deltaView, peakFraction, totalOf, isStale, monitorLabel, monitorMode, quarterEndLine, readoutLabel, resultText, tileState, barPercent, pointsText,
   type OverviewData, type OverviewMeasure,
 } from "./overview-view";
 
@@ -116,10 +118,32 @@ ok("quarter options", () => {
   assert.equal(trial[0].status, "current");
   assert.equal(trial[0].disabled, false);
   assert.ok(trial.slice(1).every((o) => o.status === "future" && o.disabled));
+  // Task 578: a past quarter is listed only once it is frozen.
   const mid = quarterOptions({ key: "2027-Q2", label: "Q2 2027" }, "2027-05-01");
-  assert.deepEqual(mid.map((o) => o.status), ["past", "current", "future", "future"]);
-  assert.equal(mid[0].disabled, !PAST_QUARTERS_SELECTABLE);
-  assert.equal(mid[1].disabled, false);
+  assert.deepEqual(mid.map((o) => o.status), ["current", "future", "future"], "Q1 not frozen yet (provisional window or freeze pending): not listed");
+  assert.equal(mid[0].disabled, false);
+  const frozen = quarterOptions({ key: "2027-Q2", label: "Q2 2027" }, "2027-05-01", ["2027-Q1"]);
+  assert.deepEqual(frozen.map((o) => [o.key, o.status, o.disabled]), [["2027-Q1", "past", false], ["2027-Q2", "current", false], ["2027-Q3", "future", true], ["2027-Q4", "future", true]]);
+});
+ok("task 578: no frozen quarter = the picker exactly as before 578", () => {
+  // Today (December 2026 trial): the trial, then the four 2027 quarters, not started and disabled, with or without an (empty) frozen list.
+  const before = quarterOptions({ key: "2026-12", label: "December 2026 (trial)" }, "2026-12-10");
+  assert.deepEqual(quarterOptions({ key: "2026-12", label: "December 2026 (trial)" }, "2026-12-10", []), before);
+  assert.deepEqual(before.map((o) => [o.key, o.disabled]), [["2026-12", false], ["2027-Q1", true], ["2027-Q2", true], ["2027-Q3", true], ["2027-Q4", true]]);
+  // A frozen key that isn't past (bad data) is not made selectable.
+  assert.ok(quarterOptions({ key: "2027-Q2", label: "Q2 2027" }, "2027-05-01", ["2027-Q3"]).find((o) => o.key === "2027-Q3")!.disabled);
+});
+ok("task 578: past (frozen) view vs today's view", () => {
+  const live = base({});
+  assert.equal(isPastView({ ...live, current: { key: live.quarter!.key, label: live.quarter!.label } }), false);
+  assert.equal(isPastView({ ...live, current: undefined }), false, "an older API answer without `current` is today's view");
+  const q1 = { ...live.quarter!, key: "2027-Q1", label: "Q1 2027", phase: "final" as const };
+  const past = { ...live, quarter: q1, current: { key: "2027-Q2", label: "Q2 2027" }, computed_at: "2027-04-07T16:05:00Z" };
+  assert.equal(isPastView(past), true);
+  assert.equal(overviewSubtitle(past), "Q1 2027 · final score, frozen on Thu, Apr 8 · tracks the team, never individuals · ");
+  assert.ok(overviewSubtitle(live).includes("live, recalculates every 5 minutes"));
+  assert.equal(readoutLabel(q1), "Q1 2027 · final score");
+  assert.equal(pastAttentionText({ label: "Q2 2027" }), "A final quarter keeps its numbers only, not its items or decisions. Switch to Q2 2027 to see what needs attention now.");
 });
 ok("monitor label only carries data", () => {
   assert.equal(monitorLabel(base({}), "live"), "Team score today 93.6, Stable, up 0.4 since yesterday, updated 10:05");
@@ -180,5 +204,39 @@ ok("needs attention footer (task 587)", () => {
   assert.deepEqual(attentionFooter(0, 0, 0), []);
   assert.deepEqual(attentionFooter(4, 0, 6), ["Showing 4 of 6 items"]);
   assert.ok(attentionFooter(4, 32, 1842, kinds).slice(1).every((l) => !/escalation/i.test(l)));
+});
+ok("task 578: GET /api/performance/overview?quarter= — live, frozen or rejected", () => {
+  const known = (k: string) => /^\d{4}-Q[1-4]$/.test(k) || k === "2026-12-trial";
+  const frozen = [{ quarter: "2027-Q1", frozen_at: "2027-04-07T16:05:00Z" }];
+  assert.deepEqual(planOverviewQuarter(null, "2027-Q2", known, frozen), { mode: "live" });
+  assert.deepEqual(planOverviewQuarter("2027-Q2", "2027-Q2", known, frozen), { mode: "live" }, "today's period = live");
+  assert.deepEqual(planOverviewQuarter("2027-Q1", "2027-Q2", known, frozen), { mode: "frozen", key: "2027-Q1", frozen_at: "2027-04-07T16:05:00Z" });
+  const bad = planOverviewQuarter("2027-Q9", "2027-Q2", known, frozen);
+  assert.equal(bad.mode === "reject" && bad.status, 400, "unknown key");
+  for (const k of ["2027-Q3", "2026-12-trial"]) {
+    const r = planOverviewQuarter(k, "2027-Q2", known, frozen);
+    assert.equal(r.mode === "reject" && r.status, 404, `${k}: not frozen`);
+  }
+  const unfrozenPast = planOverviewQuarter("2027-Q1", "2027-Q2", known, []);
+  assert.equal(unfrozenPast.mode === "reject" && unfrozenPast.status, 404, "a past quarter still provisional / not frozen yet");
+});
+ok("task 578: the route never recomputes a past quarter", () => {
+  const route = readFileSync("src/app/api/performance/overview/route.ts", "utf8");
+  assert.ok(route.includes('plan.mode === "frozen" ? await frozenScorecard(periodForKey(plan.key)!, now) : await getScorecard(live)'));
+  assert.ok(route.includes('if (plan.mode === "reject") return NextResponse.json({ error: plan.error }, { status: plan.status });'));
+  assert.ok(route.includes('decisions: plan.mode === "frozen" ? null : card.decisions'));
+});
+ok("task 578: a failed past-quarter load never leaves another quarter's numbers under today's", () => {
+  const page = readFileSync("src/app/(hub)/performance/_components/performance-overview.tsx", "utf8");
+  const branch = page.slice(page.indexOf('if (quarter && ov.status === "rejected")'), page.indexOf("return;", page.indexOf('if (quarter && ov.status === "rejected")')));
+  for (const step of ["pickedRef.current = null;", "setPicked(null);", "setData(null);", "void reloadRef.current?.(true);"]) assert.ok(branch.includes(step), step);
+});
+ok("task 578: 612's page scope follows the picked quarter", () => {
+  const page = readFileSync("src/app/(hub)/performance/_components/performance-overview.tsx", "utf8");
+  assert.ok(page.includes("<CountedOnlyLine outside={past ? null : escOutside} quarter={past ? q?.key : null} />"));
+  const line = readFileSync("src/app/(hub)/performance/_components/counted-only-line.tsx", "utf8");
+  assert.ok(line.includes("/api/performance/project-scope?summary=1${quarter ? `&quarter=${encodeURIComponent(quarter)}` : \"\"}"));
+  // The frozen numbers were scored with that quarter's list when it froze (the loaders use scopeQuarterOf(period.end)); nothing is recomputed.
+  assert.equal(monitorLabel({ ...base({}), quarter: { ...base({}).quarter!, key: "2027-Q1", label: "Q1 2027", phase: "final" } }, "live"), "Q1 2027 final team score 93.6, Stable");
 });
 console.log(`${n} groups passed`);

@@ -10,11 +10,10 @@ import { requirePerformanceViewer } from "../_lib/page-guard";
 export const metadata: Metadata = { title: "How the score works · Team Performance" };
 export const dynamic = "force-dynamic";
 
-// Task 530 — "How the team score works": the short version in the Hub; the wiki holds the long one (S8). The wiki page isn't written yet,
-// so RULES_WIKI_PAGE_ID is null and the page names it as plain text (no dead link). Set the id once the page exists.
+// Task 530 — "How the team score works": the short version in the Hub. Task 578: there is no wiki page for now (S8 deferred); the long
+// version is the Guide's "How the score is calculated" section (/performance/guide#score).
 // Measure copy is shared with the measure pages (526) through _lib/measure-copy.ts. D8: no money amounts.
-const RULES_WIKI_PAGE_ID: string | null = null;
-const WIKI_TITLE = "How the team score works";
+const RULES_GUIDE_HREF = `${V2_ROUTES.PERFORMANCE}/guide#score`;
 
 export default async function PerformanceRulesPage() {
   await requirePerformanceViewer();
@@ -84,14 +83,10 @@ export default async function PerformanceRulesPage() {
 
         <p className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-[13px] text-slate-700">
           <BookOpen size={16} className="mt-0.5 shrink-0 text-slate-400" aria-hidden="true" />
-          {RULES_WIKI_PAGE_ID ? (
-            <span>
-              The full rules are in the wiki:{" "}
-              <Link href={`/wiki?page=${encodeURIComponent(RULES_WIKI_PAGE_ID)}`} className="text-[#0063D6] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">{WIKI_TITLE}</Link>.
-            </span>
-          ) : (
-            <span>The long version will be in the wiki page &ldquo;{WIKI_TITLE}&rdquo;.</span>
-          )}
+          <span>
+            The long version, with worked numbers, is in the Guide:{" "}
+            <Link href={RULES_GUIDE_HREF} className="text-[#0063D6] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">How the score is calculated</Link>.
+          </span>
         </p>
       </div>
     </div>

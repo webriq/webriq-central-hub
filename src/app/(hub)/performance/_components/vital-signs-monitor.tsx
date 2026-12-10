@@ -231,7 +231,7 @@ export function VitalSignsMonitor({
       {/* The trace: left on wide screens, below the readout on narrow ones. */}
       <div ref={wrapRef} className="relative order-2 h-[260px] overflow-hidden rounded-[10px] bg-[#0A1844] min-[560px]:h-[clamp(300px,50vh,480px)] min-[900px]:order-none">
         <canvas ref={canvasRef} role="img" aria-label={label} className="absolute inset-0 block size-full" />
-        {live && <span className="pointer-events-none absolute left-3 right-14 top-2.5 z-[2] text-[12.5px] text-[#93A3D4]">Live · each beat&apos;s height is today&apos;s score</span>}
+        {live && <span className="pointer-events-none absolute left-3 right-14 top-2.5 z-[2] text-[12.5px] text-[#93A3D4]">{q?.phase === "final" ? "Final · each beat\u2019s height is the quarter\u2019s final score" : "Live · each beat\u2019s height is today\u2019s score"}</span>}
         {mode === "loading" && <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[13px] text-[#93A3D4]">Reading the score…</span>}
         {mode === "nodata" && <span className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-[13px] text-[#93A3D4]">Scoring starts when the first deliveries are due</span>}
         {showPause && (

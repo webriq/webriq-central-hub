@@ -7,8 +7,9 @@ import { usePerformanceFetch } from "./use-performance-fetch";
 // Task 612 — "Showing counted projects only (N projects, set in Settings → Projects that count)" on the pages that filter by the list, with a
 // link to the list, and "N more on projects that don't count" when rows were left out. With no list for the period nothing is filtered, so only
 // the count line can show (it is then 0 and hidden). Alerts and the risk chips are not affected by the list.
-export function CountedOnlyLine({ outside, className }: { outside?: number | null; className?: string }) {
-  const { data } = usePerformanceFetch<ScopeResponse>("/api/performance/project-scope?summary=1");
+// Task 578: `quarter` = the overview's picked past quarter (its own list); omitted = today's.
+export function CountedOnlyLine({ outside, className, quarter }: { outside?: number | null; className?: string; quarter?: string | null }) {
+  const { data } = usePerformanceFetch<ScopeResponse>(`/api/performance/project-scope?summary=1${quarter ? `&quarter=${encodeURIComponent(quarter)}` : ""}`);
   const more = outsideLine(outside);
   const listed = !!data?.listed && data.counted !== undefined;
   if (!listed && !more) return null;

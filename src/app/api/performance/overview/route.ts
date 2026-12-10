@@ -1,11 +1,12 @@
-import { NextResponse } from "next/server";
-import { compose } from "@/lib/scorecard/compose";
+import { NextRequest, NextResponse } from "next/server";
+import { compose, periodForKey } from "@/lib/scorecard/compose";
 import { guardPerformance } from "@/lib/scorecard/guard";
-import { getScorecard } from "@/lib/scorecard/overview";
+import { frozenScorecard, getScorecard } from "@/lib/scorecard/overview";
 import { scoreUnavailable } from "@/lib/scorecard/score-error";
 import { manilaDate } from "@/lib/scorecard/deadline";
 import { deltaOf } from "@/lib/scorecard/snapshot";
-import { latestTeamDayBefore } from "@/lib/scorecard/snapshot-data";
+import { frozenQuartersOrNone, latestTeamDayBefore } from "@/lib/scorecard/snapshot-data";
+import { planOverviewQuarter } from "@/lib/scorecard/quarter-pick";
 import { periodFor } from "@/lib/scorecard/score";
 import { limitAttention, viewerProjectFilter } from "@/lib/scorecard/visibility";
 import type { AttentionCandidate } from "@/lib/scorecard/measures/types";
@@ -23,18 +24,33 @@ const KIND_ORDER = { hold_without_reason: 0, kickoff_unconfirmed: 1, r8_flag: 2 
 // `delta` (task 529) = the live team score minus the latest earlier daily snapshot of the same period ("since yesterday"). null on a period's
 // first day (`quarter.new_day`: show "New quarter"), before the first snapshot, when the completeness changed since that snapshot (a measure
 // became measured), and for a frozen quarter.
-export async function GET() {
+// Task 578 — `?quarter=`: absent or today's period = live (as before); a frozen quarter is served from its frozen rows only (numbers, no item
+// lists, never recomputed); an unknown key is 400 and any other unfrozen key (future, the trial, a past quarter not frozen yet) is 404.
+// Every answer carries `today` (Manila), `current` (today's period) and `frozen_quarters` for the picker; a failed frozen-list read = none.
+export async function GET(req: NextRequest) {
   const guard = await guardPerformance();
   if (guard instanceof NextResponse) return guard;
 
-  const period = periodFor(new Date());
+  const now = new Date();
+  const today = manilaDate(now.toISOString());
+  const live = periodFor(now);
+  const frozen = await frozenQuartersOrNone("api/performance/overview");
+  const plan = planOverviewQuarter(req.nextUrl.searchParams.get("quarter"), live.kind === "none" ? null : live.key, (k) => !!periodForKey(k), frozen);
+  if (plan.mode === "reject") return NextResponse.json({ error: plan.error }, { status: plan.status });
+  const picker = {
+    today,
+    current: live.kind === "none" ? null : { key: live.key, label: live.label },
+    frozen_quarters: frozen.map((f) => f.quarter),
+  };
+
   let card: Awaited<ReturnType<typeof getScorecard>>;
   try {
-    card = await getScorecard(period);
+    card = plan.mode === "frozen" ? await frozenScorecard(periodForKey(plan.key)!, now) : await getScorecard(live);
   } catch (e) {
     return scoreUnavailable("api/performance/overview", e); // task 581: JSON 503, the page shows its failed state
   }
-  if (!card) return NextResponse.json({ computed_at: new Date().toISOString(), quarter: null, score: null, state: null, complete: false, delta: null, measures: [], attention: [], hidden_count: 0, decisions: null });
+  if (!card && plan.mode === "frozen") return NextResponse.json({ error: "That quarter's frozen score is not available" }, { status: 404 });
+  if (!card) return NextResponse.json({ computed_at: now.toISOString(), quarter: null, score: null, state: null, complete: false, delta: null, measures: [], attention: [], hidden_count: 0, decisions: null, ...picker });
 
   const composed = compose(card.results);
   const delta = card.period.newQuarterDay || card.phase.phase === "final" ? null : await sinceYesterday(card.period.key, composed.score, composed.complete);
@@ -43,6 +59,7 @@ export async function GET() {
   const limited = limitAttention(candidates, await viewerProjectFilter(guard.userId, guard.role));
 
   return NextResponse.json({
+    ...picker,
     computed_at: card.computed_at,
     quarter: {
       key: card.period.key, label: card.period.label, ends_on: card.period.end, new_day: card.period.newQuarterDay,
@@ -60,7 +77,8 @@ export async function GET() {
     // Task 587: the same rows counted by kind, so the Needs attention footer can name what the non-escalation rows are.
     attention_by_kind: limited.rows.reduce<Record<string, number>>((acc, r) => ({ ...acc, [r.kind]: (acc[r.kind] ?? 0) + 1 }), {}),
     hidden_count: limited.hidden_count,
-    decisions: card.decisions,
+    // Task 578: a frozen quarter's page shows no decisions (they are today's work, not part of the frozen score).
+    decisions: plan.mode === "frozen" ? null : card.decisions,
   });
 }
 

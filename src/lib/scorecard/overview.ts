@@ -92,8 +92,9 @@ export async function getScorecard(period: Period, now: Date = new Date()): Prom
   return cached(period.key, period.kind, period.start, period.end, period.label, period.newQuarterDay);
 }
 
-/** Task 529 — a final quarter from its frozen rows: each measured measure as { good, total } (items are not kept), phase `final`. */
-async function frozenScorecard(period: Period, now: Date): Promise<Scorecard | null> {
+/** Task 529 — a final quarter from its frozen rows: each measured measure as { good, total } (items are not kept), phase `final`.
+ *  Task 578: exported for the overview's ?quarter= (a past quarter is read from these rows only, never through the live fallback). */
+export async function frozenScorecard(period: Period, now: Date): Promise<Scorecard | null> {
   const frozen = await loadFrozenQuarter(period.key).catch((e) => {
     if (e instanceof MeasureUnavailable) return null; // migration 227 not applied
     throw e;
