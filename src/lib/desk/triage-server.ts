@@ -103,7 +103,8 @@ export async function triageNewThread(input: TriageInput, settings: TriageSettin
     budget.add(durationMs);
     const log: CallLog = { model, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, durationMs, status: "success" };
     const triage = parseTriage(object, `${input.subject}\n${body}`);
-    return { ...base, triage, model, log, route: routeTriage(triage, settings.mode, settings.threshold), skipped: triage ? null : "unusable answer" };
+    const route = routeTriage(triage, settings.mode, settings.threshold, { senderIsStaff: isStaffDomain(domain) });
+    return { ...base, triage, model, log, route, skipped: triage ? null : "unusable answer" };
   } catch (err) {
     const durationMs = Date.now() - start;
     budget.add(durationMs);

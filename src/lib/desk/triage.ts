@@ -58,16 +58,19 @@ export type Triage = {
 export const TRIAGE_SYSTEM_PROMPT = `You triage email sent to the helpdesk of WebriQ, a web agency that builds and runs client websites. Answer three questions about ONE email.
 Each answer is one allowed value plus "evidence": a short quote copied exactly from the email (max ~20 words). Never invent a quote.
 
-1. ticket: is this a request from a client (or forwarded by our staff on a client's behalf) that someone at WebriQ needs to act on or answer?
+1. ticket: is this a request from a client (or forwarded by our staff on a client's behalf), or work sent by a client's agency, developer,
+   marketing partner or other vendor about a client's site, that someone at WebriQ needs to act on or answer?
    TICKET = any request, question, problem, change, content to publish, access issue, billing or renewal question; also a testimonial or
-            article the sender wants added to a site.
+            article the sender wants added to a site; also content, code, schema/structured data or SEO changes for a client's site to
+            implement, whoever sends them.
    NON_TICKET, with reason:
      newsletter   = marketing or promotional mail sent to a list (sales, product launches, "unsubscribe"), even from a client's own company
      appreciation = only thanks or praise, with nothing to do
      auto_reply   = out-of-office or "we received your message" auto-responses
      notification = system or service notices (login or confirmation codes, "ticket #... has been created" by another vendor, receipts)
      spam         = unsolicited sales pitches to WebriQ (domains for sale, lead lists, cleaning, loans, SEO offers)
-     misdirected  = meant for someone else (e.g. a consumer asking a client's business for its services)
+     misdirected  = a third party contacting a client's business (e.g. a consumer asking for its services or prices), or mail plainly
+                    meant for another company. Never for work about a client's site.
    If unsure, or no reason fits exactly, answer TICKET. A real request must never be marked NON_TICKET.
    For TICKET the reason is null.
 2. severity (TICKET only; null for NON_TICKET):
@@ -96,7 +99,7 @@ export function buildTriagePrompt(input: { subject: string; senderDomain: string
   ].join("\n");
 }
 
-const STAFF_DOMAINS = ["webriq.com", "webriq.services", "webriq.me"];
+const STAFF_DOMAINS = ["webriq.com", "webriq.services", "webriq.me", "webriq.us"]; // 609: webriq.us (TKT-21200)
 
 export function senderDomainOf(address: string | null | undefined): string {
   const at = (address ?? "").lastIndexOf("@");
@@ -244,8 +247,11 @@ const AS_TODAY: TriageRoute = { priority: "normal", kind: null, notifyCustomer: 
  * budget) in live. Live: a ticket gets the AI severity as its priority (and the mood alert when due); a confident non-ticket gets 594's tag and
  * no customer confirmation; an unsure non-ticket is a normal ticket.
  */
-export function routeTriage(t: Triage | null, mode: TriageMode, threshold: number = DEFAULT_THRESHOLD): TriageRoute {
+export function routeTriage(t: Triage | null, mode: TriageMode, threshold: number = DEFAULT_THRESHOLD, opts: { senderIsStaff?: boolean } = {}): TriageRoute {
   if (mode !== "live" || !t) return AS_TODAY;
+  // Task 609 — never hidden: a "misdirected" verdict or a WebriQ staff sender stays a normal ticket (no tag, confirmation sent); the verdict
+  // is still stored in inbox_triage and the digest lists it under "Kept as tickets".
+  if (neverHiddenBecause(t, opts.senderIsStaff === true)) return AS_TODAY;
   if (t.ticket === "TICKET") {
     return { priority: (t.severity ?? "NORMAL").toLowerCase() as TriageRoute["priority"], kind: null, notifyCustomer: true, alert: moodNeedsAlert(t), applied: true };
   }
@@ -253,6 +259,17 @@ export function routeTriage(t: Triage | null, mode: TriageMode, threshold: numbe
     return { priority: "normal", kind: REASON_TO_KIND[t.reason], notifyCustomer: false, alert: false, applied: true };
   }
   return AS_TODAY;
+}
+
+/**
+ * Task 609 (Allen, 2026-12-10) — why a NON_TICKET verdict is never hidden in live mode, or null. The evaluation showed "misdirected" catching
+ * real client requests at the same confidence as genuine misdirected mail, and staff senders are never noise.
+ */
+export function neverHiddenBecause(t: Pick<Triage, "ticket" | "reason"> | null, senderIsStaff: boolean): "staff" | "misdirected" | null {
+  if (!t || t.ticket !== "NON_TICKET") return null;
+  if (senderIsStaff) return "staff";
+  if (t.reason === "misdirected") return "misdirected";
+  return null;
 }
 
 export function parseMode(value: unknown): TriageMode {

@@ -4,8 +4,8 @@
 import { readFileSync } from "node:fs";
 import { TICKET_KINDS } from "../../src/lib/desk/ticket-kind";
 import {
-  BODY_MAX, EVIDENCE_MAX, REASON_TO_KIND, TRIAGE_REASONS, buildTriagePrompt, evidenceFound, htmlToText, isMoodShownOnRow, isStaffDomain,
-  isTriageMissing, maskAddresses, triageWriteFailure, moodNeedsAlert, parseMode, parseMood, parseThreshold, parseTriage, prepareTriageText, routeTriage,
+  BODY_MAX, EVIDENCE_MAX, REASON_TO_KIND, TRIAGE_REASONS, TRIAGE_SYSTEM_PROMPT, buildTriagePrompt, evidenceFound, htmlToText, isMoodShownOnRow, isStaffDomain,
+  isTriageMissing, maskAddresses, neverHiddenBecause, triageWriteFailure, moodNeedsAlert, parseMode, parseMood, parseThreshold, parseTriage, prepareTriageText, routeTriage,
   senderDomainOf, toTriageView, type Triage,
 } from "../../src/lib/desk/triage";
 import { buildMoodAlertEmail } from "../../src/lib/email/mood-alert-email";
@@ -75,6 +75,14 @@ const rs = routeTriage(nonTicket("spam", 80), "live");
 ok("live NON_TICKET at the threshold (80) → tagged spam, no confirmation", rs.kind === "spam" && !rs.notifyCustomer && rs.applied && rs.priority === "normal");
 ok("live NON_TICKET at 79 → a normal ticket", asToday(routeTriage(nonTicket("spam", 79), "live")));
 ok("live newsletter → marketing tag", routeTriage(nonTicket("newsletter", 95), "live").kind === "marketing");
+// Task 609 — never hidden in live mode: "misdirected", and any NON_TICKET from a staff sender (stored as is; the digest lists it as kept).
+ok("609 live misdirected ≥ threshold → not hidden (as today: no tag, confirmation sent)", asToday(routeTriage(nonTicket("misdirected", 92), "live")));
+ok("609 live staff sender NON_TICKET ≥ threshold → not hidden, whatever the reason", (["newsletter", "appreciation", "auto_reply", "notification", "spam", "misdirected"] as const).every((r) => asToday(routeTriage(nonTicket(r, 99), "live", 80, { senderIsStaff: true }))));
+ok("609 live newsletter / spam / auto_reply / notification / appreciation ≥ threshold → still hidden", (["newsletter", "appreciation", "auto_reply", "notification", "spam"] as const).every((r) => { const x = routeTriage(nonTicket(r, 90), "live", 80, { senderIsStaff: false }); return x.kind === REASON_TO_KIND[r] && !x.notifyCustomer && x.applied; }));
+ok("609 a staff sender's TICKET still gets the AI priority", routeTriage(ticket("HIGH"), "live", 80, { senderIsStaff: true }).priority === "high");
+ok("609 dry run records as now (nothing applied)", asToday(routeTriage(nonTicket("misdirected", 92), "dry_run")) && asToday(routeTriage(nonTicket("spam", 99), "dry_run", 80, { senderIsStaff: true })));
+ok("609 reason helper", neverHiddenBecause(nonTicket("misdirected", 92), false) === "misdirected" && neverHiddenBecause(nonTicket("spam", 92), true) === "staff" && neverHiddenBecause(nonTicket("spam", 92), false) === null && neverHiddenBecause(ticket("LOW"), true) === null);
+ok("609 the model call passes the sender's staff flag to the router (email and StackShift share triageNewThread)", readFileSync("src/lib/desk/triage-server.ts", "utf8").includes("routeTriage(triage, settings.mode, settings.threshold, { senderIsStaff: isStaffDomain(domain) })"));
 ok("a custom threshold applies", asToday(routeTriage(nonTicket("spam", 85), "live", 90)) && routeTriage(nonTicket("spam", 90), "live", 90).kind === "spam");
 
 // ── Settings parsers ─────────────────────────────────────────────────────────
@@ -150,6 +158,12 @@ ok("maskAddresses", maskAddresses("mail a.b+c@sub.example.co.uk now") === "mail 
 // ── Prompt, sender, evidence ─────────────────────────────────────────────────
 ok("senderDomainOf", senderDomainOf("Jane <jane@Acme.COM>") === "acme.com" && senderDomainOf("nobody") === "");
 ok("staff domains", isStaffDomain("webriq.com") && isStaffDomain("webriq.services") && isStaffDomain("mail.webriq.com") && !isStaffDomain("notwebriq.com"));
+ok("609: webriq.us is staff, subdomains too, look-alikes not", isStaffDomain("webriq.us") && isStaffDomain("mail.webriq.us") && !isStaffDomain("notwebriq.us") && !isStaffDomain("webriq.us.example.com"));
+// Task 609 — TKT-21191 (an agency's schema for a client site) was hidden as "misdirected": agency/vendor work is a ticket, misdirected is narrow.
+ok("609 prompt: a client's agency / developer / marketing partner / vendor about a client's site is in the ticket question", TRIAGE_SYSTEM_PROMPT.includes("or work sent by a client's agency, developer,\n   marketing partner or other vendor about a client's site"));
+ok("609 prompt: content, code, schema/structured data, SEO changes to implement are TICKET", TRIAGE_SYSTEM_PROMPT.includes("content, code, schema/structured data or SEO changes for a client's site to"));
+ok("609 prompt: misdirected narrowed, never for client-site work", TRIAGE_SYSTEM_PROMPT.includes("misdirected  = a third party contacting a client's business (e.g. a consumer asking for its services or prices), or mail plainly") && TRIAGE_SYSTEM_PROMPT.includes("Never for work about a client's site.") && !TRIAGE_SYSTEM_PROMPT.includes("meant for someone else"));
+ok("609 prompt: the unsure rule is unchanged", TRIAGE_SYSTEM_PROMPT.includes("If unsure, or no reason fits exactly, answer TICKET. A real request must never be marked NON_TICKET."));
 const prompt = buildTriagePrompt({ subject: "Website Renewal", senderDomain: "acme.com", senderIsStaff: false, body: "text" });
 ok("prompt carries subject, domain, staff flag, body — and no full address", prompt.includes("Subject: Website Renewal") && prompt.includes("Sender domain: acme.com") && prompt.includes("staff: no") && !prompt.includes("@"));
 ok("evidenceFound ignores surrounding quotes and case", evidenceFound("“FOUTCODE 500”", seen) && !evidenceFound("", seen) && !evidenceFound("refund", seen));
