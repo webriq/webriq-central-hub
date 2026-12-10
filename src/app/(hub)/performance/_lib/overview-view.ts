@@ -23,7 +23,26 @@ export type OverviewData = {
   quarter: { key: string; label: string; ends_on: string; new_day: boolean; week: number; weeks: number; days_left: number; phase: PhaseName; provisional_until: string | null } | null;
   score: number | null; state: ScoreStateKey | null; below_minimum?: boolean | null; complete: boolean; delta: number | null;
   measures: OverviewMeasure[]; attention: AttentionRow[]; attention_total?: number; attention_by_kind?: Record<string, number>; hidden_count: number; decisions: Decisions | null;
+  /** Task 578 — for the picker: today (Manila), today's period, and the quarters that are frozen (the only past ones it lists). */
+  today?: string; current?: { key: string; label: string } | null; frozen_quarters?: string[];
 };
+
+/** Task 578 — true when the page shows a frozen past quarter rather than today's period. */
+export function isPastView(d: Pick<OverviewData, "quarter" | "current"> | null): boolean {
+  return !!d?.quarter && !!d.current && d.quarter.key !== d.current.key;
+}
+
+/** Task 578 — the line under the title: the live period as before, or a frozen quarter's "final score, frozen on …". */
+export function overviewSubtitle(d: Pick<OverviewData, "quarter" | "current" | "computed_at"> | null): string {
+  const q = d?.quarter ?? null;
+  if (d && q && isPastView(d)) return `${q.label} · final score, frozen on ${fmtDay(new Date(Date.parse(d.computed_at) + 8 * 3_600_000).toISOString().slice(0, 10))} · tracks the team, never individuals · `;
+  return `${q ? `${q.label} · week ${q.week} of ${q.weeks} · ` : ""}live, recalculates every 5 minutes · tracks the team, never individuals · `;
+}
+
+/** Task 578 — the Needs attention card on a frozen quarter: item lists aren't kept, so it points at today's period. */
+export function pastAttentionText(current: { label: string } | null | undefined): string {
+  return `A final quarter keeps its numbers only, not its items or decisions.${current ? ` Switch to ${current.label} to see what needs attention now.` : ""}`;
+}
 /** Task 581 (578 item 6) — the Needs attention list: escalated rows first (risk level, in the escalations API's order, highest first), then
  *  the overview's own rows (holds with no reason, unconfirmed kickoffs, R8 flags) that aren't already listed, capped at `max`. */
 export const ATTENTION_SHOWN = 20;
@@ -102,6 +121,7 @@ export function fmtClock(iso: string): string {
 
 export function readoutLabel(q: OverviewData["quarter"]): string {
   if (!q) return "Today";
+  if (q.phase === "final") return `${q.label} · final score`; // task 578: a frozen quarter picked in the dropdown
   return q.phase === "trial" ? `Today · ${q.label}` : `Today · ${q.label} score to date`;
 }
 
@@ -254,6 +274,7 @@ export function monitorLabel(d: OverviewData | null, mode: MonitorMode): string 
   if (!d || mode === "loading") return "Team vital signs: reading the score";
   if (mode === "nodata") return "Team vital signs: no score yet";
   const at = fmtClock(d.computed_at);
+  if (d.quarter?.phase === "final") return `${d.quarter.label} final team score ${scoreText(d.score)}${d.state ? `, ${STATE_WORD[d.state]}` : ", partial score"}`; // task 578
   if (mode === "stale") return `Team score not updated since ${at}`;
   const dv = deltaView(d);
   const state = d.state ? `, ${STATE_WORD[d.state]}` : ", partial score";
@@ -306,13 +327,12 @@ export function targetWords(m: OverviewMeasure): string {
 }
 
 // ── quarter dropdown (579) ──
-/** Past quarters stay disabled until the overview API can serve them (follow-up in task 578). Flip this together with that API change. */
-export const PAST_QUARTERS_SELECTABLE = false;
 export type QuarterOption = { key: string; label: string; status: "current" | "future" | "past"; disabled: boolean };
 const Q_START = ["01-01", "04-01", "07-01", "10-01"];
 
-/** The current period is selected; quarters that haven't started are disabled; past ones are disabled unless PAST_QUARTERS_SELECTABLE. */
-export function quarterOptions(current: { key: string; label: string } | null, todayManila: string): QuarterOption[] {
+/** Today's period first; quarters that haven't started are listed disabled; a past quarter is listed (and selectable) only once it is frozen
+ *  (task 578: it is then read from its frozen rows). With no frozen quarter the list is what it was before 578. */
+export function quarterOptions(current: { key: string; label: string } | null, todayManila: string, frozen: readonly string[] = []): QuarterOption[] {
   const lastYear = Math.max(2027, Number(todayManila.slice(0, 4)));
   const out: QuarterOption[] = [];
   if (current && !/^\d{4}-Q[1-4]$/.test(current.key)) out.push({ key: current.key, label: current.label, status: "current", disabled: false }); // the trial month
@@ -320,7 +340,8 @@ export function quarterOptions(current: { key: string; label: string } | null, t
     for (let q = 1; q <= 4; q++) {
       const key = `${y}-Q${q}`;
       const status: QuarterOption["status"] = key === current?.key ? "current" : `${y}-${Q_START[q - 1]}` > todayManila ? "future" : "past";
-      out.push({ key, label: `Q${q} ${y}`, status, disabled: status === "future" || (status === "past" && !PAST_QUARTERS_SELECTABLE) });
+      if (status === "past" && !frozen.includes(key)) continue;
+      out.push({ key, label: `Q${q} ${y}`, status, disabled: status === "future" });
     }
   }
   return out;

@@ -81,7 +81,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "overview", title: "Read the Overview",
     steps: [
-      { text: "The top shows today's team score out of 100 and its band: Stable, Watch, At risk or Below 70. The target is 90 and the minimum is 70. Use the quarter picker on the right to look at another quarter. December 2026 is a trial and doesn't count toward any quarter.", image: "overview.score" },
+      { text: "The top shows today's team score out of 100 and its band: Stable, Watch, At risk or Below 70. The target is 90 and the minimum is 70. Use the quarter picker on the right to look at another quarter: a past quarter appears there once it is final, and shows its frozen score (numbers only, no item lists). December 2026 is a trial and doesn't count toward any quarter.", image: "overview.score" },
       { text: "Under the chart are the six measures: On-time, SLA, First pass, Rework, Process and Improvements. Each tile shows the result, the points it earns and its target. Click a tile to see how it's calculated.", image: "overview.tiles" },
       { text: "Needs attention lists the most urgent escalated items; click All escalations for the full list. Waiting on a decision counts what needs a PM or admin: deadline changes, client outcomes, the monthly spot-check and improvements to verify. Click a line to go there.", image: "overview.attention" },
     ],

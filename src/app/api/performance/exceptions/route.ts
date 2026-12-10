@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { approvedAfterFreeze, type FrozenMark } from "@/lib/scorecard/quarter-pick";
+import { frozenQuartersOrNone } from "@/lib/scorecard/snapshot-data";
 import { createClient } from "@/lib/supabase/server";
 import { loadPermissions } from "@/lib/permissions/load";
 import { can } from "@/lib/permissions/can";
@@ -113,6 +115,8 @@ export async function GET(req: NextRequest) {
   const deciders = deciderIds.length ? await supabase.from("profiles").select("id, full_name").in("id", deciderIds) : { data: [] };
   const deciderName = new Map(((deciders.data ?? []) as { id: string; full_name: string | null }[]).map((p) => [p.id, p.full_name]));
   const hasKey = can(await loadPermissions(profile?.role), "performance.approve_exception") !== "none";
+  // Task 578 item 2 (D15) — one read of the frozen quarters per request, and only when the page has an approved change. A failed read = no line.
+  const frozen: FrozenMark[] = (rows ?? []).some((r) => r.decision === "approve") ? await frozenQuartersOrNone("api/performance/exceptions") : [];
   const isAdmin = profile?.role === "admin" || profile?.role === "super_admin";
 
   const items = (rows ?? []).map((r) => {
@@ -137,6 +141,7 @@ export async function GET(req: NextRequest) {
       excusable: (r.reason === "scope_change" || r.reason === "client_delay") && loggedBeforeDeadline(r.reason_set_at, inForce) === true,
       approved_by_name: r.approved_by ? deciderName.get(r.approved_by) ?? null : null,
       can_decide: hasKey && decidable && !blocked && !needsAdmin,
+      approved_after_freeze: approvedAfterFreeze({ decision: r.decision, approved_at: (r.approved_at as string | null) ?? null, deadline_in_force: inForce, old_date: (r.old_date as string | null) ?? null }, frozen),
       blocked_reason: decidable && hasKey ? blocked : null,
     };
   });

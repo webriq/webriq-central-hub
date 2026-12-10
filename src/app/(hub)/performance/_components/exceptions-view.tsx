@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { SectionCard } from "@/app/(hub)/dashboard/_components/dashboard-shared";
 import { V2_ROUTES } from "@/config/constants";
 import {
-  DECISION_LABEL, ENTITY_WORD, REASON_WORD, blockedText, cappedText, dateMoveText, decidedText, errorText, loggedText, pageCount, pausedText, rowActions, statusPill, trackNote,
+  DECISION_LABEL, ENTITY_WORD, REASON_WORD, blockedText, cappedText, dateMoveText, decidedText, errorText, frozenApprovalLine, loggedText, pageCount, pausedText, rowActions, statusPill, trackNote,
   type ClaimRow, type DeadlineRow, type DecisionKind, type ExceptionsResponse, type HoldRow,
 } from "../_lib/exceptions-view";
 import { PageHeader } from "./page-header";
@@ -129,6 +129,7 @@ export function ExceptionsView({ role }: { role: string }) {
                     </dl>
                     {r.note && <p className="mt-1 text-[12px] text-slate-600">&ldquo;{r.note}&rdquo;</p>}
                     {decidedText(view) && <p className="mt-1 text-[12px] text-slate-600">{decidedText(view)}</p>}
+                    {frozenApprovalLine(view) && <p className="mt-1 text-[12px] font-medium text-[#8A5A00]">{frozenApprovalLine(view)}</p>}
                     {blocked && <p className="mt-2 text-[12px] font-medium text-slate-600">{blocked}</p>}
                     {actions.length > 0 && (
                       <div className="mt-3 flex flex-col gap-2 min-[560px]:flex-row min-[560px]:items-center">

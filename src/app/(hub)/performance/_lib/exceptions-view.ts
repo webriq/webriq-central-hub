@@ -8,6 +8,8 @@ export type DeadlineRow = {
   approved_at: string | null; approved_by_name?: string | null;
   deadline_in_force: string | null; logged_before_deadline: boolean | null; needs_reason: boolean; excusable?: boolean;
   can_decide: boolean; blocked_reason: "own_project" | "own_change" | null;
+  /** Task 578 (D15): approved after the item's quarter froze. */
+  approved_after_freeze?: { quarter: string } | null;
 };
 export type HoldRow = { kind: "hold_reason_missing"; entity_type: "inbox"; entity_id: string; entity_title: string | null; customer_id: string | null };
 /** Task 581 (578 item 1) — a Desk ticket on hold waiting on the client: the SLA pause it claims. Read-only, no decision (D12). */
@@ -56,6 +58,12 @@ export function blockedText(r: Pick<DeadlineRow, "decision" | "can_decide" | "bl
   if (r.blocked_reason === "own_project") return "You can't approve changes on your own project";
   if (r.blocked_reason === "own_change") return "You can't approve a change you recorded";
   return null;
+}
+
+/** Task 578 item 2 (D15) — under an approved row whose approval came after its quarter froze. null otherwise. */
+export const FROZEN_APPROVAL_TEXT = "Approved after the quarter froze, so the excuse counts in no quarter.";
+export function frozenApprovalLine(r: Pick<DeadlineRow, "decision" | "approved_after_freeze">): string | null {
+  return r.decision === "approve" && r.approved_after_freeze ? FROZEN_APPROVAL_TEXT : null;
 }
 
 /** The note under the buttons of an undecided row. */
