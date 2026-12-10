@@ -13,7 +13,7 @@ assert.deepEqual([STALE_AFTER_BUSINESS_DAYS, HIGH_RISK_WITHIN_BUSINESS_DAYS, CRI
 
 // Settings › Escalation, as it read before 588.
 const SETTINGS: Record<string, string> = {
-  stale: "In progress with no time log, comment or status change for 2 business days (tasks only).",
+  stale: "In progress with no time log, comment or status change for 2 business days, and active in the last 30 days (tasks only).",
   high_risk: "2 business days or less to the committed date.",
   critical: "1 business day or less to the committed date, or due today.",
   overdue: "Past the committed date. One digest per person per day while it stays overdue.",
@@ -21,7 +21,7 @@ const SETTINGS: Record<string, string> = {
 };
 // The Escalations page's ladder note, as it read before 588.
 const LADDER = [
-  "Stale: in progress with no time log, comment or status change for 2 business days.",
+  "Stale: in progress with no time log, comment or status change for 2 business days, and active in the last 30 days.",
   "High risk: 2 business days left to the committed date.",
   "Critical: 1 business day left, or due today.",
   "Overdue: past the committed date; included in the daily digest.",
