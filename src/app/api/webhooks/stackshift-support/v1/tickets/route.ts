@@ -5,6 +5,10 @@ import { listTickets } from "@/lib/stackshift-support/read-queries";
 import { createStackShiftTicket } from "@/lib/stackshift-support/create-ticket";
 import { createTicketSchema } from "@/lib/stackshift-support/schema";
 
+// Task 606 — the create answers within StackShift's 10 s, then runs the AI triage in after() (one 8 s model call at most, plus the mood
+// alert), so give the function room past the response.
+export const maxDuration = 60;
+
 // Task 448 — GET /api/webhooks/stackshift-support/v1/tickets?site=&status=&userRef=&cursor=&limit= (contract
 // v1 §5): the Support Center's ticket list for one site, newest first, keyset-paginated.
 export async function GET(req: NextRequest) {

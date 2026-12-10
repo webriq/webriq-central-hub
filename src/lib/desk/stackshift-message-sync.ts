@@ -69,6 +69,9 @@ export type SyncTicketMessagesOptions = {
   // Never touches body/created_at/author_type/visibility — Desk message *content* really is
   // immutable once posted; only the ingestion-time contentType bug (task 389) gets repaired.
   repairExistingContentType?: boolean;
+  // Task 606 — called right after the opening thread's message is stored (before comments and ticket-level files), so the poll knows a
+  // ticket's first message arrived in this run even if a later step throws. `inserted` is false when the row already existed.
+  onOpeningThread?: (opening: { inserted: boolean; body: string }) => void;
 };
 
 // Pulls both the opening message (the ticket's first thread — Zoho auto-creates this from the
@@ -158,6 +161,7 @@ export async function syncTicketMessages(
       opts
     );
     if (upserted) {
+      opts?.onOpeningThread?.({ inserted: upserted.inserted, body: String(openingThread.content ?? openingThread.plainText ?? "") });
       if (upserted.inserted) messagesInserted++;
       if (upserted.inserted && !isAgent) clientMessagesInserted++;
       if (upserted.repaired) contentTypeRepaired++;

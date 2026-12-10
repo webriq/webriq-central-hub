@@ -271,3 +271,42 @@ async function emailsFor(ids: readonly string[]): Promise<Map<string, string>> {
   }
   return new Map((data ?? []).filter((r) => r.email).map((r) => [r.id, r.email as string]));
 }
+
+// ── Task 606: StackShift help desk tickets ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Loads the triage settings at most once per run, and only when a run actually has a new ticket to classify. */
+export function lazyTriageSettings(): () => Promise<TriageSettings> {
+  let pending: Promise<TriageSettings> | null = null;
+  return () => (pending ??= loadTriageSettings());
+}
+
+/** true when the ticket already has its one inbox_triage row. A read failure says false (the store is idempotent: ignoreDuplicates). */
+async function isAlreadyTriaged(inboxId: string): Promise<boolean> {
+  const { data, error } = await adminClient.from("inbox_triage").select("inbox_id").eq("inbox_id", inboxId).maybeSingle();
+  if (error) return false;
+  return !!data;
+}
+
+async function setTriagePriority(inboxId: string, priority: TriageRoute["priority"]): Promise<void> {
+  const { error } = await adminClient.from("inbox").update({ priority }).eq("id", inboxId);
+  if (error) console.error(`[triage] setting the AI priority on ${inboxId} failed:`, error.message);
+}
+
+/** The real side effects for triageStoredTicket() (src/lib/desk/triage-stackshift.ts). */
+export function storedTriageDeps(settings: TriageSettings, budget: TriageBudget) {
+  return {
+    alreadyTriaged: isAlreadyTriaged,
+    classify: (input: TriageInput) => triageNewThread(input, settings, budget),
+    log: (t: ThreadTriage, inboxId: string) => logTriageCall(t, inboxId),
+    record: recordTriage,
+    setPriority: setTriagePriority,
+    alert: alertMood,
+  };
+}
+
+/** inbox_triage.applied of an existing inbox row, or undefined (no row, or the table/read is unavailable). */
+export async function triageAppliedFor(inboxId: string): Promise<boolean | undefined> {
+  const { data, error } = await adminClient.from("inbox_triage").select("applied").eq("inbox_id", inboxId).maybeSingle();
+  if (error || !data) return undefined;
+  return (data as { applied?: boolean }).applied === true;
+}

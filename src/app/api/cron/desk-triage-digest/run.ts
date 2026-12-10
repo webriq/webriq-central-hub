@@ -114,7 +114,7 @@ type TriageRow = {
   mode: string; applied: boolean; classified_at: string; alerted_at: string | null; mood_override_at: string | null;
 };
 type InboxRow = {
-  id: string; ticket_number: number | null; subject: string | null; requester_email: string | null; customer_id: string | null;
+  id: string; ticket_number: number | null; subject: string | null; requester_email: string | null; customer_id: string | null; channel?: string | null;
   not_a_ticket_kind?: string | null; not_a_ticket_source?: string | null; not_a_ticket_at?: string | null;
 };
 const TRIAGE_COLS = "inbox_id, ticket, reason, severity, mood, mood_current, confidence, mode, applied, classified_at, alerted_at, mood_override_at";
@@ -150,11 +150,11 @@ async function loadItems(since: string, testCustomers: ReadonlySet<string>): Pro
   const inbox = new Map<string, InboxRow>();
   let withKind = true;
   for (const ids of chunks([...triage.keys()], CHUNK)) {
-    const cols = `id, ticket_number, subject, requester_email, customer_id${withKind ? ", not_a_ticket_kind, not_a_ticket_source, not_a_ticket_at" : ""}`;
+    const cols = `id, ticket_number, subject, requester_email, customer_id, channel${withKind ? ", not_a_ticket_kind, not_a_ticket_source, not_a_ticket_at" : ""}`;
     let res: { data: unknown; error: { code?: string; message: string } | null } = await adminClient.from("inbox").select(cols).in("id", ids);
     if (res.error && withKind && isKindColumnMissing(res.error)) {
       withKind = false;
-      res = await adminClient.from("inbox").select("id, ticket_number, subject, requester_email, customer_id").in("id", ids);
+      res = await adminClient.from("inbox").select("id, ticket_number, subject, requester_email, customer_id, channel").in("id", ids);
     }
     if (res.error) throw res.error;
     for (const r of (res.data ?? []) as InboxRow[]) inbox.set(r.id, r);
@@ -171,6 +171,7 @@ async function loadItems(since: string, testCustomers: ReadonlySet<string>): Pro
       ticketNumber: i.ticket_number,
       subject: i.subject ?? "(no subject)",
       senderDomain: senderDomainOf(i.requester_email),
+      channel: i.channel ?? null,
       // A ticket with no customer (most spam and newsletters) is never test data.
       isTest: !!i.customer_id && testCustomers.has(i.customer_id),
       ticket: t.ticket,
