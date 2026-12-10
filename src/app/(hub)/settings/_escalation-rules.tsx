@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { MAX_ONLY_TO, parseAddressList, testModeNotice, type EmailRecipients } from "@/lib/escalation/email-test";
 import { BellOff, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SharePicker, type SharePerson, type ShareRoleOption, type ShareSelection } from "@/components/share-picker";
@@ -17,6 +18,8 @@ export type TicketFallback = "all_pm" | "none" | "named";
 export type SettingsRow = {
   go_live_date: string | null; email_mode: EmailMode; email_send_cap: number;
   ticket_pm_fallback?: TicketFallback; ticket_pm_fallback_profile_ids?: string[];
+  /** Task 614 (migration 240): "Send to". */
+  email_recipients?: EmailRecipients; email_only_to?: string[];
 };
 const FALLBACK_LABEL: Record<TicketFallback, string> = { all_pm: "All PMs", none: "Nobody", named: "Named people" };
 const FALLBACK_HELP: Record<TicketFallback, string> = {
@@ -41,14 +44,22 @@ async function patch(body: unknown): Promise<string | null> {
   return (res ? ((await res.json().catch(() => null)) as { error?: string } | null)?.error : null) ?? "Couldn't save. Check your connection and try again.";
 }
 
-export function EscalationRules({ rules, settings, people, migrated, missingText, fallbackReady = true }: {
+export function EscalationRules({ rules, settings, people, migrated, missingText, fallbackReady = true, emailTest, recipientsReady = true }: {
   rules: RuleRow[]; settings: SettingsRow | null; people: SharePerson[]; migrated: boolean; missingText: string; fallbackReady?: boolean;
+  /** Task 613 — ESCALATION_EMAIL_TEST_TO, parsed on the server: `to` = test mode on; `invalid` = set but not an address (test mode off). */
+  emailTest?: { to: string | null; invalid: boolean };
+  /** Task 614: false = migration 240 not applied (the "Send to" option is hidden and never sent). */
+  recipientsReady?: boolean;
 }) {
+  const testNotice = testModeNotice(emailTest?.to ?? null);
   const [rows, setRows] = useState(() => new Map(rules.map((r) => [r.level, r])));
   const [saving, setSaving] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [run, setRun] = useState<SettingsRow>({ ticket_pm_fallback: "all_pm", ticket_pm_fallback_profile_ids: [], ...(settings ?? { go_live_date: null, email_mode: "off", email_send_cap: 30 }) });
   const [savedRun, setSavedRun] = useState(run);
+  // Task 614 — the "only these addresses" box as typed (comma-separated); parsed on save.
+  const [onlyText, setOnlyText] = useState(() => (settings?.email_only_to ?? []).join(", "));
+  const [savedOnlyText, setSavedOnlyText] = useState(onlyText);
 
   const fail = (key: string, msg: string | null) => setErrors((e) => (msg ? { ...e, [key]: msg } : Object.fromEntries(Object.entries(e).filter(([k]) => k !== key))));
 
@@ -64,20 +75,35 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
   }
 
   async function saveRun() {
+    // Task 614: "only these addresses" needs at least one valid address (refused inline, nothing saved).
+    const only = parseAddressList(onlyText);
+    if (recipientsReady && !only.ok) { fail("run", only.error); return; }
+    if (recipientsReady && run.email_recipients === "only" && only.ok && only.list.length === 0) { fail("run", "Add at least one email address, or choose the normal recipients."); return; }
     setSaving("run");
     // Before migration 232 the fallback columns don't exist: send only the original three so saving the rest still works.
-    const body = fallbackReady ? run : { go_live_date: run.go_live_date, email_mode: run.email_mode, email_send_cap: run.email_send_cap };
+    // Before migration 240 the Send to columns don't exist: they are never sent.
+    const { email_recipients: _r, email_only_to: _o, ...rest } = run;
+    void _r; void _o;
+    const base = fallbackReady ? rest : { go_live_date: run.go_live_date, email_mode: run.email_mode, email_send_cap: run.email_send_cap };
+    const list = only.ok ? only.list : [];
+    const body = recipientsReady ? { ...base, email_recipients: run.email_recipients ?? "normal", email_only_to: list } : base;
     const msg = await patch({ settings: body });
     setSaving(null);
     fail("run", msg);
-    if (!msg) { setSavedRun(run); toast.success("Escalation settings saved"); }
+    if (!msg) {
+      const next = recipientsReady ? { ...run, email_only_to: list } : run;
+      setRun(next); setSavedRun(next);
+      setOnlyText(list.join(", ")); setSavedOnlyText(list.join(", "));
+      toast.success("Escalation settings saved");
+    }
   }
 
   const fbIds = run.ticket_pm_fallback_profile_ids ?? [];
   const fbSavedIds = savedRun.ticket_pm_fallback_profile_ids ?? [];
   const fallbackDirty = fallbackReady && (run.ticket_pm_fallback !== savedRun.ticket_pm_fallback || fbIds.join() !== fbSavedIds.join());
   const namedEmpty = fallbackReady && run.ticket_pm_fallback === "named" && fbIds.length === 0;
-  const dirty = run.go_live_date !== savedRun.go_live_date || run.email_mode !== savedRun.email_mode || run.email_send_cap !== savedRun.email_send_cap || fallbackDirty;
+  const recipientsDirty = recipientsReady && ((run.email_recipients ?? "normal") !== (savedRun.email_recipients ?? "normal") || onlyText !== savedOnlyText);
+  const dirty = run.go_live_date !== savedRun.go_live_date || run.email_mode !== savedRun.email_mode || run.email_send_cap !== savedRun.email_send_cap || fallbackDirty || recipientsDirty;
   const off = !run.go_live_date;
 
   return (
@@ -109,6 +135,14 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
               {(Object.keys(MODE_LABEL) as EmailMode[]).map((m) => <option key={m} value={m}>{MODE_LABEL[m]}</option>)}
             </select>
             <span className="block text-[11px] text-[#5F6A88]">In-app notifications are not affected.</span>
+            {testNotice && (
+              <span role="status" className="block rounded-md border border-[#F0D896] bg-[#FFF3D6] px-2 py-1.5 text-[11px] font-medium text-[#8A5A00]">
+                {testNotice} Each email is still one per person, marked with who it was for. This server setting (ESCALATION_EMAIL_TEST_TO) overrides Send to.
+              </span>
+            )}
+            {emailTest?.invalid && (
+              <span role="status" className="block text-[11px] font-medium text-[#B42318]">The test address (ESCALATION_EMAIL_TEST_TO) is not a valid email, so test mode is off: Live sends to the real recipients.</span>
+            )}
           </label>
           <label className="space-y-1 text-[12px] text-[#3A4565]">
             <span className="font-medium">Email send cap per run</span>
@@ -118,6 +152,35 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
             <span className="block text-[11px] text-[#5F6A88]">More people to email than this: no emails go out and it is logged.</span>
           </label>
         </div>
+        {/* Task 614 — Send to, shown when the email mode is Live (migration 240). */}
+        {run.email_mode === "live" && (recipientsReady ? (
+          <fieldset className="space-y-2 rounded-md border border-[#E2E7F2] p-3 text-[12px] text-[#3A4565]">
+            <legend className="px-1 font-medium">Send emails to</legend>
+            <label className="flex min-h-9 items-center gap-2">
+              <input type="radio" name="email-recipients" value="normal" checked={(run.email_recipients ?? "normal") === "normal"} disabled={!migrated || saving === "run"}
+                onChange={() => setRun({ ...run, email_recipients: "normal" })} className="focus-visible:outline-2 focus-visible:outline-[#3B5BDB]" />
+              The normal recipients (as the rules above say)
+            </label>
+            <label className="flex min-h-9 items-center gap-2">
+              <input type="radio" name="email-recipients" value="only" checked={run.email_recipients === "only"} disabled={!migrated || saving === "run"}
+                onChange={() => setRun({ ...run, email_recipients: "only" })} className="focus-visible:outline-2 focus-visible:outline-[#3B5BDB]" />
+              Only these addresses
+            </label>
+            {run.email_recipients === "only" && (
+              <label className="block space-y-1 pl-6">
+                <span className="sr-only">Email addresses, comma-separated</span>
+                <input type="text" inputMode="email" autoComplete="off" value={onlyText} disabled={!migrated || saving === "run"} onChange={(e) => setOnlyText(e.target.value)}
+                  placeholder={`name@webriq.com, other@webriq.com (up to ${MAX_ONLY_TO})`}
+                  className="w-full rounded-md border border-[#D5DBE8] bg-white px-2 py-1.5 text-[13px] text-[#0B1533] transition-colors hover:border-[#B8C1D6] focus-visible:outline-2 focus-visible:outline-[#3B5BDB] disabled:opacity-60" />
+              </label>
+            )}
+            <span className="block text-[11px] text-[#5F6A88]">
+              Each email is still one per person it was meant for, marked &lsquo;[TEST for Name]&rsquo;, so you can see what everyone would get. In-app alerts still go to the real people.
+            </span>
+          </fieldset>
+        ) : (
+          <p className="text-[11px] text-[#5F6A88]">Send to (normal recipients or only chosen addresses): needs migration 240. Emails go to the normal recipients.</p>
+        ))}
         <div className="space-y-2 text-[12px] text-[#3A4565]">
           <label className="block space-y-1">
             <span className="font-medium">If a ticket&apos;s customer has no PM, alert:</span>

@@ -1,5 +1,6 @@
 // Task 524 — one escalation email per recipient per run: new risk raises plus the daily overdue digest, linked to the items.
 import { transporter, FROM } from "./mailer";
+import { emailAddressee, markTestEmail, testName } from "@/lib/escalation/email-test";
 
 export type EscalationEmailItem = { title: string; level: string; digest: boolean; href: string | null };
 
@@ -33,8 +34,11 @@ export function buildEscalationEmail(items: readonly EscalationEmailItem[], appU
   return { subject, text, html };
 }
 
-export async function sendEscalationEmail(to: string, items: readonly EscalationEmailItem[]): Promise<void> {
+/** Task 613/614: `test` = test mode (the env override or Settings "only these addresses"): ONE email, to every address in `test.to`,
+ *  marked with who it was meant for. */
+export async function sendEscalationEmail(to: string, items: readonly EscalationEmailItem[], test?: { to: readonly string[]; fullName: string | null }): Promise<void> {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://hub.webriq.com";
-  const { subject, text, html } = buildEscalationEmail(items, appUrl);
-  await transporter.sendMail({ from: FROM, to, subject, text, html });
+  const built = buildEscalationEmail(items, appUrl);
+  const { subject, text, html } = test ? markTestEmail(built, testName(test.fullName, to), to) : built;
+  await transporter.sendMail({ from: FROM, to: emailAddressee(to, test?.to ?? null), subject, text, html });
 }
