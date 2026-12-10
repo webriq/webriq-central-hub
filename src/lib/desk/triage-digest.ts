@@ -1,6 +1,6 @@
 // Task 603 — AI triage daily review digest: the pure parts (period, grouping, the "Review first" rules, rendering). No AI calls, no writes.
 // The cron route (src/app/api/cron/desk-triage-digest) loads 596's inbox_triage rows plus their inbox fields and hands them here.
-import { MOOD_LABEL, REASON_LABEL, REASON_TO_KIND, type Mood, type Severity, type TriageReason } from "./triage";
+import { MOOD_LABEL, REASON_LABEL, REASON_TO_KIND, isStaffDomain, neverHiddenBecause, type Mood, type Severity, type TriageReason } from "./triage";
 import { KIND_LABEL, type TicketKind } from "./ticket-kind";
 
 const DAY = 86_400_000;
@@ -71,11 +71,13 @@ export type Digest = {
   /** Non-NEUTRAL moods only (the AI's answer). */
   byMood: Partial<Record<Mood, number>>;
   hidden: ReviewLine[];
+  /** Task 609 — confident non-tickets that live mode never hides (misdirected, or a staff sender): they stay normal tickets. */
+  kept: ReviewLine[];
   corrected: ReviewLine[];
   unsure: ReviewLine[];
   moodAlerts: ReviewLine[];
   /** Totals before LIST_CAP. */
-  counts: { hidden: number; corrected: number; unsure: number; moodAlerts: number };
+  counts: { hidden: number; kept: number; corrected: number; unsure: number; moodAlerts: number };
 };
 
 const inPeriod = (iso: string | null, start: number, end: number) => {
@@ -117,7 +119,7 @@ export function buildDigest(items: readonly DigestItem[], opts: { start: Date; e
   const d: Digest = {
     start: opts.start.toISOString(), end: opts.end.toISOString(), threshold: opts.threshold,
     triaged: 0, tickets: 0, nonTickets: 0, byMode: { dry_run: 0, live: 0 }, byReason: {}, bySeverity: {}, byMood: {},
-    hidden: [], corrected: [], unsure: [], moodAlerts: [], counts: { hidden: 0, corrected: 0, unsure: 0, moodAlerts: 0 },
+    hidden: [], kept: [], corrected: [], unsure: [], moodAlerts: [], counts: { hidden: 0, kept: 0, corrected: 0, unsure: 0, moodAlerts: 0 },
   };
   const seen = new Set<string>();
   for (const i of items) {
@@ -134,7 +136,11 @@ export function buildDigest(items: readonly DigestItem[], opts: { start: Date; e
         d.nonTickets++;
         if (i.reason) bump(d.byReason, i.reason);
       }
-      if (i.ticket === "NON_TICKET" && i.confidence >= opts.threshold) {
+      const keptBecause = neverHiddenBecause(i, isStaffDomain(i.senderDomain));
+      if (i.ticket === "NON_TICKET" && i.confidence >= opts.threshold && keptBecause) {
+        const said = `AI said ${i.reason ? REASON_LABEL[i.reason] : "not a ticket"}`;
+        d.kept.push(line(i, `${i.mode === "live" ? "kept as a ticket" : "would be kept as a ticket"}: ${said}${keptBecause === "staff" ? ", staff sender" : ""}`));
+      } else if (i.ticket === "NON_TICKET" && i.confidence >= opts.threshold) {
         d.hidden.push(line(i, `${i.mode === "live" ? "hidden" : "would have hidden"} as ${i.reason ? REASON_LABEL[i.reason] : "non-ticket"}`));
       } else if (i.confidence < opts.threshold) {
         d.unsure.push(line(i, `AI unsure: ${i.ticket === "TICKET" ? "ticket" : `not a ticket (${i.reason ? REASON_LABEL[i.reason] : "?"})`}`));
@@ -145,11 +151,13 @@ export function buildDigest(items: readonly DigestItem[], opts: { start: Date; e
     if (inPeriod(i.alertedAt, start, end)) d.moodAlerts.push(line(i, `${MOOD_LABEL[i.moodCurrent ?? i.mood]}${i.severity ? ` · ${i.severity.charAt(0)}${i.severity.slice(1).toLowerCase()}` : ""}`));
   }
   d.hidden.sort(byConfidence);
+  d.kept.sort(byConfidence);
   d.unsure.sort(byConfidence);
   d.corrected.sort((a, b) => (a.ticketNumber ?? 0) - (b.ticketNumber ?? 0));
   d.moodAlerts.sort((a, b) => (a.ticketNumber ?? 0) - (b.ticketNumber ?? 0));
-  d.counts = { hidden: d.hidden.length, corrected: d.corrected.length, unsure: d.unsure.length, moodAlerts: d.moodAlerts.length };
+  d.counts = { hidden: d.hidden.length, kept: d.kept.length, corrected: d.corrected.length, unsure: d.unsure.length, moodAlerts: d.moodAlerts.length };
   d.hidden = d.hidden.slice(0, LIST_CAP);
+  d.kept = d.kept.slice(0, LIST_CAP);
   d.unsure = d.unsure.slice(0, LIST_CAP);
   d.corrected = d.corrected.slice(0, LIST_CAP);
   d.moodAlerts = d.moodAlerts.slice(0, LIST_CAP);
@@ -162,7 +170,7 @@ export function digestHasContent(d: Digest): boolean {
 }
 
 export const AI_VERDICTS_PATH = "/desk/inbox?status=ai_review";
-const reviewTotal = (d: Digest) => d.counts.hidden + d.counts.corrected + d.counts.unsure;
+const reviewTotal = (d: Digest) => d.counts.hidden + d.counts.kept + d.counts.corrected + d.counts.unsure;
 
 export function digestNotification(d: Digest, label = "AI triage digest"): { title: string; body: string; url: string } {
   const review = reviewTotal(d);
@@ -184,6 +192,7 @@ export function renderDigestEmail(d: Digest, appUrl: string): { subject: string;
   const link = (id: string) => `${appUrl}/desk/inbox/${id}`;
   const sections: { title: string; lines: ReviewLine[]; total: number }[] = [
     { title: d.byMode.live > 0 ? "Hidden as not a ticket" : "Would have been hidden as not a ticket", lines: d.hidden, total: d.counts.hidden },
+    { title: d.byMode.live > 0 ? "Kept as tickets (AI said not a ticket)" : "Would be kept as tickets (AI said not a ticket)", lines: d.kept, total: d.counts.kept },
     { title: "Corrected by staff", lines: d.corrected, total: d.counts.corrected },
     { title: `AI unsure (under ${d.threshold}%)`, lines: d.unsure, total: d.counts.unsure },
     { title: "Mood alerts sent", lines: d.moodAlerts, total: d.counts.moodAlerts },

@@ -93,6 +93,20 @@ ok("email: period in Manila time", renderDigestEmail(d, "https://h").text.includ
 ok("email: '…and N more' past the cap", renderDigestEmail(many, "https://h").text.includes("…and 15 more"));
 ok("email: sender is the domain only, never a full address", !renderDigestEmail(d, "https://h").text.includes("@"));
 
+// ── Task 609: never-hidden verdicts are listed as kept, not hidden ───────────
+const misdirected = item({ ticket: "NON_TICKET", reason: "misdirected", severity: null, confidence: 92, mode: "live", subject: "Where is my domain hosted?" });
+const staffNews = item({ ticket: "NON_TICKET", reason: "notification", severity: null, confidence: 85, senderDomain: "webriq.us", subject: "Re: aanvraag" });
+const staffDry = item({ ticket: "NON_TICKET", reason: "spam", severity: null, confidence: 95, senderDomain: "mail.webriq.com" });
+const unsureMis = item({ ticket: "NON_TICKET", reason: "misdirected", severity: null, confidence: 60 });
+const k = buildDigest([misdirected, staffNews, staffDry, unsureMis, spam], { start, end: now, threshold: 80 });
+ok("609 kept: misdirected and staff senders ≥ threshold, least sure first", k.counts.kept === 3 && k.kept.map((l) => l.confidence).join() === "85,92,95");
+ok("609 kept items are not in the hidden list; ordinary spam still is", !k.hidden.some((l) => [misdirected, staffNews, staffDry].some((x) => x.inboxId === l.inboxId)) && k.hidden.some((l) => l.inboxId === spam.inboxId));
+ok("609 notes give the reason and, live vs dry run, the right verb", k.kept.find((l) => l.inboxId === misdirected.inboxId)!.note === "kept as a ticket: AI said Misdirected"
+  && k.kept.find((l) => l.inboxId === staffDry.inboxId)!.note.startsWith("would be kept as a ticket: AI said") && k.kept.find((l) => l.inboxId === staffNews.inboxId)!.note.endsWith(", staff sender"));
+ok("609 an unsure misdirected stays under AI unsure", k.unsure.some((l) => l.inboxId === unsureMis.inboxId) && !k.kept.some((l) => l.inboxId === unsureMis.inboxId));
+ok("609 kept counts toward 'to review'", digestNotification(k).title.endsWith(`${k.counts.hidden + k.counts.kept + k.counts.unsure + k.counts.corrected} to review`));
+ok("609 email: a 'Kept as tickets' section", renderDigestEmail(k, "https://h").text.includes("Kept as tickets (AI said not a ticket) (3):"));
+
 // ── The route and run follow the rules ───────────────────────────────────────
 const run = readFileSync("src/app/api/cron/desk-triage-digest/run.ts", "utf8");
 const route = readFileSync("src/app/api/cron/desk-triage-digest/route.ts", "utf8");

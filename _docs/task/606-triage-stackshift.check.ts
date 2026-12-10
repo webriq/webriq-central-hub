@@ -175,6 +175,9 @@ ok("direct: skipped when the Desk copy is in the Hub", create.includes("directTr
 ok("direct: insert priority and dueAt unchanged (StackShift's priority)", create.includes("const priority = mapPriority(input.priority);"));
 ok("direct: the tickets route gives after() room", read("src/app/api/webhooks/stackshift-support/v1/tickets/route.ts").includes("export const maxDuration = 60;"));
 
+const server = read("src/lib/desk/triage-server.ts");
+ok("609: StackShift classify goes through triageNewThread, so its routing (never hide misdirected / staff senders) is the email one", server.includes("classify: (input: TriageInput) => triageNewThread(input, settings, budget)") && server.includes("{ senderIsStaff: isStaffDomain(domain) }"));
+
 const pure = read("src/lib/desk/triage-stackshift.ts");
 ok("triage-stackshift.ts has type-only imports (pure)", !/^import (?!type )/m.test(pure));
 
