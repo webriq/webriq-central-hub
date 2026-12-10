@@ -1,4 +1,4 @@
--- Migration 232: sort ranks for the text "enums" the cross-project listings sort by (task 589)
+-- Migration 242 (was 232; renumbered 2026-12-10 — Allen's 232_escalation_ticket_pm_fallback shares the number): sort ranks for the text "enums" the cross-project listings sort by (task 589)
 --
 -- What it does
 --  Quick Links › Tasks (/dashboard/tasks) and Desk › Tickets (/desk/tickets) are paginated on the server, so their header sorts are PostgREST

@@ -1833,7 +1833,7 @@ export interface Database {
           source_meta: Record<string, unknown>;
           display_id: string | null;
           source_inbox_id: string | null;
-          // Task 589 — generated sort ranks (migration 232); absent until it is applied.
+          // Task 589 — generated sort ranks (migration 242); absent until it is applied.
           severity_rank?: number | null;
           status_rank?: number | null;
         };
@@ -1862,7 +1862,7 @@ export interface Database {
           source_meta?: Record<string, unknown>;
           display_id?: string | null;
           source_inbox_id?: string | null;
-          severity_rank?: never; // migration 232 (task 589): generated
+          severity_rank?: never; // migration 242 (task 589): generated
           status_rank?: never;
         };
         Update: {
@@ -1889,7 +1889,7 @@ export interface Database {
           source_meta?: Record<string, unknown>;
           display_id?: string | null;
           source_inbox_id?: string | null;
-          severity_rank?: never; // migration 232 (task 589): generated
+          severity_rank?: never; // migration 242 (task 589): generated
           status_rank?: never;
         };
         Relationships: [
@@ -2500,7 +2500,7 @@ export interface Database {
           display_id: string | null;
           kind: "task" | "checklist";
           checklist_key: string | null;
-          // Task 589 — generated sort ranks (migration 232); absent until it is applied.
+          // Task 589 — generated sort ranks (migration 242); absent until it is applied.
           priority_rank?: number | null;
           status_rank?: number | null;
         };
@@ -2543,7 +2543,7 @@ export interface Database {
           display_id?: string | null;
           kind?: "task" | "checklist";
           checklist_key?: string | null;
-          priority_rank?: never; // migration 232 (task 589): generated
+          priority_rank?: never; // migration 242 (task 589): generated
           status_rank?: never;
         };
         Update: {
@@ -2584,7 +2584,7 @@ export interface Database {
           display_id?: string | null;
           kind?: "task" | "checklist";
           checklist_key?: string | null;
-          priority_rank?: never; // migration 232 (task 589): generated
+          priority_rank?: never; // migration 242 (task 589): generated
           status_rank?: never;
         };
         Relationships: [
