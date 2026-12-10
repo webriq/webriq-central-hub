@@ -65,7 +65,9 @@ export async function GET() {
         while (true) {
           const qp = new URLSearchParams({ page: String(page), per_page: "100" });
           const url = `${BASE}/projects/${projectId}/issues/${issueId}/comments?${qp}`;
-          const { res, token: newToken, throttleExhausted } = await fetchZohoWithRetry(url, token, { label: "issue-comments" });
+          const { res, token: newToken, throttleExhausted: rollingExhausted, rateLimited } = await fetchZohoWithRetry(url, token, { label: "issue-comments" });
+          // Task 610 — a long 429 (rateLimited) gives up like an exhausted rolling throttle.
+          const throttleExhausted = rollingExhausted || rateLimited != null;
           token = newToken;
 
           if (throttleExhausted) {

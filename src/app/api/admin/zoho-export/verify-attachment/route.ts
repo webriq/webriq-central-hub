@@ -48,10 +48,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { res, throttleExhausted } = await fetchZohoWithRetry(url, token, {
+    const { res, throttleExhausted: rollingExhausted, rateLimited } = await fetchZohoWithRetry(url, token, {
       label: "verify-attachment",
       headers,
     });
+    // Task 610 — a long 429 (rateLimited) gives up like an exhausted rolling throttle.
+    const throttleExhausted = rollingExhausted || rateLimited != null;
 
     if (throttleExhausted) {
       return NextResponse.json({ error: "Zoho rolling throttle exhausted — try again later" }, { status: 502 });

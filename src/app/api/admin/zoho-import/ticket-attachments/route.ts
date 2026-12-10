@@ -133,10 +133,12 @@ export async function POST() {
         const declaredSize = attachment.size != null ? parseInt(String(attachment.size), 10) : null;
 
         try {
-          const { res, token: nextToken, throttleExhausted } = await fetchZohoWithRetry(href, token, {
+          const { res, token: nextToken, throttleExhausted: rollingExhausted, rateLimited } = await fetchZohoWithRetry(href, token, {
             label: "ticket-attachments",
             headers,
           });
+          // Task 610 — a long 429 (rateLimited) gives up like an exhausted rolling throttle.
+          const throttleExhausted = rollingExhausted || rateLimited != null;
           token = nextToken;
 
           if (throttleExhausted) {

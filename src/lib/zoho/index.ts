@@ -3,6 +3,7 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { cliqChannelPostAllowed } from "@/lib/test-data";
 import type { ChannelTarget } from "@/lib/test-recipients";
+import { parseRetryAfter, rateLimitFrom, shouldWaitInline, type ZohoRateLimit } from "@/lib/zoho/rate-limit";
 
 const ZOHO_PROJECTSAPI_BASE = `https://projectsapi.zoho.com/api/v3/portal/${process.env.ZOHO_PORTAL_ID}`;
 
@@ -71,27 +72,38 @@ export type ZohoFetchResult = {
   res: Response;
   token: string;
   throttleExhausted: boolean;
+  /** Task 610 — set when Zoho answered 429 with a Retry-After too long to wait inside the request (or still
+   *  429 after the one short wait). `res` is then that 429: callers must stop the run, not treat it as empty. */
+  rateLimited: ZohoRateLimit | null;
 };
 
 /**
  * Fetches a Zoho API URL with built-in throttle/auth resilience:
- * - 429 → respects Retry-After header, retries once
+ * - 429 → waits a short Retry-After (≤ ZOHO_MAX_INLINE_RETRY_AFTER_S) and retries once; a longer one is
+ *   returned at once as `rateLimited` (task 610 — Desk's daily-credit 429 says 3–4 h)
  * - 400 URL_ROLLING_THROTTLES_LIMIT_EXCEEDED → bounded retry loop with backoff
  *   (default 3 attempts: 9min, 12min, 15min waits) before giving up
  * - 401 → refreshes the token via getZohoAccessToken() and retries once
  *
  * Returns the final Response, the (possibly refreshed) token to carry forward
  * into subsequent calls, and whether the rolling-throttle retries were exhausted
- * without success — callers must treat `throttleExhausted: true` as a real
+ * without success — callers must treat `throttleExhausted: true` or `rateLimited` as a real
  * failure (surface it), not a silent skip.
+ * `options.sleep` is a test seam only.
  */
 export async function fetchZohoWithRetry(
   url: string,
   token: string,
-  options?: { label?: string; maxRollingRetries?: number; headers?: Record<string, string> }
+  options?: {
+    label?: string;
+    maxRollingRetries?: number;
+    headers?: Record<string, string>;
+    sleep?: (ms: number) => Promise<void>;
+  }
 ): Promise<ZohoFetchResult> {
   const label = options?.label ?? "zoho";
   const maxRollingRetries = options?.maxRollingRetries ?? 3;
+  const wait = options?.sleep ?? sleep;
   let currentToken = token;
 
   const doFetch = () =>
@@ -99,12 +111,23 @@ export async function fetchZohoWithRetry(
 
   let res = await doFetch();
 
-  // 429: respect Retry-After header, retry once
+  // 429: wait a short Retry-After and retry once; never sleep a long one inside the request (task 610).
   if (res.status === 429) {
-    const retryAfter = parseInt(res.headers.get("Retry-After") ?? "5", 10);
+    const retryAfter = parseRetryAfter(res.headers.get("Retry-After"));
+    if (!shouldWaitInline(retryAfter)) {
+      return { res, token: currentToken, throttleExhausted: false, rateLimited: rateLimitFrom(retryAfter) };
+    }
     console.log(`[${label}] 429 — waiting ${retryAfter}s`);
-    await sleep(retryAfter * 1000);
+    await wait(retryAfter * 1000);
     res = await doFetch();
+    if (res.status === 429) {
+      return {
+        res,
+        token: currentToken,
+        throttleExhausted: false,
+        rateLimited: rateLimitFrom(parseRetryAfter(res.headers.get("Retry-After"))),
+      };
+    }
   }
 
   // Zoho rolling throttle (400 URL_ROLLING_THROTTLES_LIMIT_EXCEEDED) — bounded retry with backoff
@@ -120,7 +143,7 @@ export async function fetchZohoWithRetry(
     rollingAttempt++;
     const waitMinutes = 9 + (rollingAttempt - 1) * 3; // 9, 12, 15 min
     console.log(`[${label}] Rolling throttle hit (attempt ${rollingAttempt}/${maxRollingRetries}) — waiting ${waitMinutes}min`);
-    await sleep(waitMinutes * 60 * 1000);
+    await wait(waitMinutes * 60 * 1000);
     res = await doFetch();
   }
 
@@ -138,7 +161,7 @@ export async function fetchZohoWithRetry(
     }
   }
 
-  return { res, token: currentToken, throttleExhausted };
+  return { res, token: currentToken, throttleExhausted, rateLimited: null };
 }
 
 export async function createZohoProject(customerId: string, projectName: string): Promise<string> {

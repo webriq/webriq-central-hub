@@ -33,6 +33,10 @@ import { restoreDeletedThread } from "@/lib/desk/inbox-deleted";
 // Task 606 — AI triage (596) of a NEW StackShift ticket, after the upsert and its opening message. Never blocks or fails the ingest.
 import { createTriageBudget, lazyTriageSettings, storedTriageDeps, triageAppliedFor, type TriageBudget, type TriageSettings } from "@/lib/desk/triage-server";
 import { keepsAiPriority, pollTriageSkip, triageStoredTicket } from "@/lib/desk/triage-stackshift";
+// Task 610 — Desk's daily-credit 429: stop the run with cursors unchanged, tell admins once per episode.
+import { loadOrStop, rateLimitAlertDue, walkCandidates } from "@/lib/desk/poll-run";
+import { isZohoRateLimited, manilaClock, ZOHO_MAX_INLINE_RETRY_AFTER_S, type ZohoRateLimit } from "@/lib/zoho/rate-limit";
+import { notifyAdmins } from "@/lib/stackshift-support/alerts";
 
 // Without this the platform default applies and a long run dies before the cursor moves.
 export const maxDuration = 300;
@@ -51,6 +55,8 @@ const CREATED_CURSOR_ID = "stackshift-desk-created";
 const CREATED_SEED_LOOKBACK_MS = 7 * 86_400_000;
 const MAX_CREATED_CHECKS = 60;
 const MAX_PAGES = 20; // 100/page — bounds a runaway loop if Desk's sort order is unreliable
+// Task 610 — holds the `until` of the last "Desk API limit reached" alert, so one limit episode alerts once.
+const RATE_LIMIT_ALERT_ID = "stackshift-desk-rate-limit";
 
 // Task 606 — one per poll run (or per admin import): settings read only when a new ticket needs them, one 60 s triage budget for the run.
 type TriageRun = { settings: () => Promise<TriageSettings>; budget: TriageBudget };
@@ -117,6 +123,13 @@ export async function POST(req: NextRequest) {
     // Scan from cursor − overlap so late-indexed tickets are not stranded (task 441).
     scanned = await fetchTicketsSinceCursor(token, cursorMs - POLL_OVERLAP_MS);
   } catch (e) {
+    if (isZohoRateLimited(e)) {
+      const rateLimited = { retryAfterSeconds: e.retryAfterSeconds, until: e.until };
+      await reportRateLimit(rateLimited, "search");
+      const summary = { rateLimited, cursorBefore: cursorMs, cursorAfter: cursorMs, ms: Date.now() - startedAt };
+      console.log("[cron/desk-ticket-poll] run", JSON.stringify(summary));
+      return NextResponse.json(summary);
+    }
     console.error("[cron/desk-ticket-poll] failed to search Desk tickets", e);
     return NextResponse.json({ error: "Failed to search Desk tickets" }, { status: 502 });
   }
@@ -141,63 +154,87 @@ export async function POST(req: NextRequest) {
     knownIds
   );
 
-  let processed = 0;
-  let failed = 0;
   let cursor = cursorMs;
-  let budgetHit = false;
-  for (const c of candidates) {
-    if (budgetExhausted(startedAt, Date.now(), RUN_BUDGET_MS)) {
-      budgetHit = true;
-      break;
-    }
-    const ticket = byId.get(c.id);
-    if (!ticket) continue;
-    try {
+  // Oldest-first, so advancing per ticket is safe: anything not yet handled stays above the
+  // cursor. A failed ticket is skipped (its upsert is idempotent and the overlap window
+  // re-offers it while it is still unknown to the Hub), not retried forever. A Zoho rate limit
+  // (task 610) is not a failed ticket: the walk stops before advancing past it.
+  const walk = await walkCandidates(candidates.filter((c) => byId.has(c.id)), {
+    shouldStop: () => budgetExhausted(startedAt, Date.now(), RUN_BUDGET_MS),
+    process: async (c) => {
+      const ticket = byId.get(c.id)!;
       await processTicket(ticket, token, reconcile, triageRun);
-      processed++;
+      return "done";
+    },
+    onError: (c, e) => console.error(`[cron/desk-ticket-poll] failed to process ticket ${c.id}`, e),
+    advance: async (c) => {
+      const next = advanceCursor(cursor, c.modifiedMs);
+      if (next > cursor) {
+        cursor = next;
+        await adminClient
+          .from("email_poll_cursor")
+          .upsert(
+            { id: CURSOR_ID, last_received_time: String(cursor), updated_at: new Date().toISOString() },
+            { onConflict: "id" }
+          );
+      }
+    },
+  });
+  let rateLimited: ZohoRateLimit | null = walk.rateLimited;
+  let rateLimitedIn = rateLimited ? "search" : "";
+
+  // Task 610 — once Desk says the allowance is used up, make no further Desk calls this run.
+  let createdPass: Awaited<ReturnType<typeof runCreatedPass>> | { error: string } | { skipped: string };
+  if (rateLimited) {
+    createdPass = { skipped: "rate limited" };
+  } else {
+    try {
+      createdPass = await runCreatedPass(token, startedAt, reconcile, triageRun);
+      if (createdPass.rateLimited) {
+        rateLimited = createdPass.rateLimited;
+        rateLimitedIn = "created";
+      }
     } catch (e) {
-      failed++;
-      console.error(`[cron/desk-ticket-poll] failed to process ticket ${ticket.id}`, e);
-    }
-    // Oldest-first, so advancing per ticket is safe: anything not yet handled stays above the
-    // cursor. A failed ticket is skipped (its upsert is idempotent and the overlap window
-    // re-offers it while it is still unknown to the Hub), not retried forever.
-    const next = advanceCursor(cursor, c.modifiedMs);
-    if (next > cursor) {
-      cursor = next;
-      await adminClient
-        .from("email_poll_cursor")
-        .upsert(
-          { id: CURSOR_ID, last_received_time: String(cursor), updated_at: new Date().toISOString() },
-          { onConflict: "id" }
-        );
+      if (isZohoRateLimited(e)) {
+        rateLimited = { retryAfterSeconds: e.retryAfterSeconds, until: e.until };
+        rateLimitedIn = "created";
+        createdPass = { error: "rate limited" };
+      } else {
+        console.error("[cron/desk-ticket-poll] created-pass failed", e);
+        createdPass = { error: e instanceof Error ? e.message : "created-pass failed" };
+      }
     }
   }
 
-  let createdPass: Awaited<ReturnType<typeof runCreatedPass>> | { error: string };
-  try {
-    createdPass = await runCreatedPass(token, startedAt, reconcile, triageRun);
-  } catch (e) {
-    console.error("[cron/desk-ticket-poll] created-pass failed", e);
-    createdPass = { error: e instanceof Error ? e.message : "created-pass failed" };
+  let attachmentRetry: Awaited<ReturnType<typeof runAttachmentRetries>> | { error: string } | { skipped: string };
+  if (rateLimited) {
+    attachmentRetry = { skipped: "rate limited" };
+  } else {
+    try {
+      attachmentRetry = await runAttachmentRetries(token, startedAt);
+    } catch (e) {
+      if (isZohoRateLimited(e)) {
+        rateLimited = { retryAfterSeconds: e.retryAfterSeconds, until: e.until };
+        rateLimitedIn = "attachments";
+        attachmentRetry = { error: "rate limited" };
+      } else {
+        console.error("[cron/desk-ticket-poll] attachment retry pass failed", e);
+        attachmentRetry = { error: e instanceof Error ? e.message : "attachment retry pass failed" };
+      }
+    }
   }
 
-  let attachmentRetry: Awaited<ReturnType<typeof runAttachmentRetries>> | { error: string };
-  try {
-    attachmentRetry = await runAttachmentRetries(token, startedAt);
-  } catch (e) {
-    console.error("[cron/desk-ticket-poll] attachment retry pass failed", e);
-    attachmentRetry = { error: e instanceof Error ? e.message : "attachment retry pass failed" };
-  }
+  if (rateLimited) await reportRateLimit(rateLimited, rateLimitedIn);
 
   const summary = {
     reconcile: { enabled: reconcile.enabled, signedOffSites: reconcile.signedOffSites.size },
     createdPass,
     attachmentRetry,
     found: candidates.length,
-    processed,
-    failed,
-    budgetHit,
+    processed: walk.processed,
+    failed: walk.failed,
+    budgetHit: walk.budgetHit,
+    ...(rateLimited ? { rateLimited } : {}),
     cursorBefore: cursorMs,
     cursorAfter: cursor,
     ms: Date.now() - startedAt,
@@ -408,6 +445,12 @@ async function processTicket(
     // Task 457 (D2) — the upsert above rewrote source_meta without the stamp, so a clean sync has
     // already cleared it; re-stamp only when files still failed, for runAttachmentRetries().
     if (sync.attachmentsFailed > 0) await setAttachmentFailStamp(inboxId, externalId, true);
+  } catch (e) {
+    // Task 610 — the row is already upserted, so next run's overlap/created passes treat the ticket as known
+    // and would not offer it again. Stamp it for runAttachmentRetries(), which re-syncs its messages after the
+    // reset; the stamp does not use up one of its attempts.
+    if (isZohoRateLimited(e)) await setAttachmentFailStamp(inboxId, externalId, true, { countAttempt: false });
+    throw e;
   } finally {
     const first = opening as { inserted: boolean; body: string } | null;
     if (first?.inserted) {
@@ -431,10 +474,15 @@ async function processTicket(
 // can't keep its ticket in the retry rotation forever. The counter resets whenever processTicket()
 // re-upserts source_meta (Desk ticket modified) — a changed ticket deserves a fresh try. Best-effort.
 const MAX_ATTACHMENT_ATTEMPTS = 5;
-async function setAttachmentFailStamp(inboxId: string, deskTicketId: string, failed: boolean): Promise<void> {
+async function setAttachmentFailStamp(
+  inboxId: string,
+  deskTicketId: string,
+  failed: boolean,
+  opts: { countAttempt?: boolean } = {}
+): Promise<void> {
   const { data } = await adminClient.from("inbox").select("source_meta").eq("id", inboxId).maybeSingle();
   const meta = { ...((data?.source_meta ?? {}) as Record<string, unknown>) };
-  const attempts = (Number(meta.attachmentSyncAttempts) || 0) + 1;
+  const attempts = (Number(meta.attachmentSyncAttempts) || 0) + (opts.countAttempt === false ? 0 : 1);
   if (failed && attempts < MAX_ATTACHMENT_ATTEMPTS) {
     meta.attachmentSyncFailedAt = new Date().toISOString();
     meta.attachmentSyncAttempts = attempts;
@@ -482,6 +530,8 @@ async function runAttachmentRetries(token: string, startedAt: number) {
       if (sync.attachmentsFailed > 0) stillFailing++;
       await setAttachmentFailStamp(row.id, String(row.external_id), sync.attachmentsFailed > 0);
     } catch (e) {
+      // Task 610 — out of Desk credits: stop the pass and leave the stamp alone (no attempt used up).
+      if (isZohoRateLimited(e)) throw e;
       stillFailing++;
       console.error(`[cron/desk-ticket-poll] attachment retry failed for ${row.external_id}`, e);
     }
@@ -592,32 +642,46 @@ async function runCreatedPass(token: string, startedAt: number, reconcile: Recon
   let cursor = cursorBefore;
   let checked = 0;
   let ingested = 0;
-  for (const c of selectUncheckedByCreated(listed, cursorBefore, knownIds)) {
-    if (checked >= MAX_CREATED_CHECKS || budgetExhausted(startedAt, Date.now(), RUN_BUDGET_MS)) break;
-    const r = await fetchDeskPage(`/tickets/${c.id}`, currentToken, {}, SEARCH_LABEL);
-    currentToken = r.token;
-    // A failed fetch stops the pass without advancing, so the ticket is retried next run.
-    if (!r.res.ok) break;
-    const full = (await r.res.json()) as DeskTicketSearchRow;
-    checked++;
-    if (resolveCfField(full.cf, CF_TARGETS.stackShiftSite)) {
-      try {
-        await processTicket(full, currentToken, reconcile, triageRun);
-        ingested++;
-      } catch (e) {
-        // Skip, don't block the pass on one bad ticket (same stance as the search pass).
-        console.error(`[cron/desk-ticket-poll] created-pass failed to process ticket ${c.id}`, e);
-      }
-    }
-    cursor = advanceCursor(cursor, c.createdMs);
-    await adminClient
-      .from("email_poll_cursor")
-      .upsert(
-        { id: CREATED_CURSOR_ID, last_received_time: String(cursor), updated_at: new Date().toISOString() },
-        { onConflict: "id" }
+  const walk = await walkCandidates(selectUncheckedByCreated(listed, cursorBefore, knownIds), {
+    shouldStop: () => checked >= MAX_CREATED_CHECKS || budgetExhausted(startedAt, Date.now(), RUN_BUDGET_MS),
+    process: async (c) => {
+      // A rate limit throws out of fetchDeskPage/processTicket and stops the walk before the advance (task 610).
+      // A failed fetch (non-OK, network error, unreadable body) stops the pass without advancing, so the ticket is retried next run.
+      const full = await loadOrStop<DeskTicketSearchRow>(
+        async () => {
+          const r = await fetchDeskPage(`/tickets/${c.id}`, currentToken, {}, SEARCH_LABEL);
+          currentToken = r.token;
+          if (!r.res.ok) return "stop";
+          return (await r.res.json()) as DeskTicketSearchRow;
+        },
+        (e) => console.error(`[cron/desk-ticket-poll] created-pass Get Ticket failed for ${c.id}; stopping the pass`, e),
       );
-  }
-  return { listed: listed.length, checked, ingested, cursorBefore, cursorAfter: cursor };
+      if (full === "stop") return "stop";
+      checked++;
+      if (resolveCfField(full.cf, CF_TARGETS.stackShiftSite)) {
+        try {
+          await processTicket(full, currentToken, reconcile, triageRun);
+          ingested++;
+        } catch (e) {
+          if (isZohoRateLimited(e)) throw e;
+          // Skip, don't block the pass on one bad ticket (same stance as the search pass).
+          console.error(`[cron/desk-ticket-poll] created-pass failed to process ticket ${c.id}`, e);
+        }
+      }
+      return "done";
+    },
+    onError: (c, e) => console.error(`[cron/desk-ticket-poll] created-pass check failed for ticket ${c.id}`, e),
+    advance: async (c) => {
+      cursor = advanceCursor(cursor, c.createdMs);
+      await adminClient
+        .from("email_poll_cursor")
+        .upsert(
+          { id: CREATED_CURSOR_ID, last_received_time: String(cursor), updated_at: new Date().toISOString() },
+          { onConflict: "id" }
+        );
+    },
+  });
+  return { listed: listed.length, checked, ingested, cursorBefore, cursorAfter: cursor, rateLimited: walk.rateLimited };
 }
 
 // Task 450 — the deliberate import of a single reconcile miss. Admin session only (never the cron secret). It
@@ -642,7 +706,13 @@ async function importMiss(deskTicketId: string, token: string, isCronCall: boole
   if (!miss) return NextResponse.json({ error: "No such miss" }, { status: 404 });
   if (miss.status !== "open") return NextResponse.json({ error: `Miss is already ${miss.status}` }, { status: 409 });
 
-  const r = await fetchDeskPage(`/tickets/${encodeURIComponent(deskTicketId)}`, token, {}, SEARCH_LABEL);
+  let r: Awaited<ReturnType<typeof fetchDeskPage>>;
+  try {
+    r = await fetchDeskPage(`/tickets/${encodeURIComponent(deskTicketId)}`, token, {}, SEARCH_LABEL);
+  } catch (e) {
+    if (!isZohoRateLimited(e)) throw e;
+    return NextResponse.json({ error: `Zoho Desk API limit reached until ${manilaClock(e.until)} (Manila). Try again after that.` }, { status: 503 });
+  }
   if (!r.res.ok) return NextResponse.json({ error: `Desk returned HTTP ${r.res.status}` }, { status: 502 });
   try {
     await processTicket((await r.res.json()) as DeskTicketSearchRow, r.token);
@@ -655,4 +725,28 @@ async function importMiss(deskTicketId: string, token: string, isCronCall: boole
     .update({ status: "imported", resolved_by: user.id, resolved_at: new Date().toISOString() })
     .eq("desk_ticket_id", deskTicketId);
   return NextResponse.json({ ok: true });
+}
+
+// Task 610 — one warn per run, and an in-app + push alert to admins (the StackShift alerts channel) once per
+// limit episode, deduped by an email_poll_cursor row holding the alerted `until`. Never throws.
+async function reportRateLimit(limit: ZohoRateLimit, pass: string): Promise<void> {
+  const clock = manilaClock(limit.until);
+  console.warn(`[cron/desk-ticket-poll] Zoho Desk API limit reached (${pass} pass) — stopping this run, cursors unchanged, until ${limit.until} (${clock} Manila)`);
+  // A burst 429 that outlasted the short wait also stops the run, but it is not the daily allowance: no alert.
+  if (limit.retryAfterSeconds <= ZOHO_MAX_INLINE_RETRY_AFTER_S) return;
+  try {
+    const { data } = await adminClient.from("email_poll_cursor").select("last_received_time").eq("id", RATE_LIMIT_ALERT_ID).maybeSingle();
+    if (!rateLimitAlertDue(data?.last_received_time ?? null, Date.now())) return;
+    await notifyAdmins(
+      `Zoho Desk API limit reached until ${clock}`,
+      `Zoho Desk has used up today's API allowance, so new StackShift tickets from Desk are paused until about ${clock} (Manila). Nothing is lost: the poll picks them up after the reset.`,
+      "/desk/inbox",
+    );
+    const { error } = await adminClient
+      .from("email_poll_cursor")
+      .upsert({ id: RATE_LIMIT_ALERT_ID, last_received_time: limit.until, updated_at: new Date().toISOString() }, { onConflict: "id" });
+    if (error) console.warn("[cron/desk-ticket-poll] could not record the rate-limit alert:", error.message);
+  } catch (e) {
+    console.warn("[cron/desk-ticket-poll] rate-limit alert failed", e);
+  }
 }
