@@ -64,8 +64,8 @@ async function compute(periodKey: string, kind: Period["kind"], start: string, e
   return { computed_at: now.toISOString(), period, phase: quarterPhase(period, now, [...holidays]), results, decisions: await loadDecisions(period) };
 }
 
-// v3 (task 579): the decisions block gained fields, so cached v2 entries are not reused. (v2: firstpass / rework / improve registered, task 529.)
-const cached = unstable_cache(compute, ["scorecard-v3"], { revalidate: SCORECARD_CACHE_SECONDS, tags: ["scorecard"] });
+// v4 (task 612): the decisions counts follow the project list and gained *_outside. v3 (task 579): the decisions block gained fields, so cached v2 entries are not reused. (v2: firstpass / rework / improve registered, task 529.)
+const cached = unstable_cache(compute, ["scorecard-v4"], { revalidate: SCORECARD_CACHE_SECONDS, tags: ["scorecard"] });
 
 /** Task 529 — the same computation WITHOUT the 5-minute cache, for the snapshot cron (it must store fresh numbers). */
 export function computeScorecard(period: Period): Promise<Scorecard> {

@@ -19,6 +19,8 @@ export type ExceptionsResponse = {
   items: (DeadlineRow | HoldRow | ClaimRow)[]; total: number; page: number; pageSize: number;
   /** Task 581: deadline changes only (pages the list); hold / claim totals are exact even when the rows are capped. */
   deadline_total?: number; hold_total?: number; claim_total?: number;
+  /** Task 612 — rows left out because their project (a ticket: its customer) doesn't count this period. Counts only. */
+  outside_count?: number; hold_outside_count?: number; claim_outside_count?: number; scope_listed?: boolean;
 };
 
 /** Pages of deadline changes: holds and claims sit on page 1 and never add pages. */

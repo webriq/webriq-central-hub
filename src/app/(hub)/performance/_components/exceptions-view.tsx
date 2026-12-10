@@ -15,6 +15,8 @@ import { Pill } from "./pill";
 import { Pagination } from "./pagination";
 import { OutcomesSection } from "./outcomes-section";
 import { ScopeChangesCard } from "./scope-changes-card";
+import { CountedOnlyLine } from "./counted-only-line";
+import { outsideLine } from "../_lib/project-scope-view";
 import { TicketOverridesCard } from "./ticket-overrides-card";
 import { usePerformanceFetch } from "./use-performance-fetch";
 
@@ -59,6 +61,7 @@ export function ExceptionsView({ role }: { role: string }) {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Exceptions" subtitle="Deadline changes waiting for a decision. Tracks the team, never individuals." />
+      <CountedOnlyLine />
 
       <div role="group" aria-label="Filter" className="flex gap-2">
         {(["pending", "all"] as const).map((s) => (
@@ -147,6 +150,9 @@ export function ExceptionsView({ role }: { role: string }) {
             </ul>
           )}
         <Pagination page={page} pages={pages} onPage={setPage} busy={loading} />
+        {outsideLine((data?.outside_count ?? 0) + (data?.hold_outside_count ?? 0)) && (
+          <p className="border-t border-slate-100 px-5 py-3 text-[12px] text-slate-500">{outsideLine((data?.outside_count ?? 0) + (data?.hold_outside_count ?? 0))}</p>
+        )}
       </SectionCard>
 
       {status === "pending" && claims.length > 0 && (
@@ -165,6 +171,7 @@ export function ExceptionsView({ role }: { role: string }) {
               </li>
             ))}
           </ul>
+          {outsideLine(data?.claim_outside_count) && <p className="border-t border-slate-100 px-5 py-3 text-[12px] text-slate-500">{outsideLine(data?.claim_outside_count)}</p>}
         </SectionCard>
       )}
 

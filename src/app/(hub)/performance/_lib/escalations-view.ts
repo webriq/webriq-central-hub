@@ -17,7 +17,7 @@ export type EscRow = {
   assignees: string[]; notified_channels: string[]; recipients: number; no_recipients: boolean;
 };
 export type EscResponse = {
-  items: EscRow[]; counts: Record<string, number>; hidden_count: number; page: number; pages: number; unavailable?: boolean;
+  items: EscRow[]; counts: Record<string, number>; hidden_count: number; outside_count?: number; page: number; pages: number; unavailable?: boolean;
   no_recipients?: { level: string; type: string }[]; no_channels?: string[];
 };
 

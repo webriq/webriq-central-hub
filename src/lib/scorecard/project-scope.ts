@@ -28,6 +28,44 @@ export function withinCustomerScope<T extends { customer_id?: string | null }>(r
   return rows.filter((r) => !r.customer_id || countedCustomers.has(r.customer_id));
 }
 
+/**
+ * Task 612 — what a Team Performance PAGE row is, for the scope rule. `project`: a task, phase, deliverable or project ticket (by its project;
+ * an item with no project keeps the page's current rule, so it is never hidden here). `ticket`: a Desk inbox ticket (the SLA rule above).
+ * `exempt`: test data, which keeps its own rules (Test Users see it where they do today; a list never hides it).
+ */
+export type ScopeSubject = { kind: "project"; projectId: string | null; exempt?: boolean } | { kind: "ticket"; customerId: string | null; exempt?: boolean };
+
+export type PageScope = { scope: ProjectScope; countedCustomers: ReadonlySet<string> };
+export const PAGE_NO_LIST: PageScope = { scope: NO_LIST, countedCustomers: new Set() };
+
+/** The score's rule applied to a page row: no list = everything counts. */
+export function inPageScope(s: ScopeSubject, page: PageScope): boolean {
+  if (!page.scope.listed || s.exempt) return true;
+  if (s.kind === "ticket") return !s.customerId || page.countedCustomers.has(s.customerId);
+  return !s.projectId || page.scope.counted.has(s.projectId);
+}
+
+/** Splits page rows into the ones shown and how many sit on projects that don't count (a count only: nothing about them is returned). */
+export function splitByScope<T>(rows: readonly T[], subject: (row: T) => ScopeSubject, page: PageScope): { kept: T[]; outside: number } {
+  if (!page.scope.listed) return { kept: [...rows], outside: 0 };
+  const kept = rows.filter((r) => inPageScope(subject(r), page));
+  return { kept, outside: rows.length - kept.length };
+}
+
+/**
+ * Task 612 — one page of a list that the database can't filter by scope (Exceptions with a list): split the light rows (already in display
+ * order), slice the page, and give back the full rows in that order. An id the full read no longer returns (deleted meanwhile) is skipped.
+ */
+export function scopedPage<L extends { id: number }>(light: readonly L[], subject: (row: L) => ScopeSubject, page: PageScope, from: number, size: number): { pageIds: number[]; total: number; outside: number } {
+  const { kept, outside } = splitByScope(light, subject, page);
+  return { pageIds: kept.slice(from, from + size).map((r) => r.id), total: kept.length, outside };
+}
+
+export function inIdOrder<R extends { id: number }>(ids: readonly number[], rows: readonly R[]): R[] {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return ids.map((id) => byId.get(id)).filter((r): r is R => !!r);
+}
+
 /** The scored period key of a Manila date, for a measure period that ends on `end`. null before the trial (no list applies). */
 export const scopeQuarterOf = (end: string): string | null => quarterOf(end);
 

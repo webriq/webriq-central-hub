@@ -9,6 +9,7 @@ import { VitalSignsMonitor } from "./vital-signs-monitor";
 import { StatusBar } from "./status-bar";
 import { QuarterSelect } from "./quarter-select";
 import { AttentionCard } from "./attention-card";
+import { CountedOnlyLine } from "./counted-only-line";
 import { DecisionsCard } from "./decisions-card";
 import { MeasuresTable } from "./measures-table";
 
@@ -18,13 +19,14 @@ import { MeasuresTable } from "./measures-table";
 // those rows). An escalations error just leaves the overview's rows. The page filters nothing:
 // the API excludes test data and limits rows to the viewer's projects.
 
-type Escalations = { items: AttentionRow[]; counts?: unknown; hidden_count?: number; unavailable?: boolean };
+type Escalations = { items: AttentionRow[]; counts?: unknown; hidden_count?: number; outside_count?: number; unavailable?: boolean };
 
 export function PerformanceOverview() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [esc, setEsc] = useState<AttentionRow[]>([]);
   const [escTotal, setEscTotal] = useState(0);
   const [escHidden, setEscHidden] = useState(0);
+  const [escOutside, setEscOutside] = useState(0); // task 612
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(0);
@@ -45,6 +47,7 @@ export function PerformanceOverview() {
       setEsc(es.status === "fulfilled" && !es.value.unavailable && Array.isArray(es.value.items) ? es.value.items : []);
       setEscTotal(es.status === "fulfilled" && !es.value.unavailable ? totalOf(es.value.counts) : 0);
       setEscHidden(es.status === "fulfilled" && !es.value.unavailable && typeof es.value.hidden_count === "number" ? es.value.hidden_count : 0);
+      setEscOutside(es.status === "fulfilled" && !es.value.unavailable && typeof es.value.outside_count === "number" ? es.value.outside_count : 0);
       fetchedAt.current = Date.now();
     } finally {
       inflight.current = false;
@@ -95,6 +98,7 @@ export function PerformanceOverview() {
         </p>
       )}
 
+      <CountedOnlyLine outside={escOutside} />
       <div className="grid grid-cols-1 gap-5 min-[900px]:grid-cols-2">
         <AttentionCard rows={merged.rows} hidden={Math.max(data?.hidden_count ?? 0, escHidden)} escalations={merged.escalations} others={merged.others} othersByKind={merged.othersByKind} />
         <DecisionsCard decisions={data?.decisions ?? null} phase={q?.phase ?? null} />

@@ -4,7 +4,10 @@ import { loadPermissions } from "@/lib/permissions/load";
 import { can } from "@/lib/permissions/can";
 import { chainsByEntity, deadlineInForce, entityKey, loggedBeforeDeadline, pausedDays, type ChainRow } from "@/lib/scorecard/exceptions-inforce";
 import { guardPerformance } from "@/lib/scorecard/guard";
-import { fetchByIds } from "@/lib/scorecard/paginate";
+import { fetchAll, fetchByIds } from "@/lib/scorecard/paginate";
+import { currentScopeQuarter, loadPageScope } from "@/lib/scorecard/page-scope-data";
+import { inIdOrder, scopedPage, splitByScope, type PageScope } from "@/lib/scorecard/project-scope";
+import { loadTestScope } from "@/lib/test-data";
 
 const PAGE_MAX = 100;
 
@@ -33,13 +36,50 @@ export async function GET(req: NextRequest) {
   const pageSize = Math.min(PAGE_MAX, Math.max(1, parseInt(sp.get("pageSize") ?? "25", 10) || 25));
   const from = (page - 1) * pageSize;
 
+  // Task 612 — counted projects only (today's period list; the history view uses it too). With no list the database pages as before.
+  const pageScope = await loadPageScope(currentScopeQuarter());
+  const testScope = pageScope.scope.listed ? await loadTestScope() : null;
+
   // Pending rows are listed oldest first: under rule B (migration 224) a chained extension is approvable only after its predecessor.
   // `status=all` is the history view and stays newest first.
-  const q0 = supabase.from("deadline_changes").select("*", { count: "exact" });
-  let q = (pendingOnly ? q0.order("recorded_at", { ascending: true }).order("id", { ascending: true }) : q0.order("recorded_at", { ascending: false }).order("id", { ascending: false })).range(from, from + pageSize - 1);
-  if (pendingOnly) q = q.is("decision", null).or("reason.is.null,reason.neq.baseline_correction");
-  const { data: rows, count, error } = await q;
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  const ordered = <Q extends { order: (c: string, o: { ascending: boolean }) => Q }>(q: Q): Q =>
+    pendingOnly ? q.order("recorded_at", { ascending: true }).order("id", { ascending: true }) : q.order("recorded_at", { ascending: false }).order("id", { ascending: false });
+  let rows: DeadlineRow[] | null;
+  let count: number | null;
+  let outsideCount = 0;
+  if (!pageScope.scope.listed) {
+    let q = ordered(supabase.from("deadline_changes").select("*", { count: "exact" })).range(from, from + pageSize - 1);
+    if (pendingOnly) q = q.is("decision", null).or("reason.is.null,reason.neq.baseline_correction");
+    const res = await q;
+    if (res.error) return NextResponse.json({ error: res.error.message }, { status: 400 });
+    rows = res.data;
+    count = res.count;
+  } else {
+    // A light pass over every matching change (the same RLS), split by project, then the page is read in full.
+    try {
+      const light = await fetchAll<{ id: number; entity_type: string; entity_id: string }>("deadline_changes", (f, t) => {
+        let q = ordered(supabase.from("deadline_changes").select("id, entity_type, entity_id"));
+        if (pendingOnly) q = q.is("decision", null).or("reason.is.null,reason.neq.baseline_correction");
+        return q.range(f, t);
+      });
+      const projectOf = await entityProjects(supabase, light);
+      // Test data keeps its own rules (a test project, or a project of a test customer, like the Escalations route): never hidden by the list.
+      const testProjects = new Set(testScope?.projectIds ?? []);
+      const testCustomers = new Set(testScope?.customerIds ?? []);
+      const isTest = (pid: string) => testProjects.has(pid) || testCustomers.has(projectOf.customers.get(pid) ?? "");
+      const scoped = scopedPage(light, (r) => {
+        const pid = projectOf.projects.get(`${r.entity_type}:${r.entity_id}`) ?? null;
+        return { kind: "project", projectId: pid, exempt: pid != null && isTest(pid) };
+      }, pageScope, from, pageSize);
+      outsideCount = scoped.outside;
+      count = scoped.total;
+      const full = scoped.pageIds.length ? await supabase.from("deadline_changes").select("*").in("id", scoped.pageIds) : { data: [], error: null };
+      if (full.error) return NextResponse.json({ error: full.error.message }, { status: 400 });
+      rows = inIdOrder(scoped.pageIds, (full.data ?? []) as DeadlineRow[]);
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : "Could not load deadline changes" }, { status: 400 });
+    }
+  }
 
   // Entities the caller can read (session client): title, project, baseline.
   const ids = (type: string) => [...new Set((rows ?? []).filter((r) => r.entity_type === type).map((r) => r.entity_id))];
@@ -103,8 +143,9 @@ export async function GET(req: NextRequest) {
 
   // R3 — inbox tickets on hold with no reason (inbox.hold_reason, task 533), and 578 item 1 — holds waiting on the client, as claims.
   // Session client: inbox RLS (migration 215) hides test threads from non-test users. Best effort: a failed read lists none and is logged.
-  const holds = pendingOnly ? await onHold(supabase, "missing") : EMPTY_HOLDS;
-  const claims = pendingOnly && page === 1 ? await onHold(supabase, "waiting_on_client") : EMPTY_HOLDS;
+  const holdScope = { page: pageScope, testCustomers: new Set(testScope?.customerIds ?? []) };
+  const holds = pendingOnly ? await onHold(supabase, "missing", holdScope) : EMPTY_HOLDS;
+  const claims = pendingOnly && page === 1 ? await onHold(supabase, "waiting_on_client", holdScope) : EMPTY_HOLDS;
   const now = new Date();
   const holdItems = (page === 1 ? holds.rows : []).map((h) => ({ kind: "hold_reason_missing" as const, entity_type: "inbox" as const, entity_id: h.id, entity_title: h.subject, customer_id: h.customer_id }));
   const claimItems = claims.rows.map((h) => ({
@@ -116,20 +157,55 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     items: [...holdItems, ...claimItems, ...items],
     total: deadlineTotal + holds.total, deadline_total: deadlineTotal, hold_total: holds.total, claim_total: claims.total, page, pageSize,
+    // Task 612 — left out because their project (or, for a ticket, its customer) doesn't count this period. Counts only.
+    outside_count: outsideCount, hold_outside_count: holds.outside, claim_outside_count: claims.outside, scope_listed: pageScope.scope.listed,
   });
 }
 
 type HoldRow = { id: string; subject: string; customer_id: string | null; hold_note: string | null; hold_since: string | null };
-const EMPTY_HOLDS = { rows: [] as HoldRow[], total: 0 };
+const EMPTY_HOLDS = { rows: [] as HoldRow[], total: 0, outside: 0 };
+type DeadlineRow = { id: number; entity_type: string; entity_id: string; reason: string | null; decision: string | null; reason_set_at: string | null; recorded_at: string; new_date: string | null; approved_by: string | null; recorded_by: string | null; [k: string]: unknown };
+type Supa = Awaited<ReturnType<typeof createClient>>;
 
-/** Tickets on hold with no reason ("missing") or waiting on the client: up to PAGE_MAX rows (longest on hold first) and the exact count. */
-async function onHold(supabase: Awaited<ReturnType<typeof createClient>>, which: "missing" | "waiting_on_client"): Promise<{ rows: HoldRow[]; total: number }> {
-  const base = supabase.from("inbox").select("id, subject, customer_id, hold_note, hold_since", { count: "exact" }).eq("status", "on_hold");
-  const q = which === "missing" ? base.filter("hold_reason", "is", null) : base.eq("hold_reason", "waiting_on_client");
-  const { data, count, error } = await q.order("hold_since", { ascending: true, nullsFirst: true }).order("id").limit(PAGE_MAX);
-  if (error) {
-    console.error(`[api/performance/exceptions] ${which} hold read failed:`, error.message);
+/** Task 612 — the project of each changed entity, and each project's customer (session client, so RLS still applies). A missing entity or one
+ *  with no project maps to nothing. */
+async function entityProjects(supabase: Supa, rows: readonly { entity_type: string; entity_id: string }[]): Promise<{ projects: Map<string, string>; customers: Map<string, string> }> {
+  const tables: Record<string, string> = { task: "tasks", ticket: "tickets", project_phase: "project_phases", project_deliverable: "project_deliverables" };
+  const out = new Map<string, string>();
+  for (const [type, table] of Object.entries(tables)) {
+    const ids = [...new Set(rows.filter((r) => r.entity_type === type).map((r) => r.entity_id))];
+    const found = await fetchByIds<{ id: string; project_id: string | null }>(table, ids, (chunk, f, t) =>
+      // table names are fixed above; the typed client cannot take a dynamic name
+      (supabase as unknown as { from: (t: string) => { select: (c: string) => { in: (c: string, v: string[]) => { order: (c: string) => { range: (a: number, b: number) => PromiseLike<{ data: { id: string; project_id: string | null }[] | null; error: { code?: string; message: string } | null }> } } } } })
+        .from(table).select("id, project_id").in("id", chunk).order("id").range(f, t));
+    for (const e of found) if (e.project_id) out.set(`${type}:${e.id}`, e.project_id);
+  }
+  const customers = new Map<string, string>();
+  for (const p of await fetchByIds<{ id: string; customer_id: string | null }>("projects", [...new Set(out.values())], (chunk, f, t) =>
+    supabase.from("projects").select("id, customer_id").in("id", chunk).order("id").range(f, t))) {
+    if (p.customer_id) customers.set(p.id, p.customer_id);
+  }
+  return { projects: out, customers };
+}
+
+/** Tickets on hold with no reason ("missing") or waiting on the client: up to PAGE_MAX rows (longest on hold first) and the exact count.
+ *  Task 612: with a project list, only tickets that count under the SLA rule (test customers exempt); `outside` counts the rest. */
+async function onHold(supabase: Supa, which: "missing" | "waiting_on_client", scope: { page: PageScope; testCustomers: ReadonlySet<string> }): Promise<{ rows: HoldRow[]; total: number; outside: number }> {
+  const select = () => {
+    const base = supabase.from("inbox").select("id, subject, customer_id, hold_note, hold_since", { count: "exact" }).eq("status", "on_hold");
+    return (which === "missing" ? base.filter("hold_reason", "is", null) : base.eq("hold_reason", "waiting_on_client")).order("hold_since", { ascending: true, nullsFirst: true }).order("id");
+  };
+  try {
+    if (!scope.page.scope.listed) {
+      const { data, count, error } = await select().limit(PAGE_MAX);
+      if (error) throw new Error(error.message);
+      return { rows: (data ?? []) as HoldRow[], total: count ?? (data?.length ?? 0), outside: 0 };
+    }
+    const all = await fetchAll<HoldRow>("inbox", (f, t) => select().range(f, t));
+    const { kept, outside } = splitByScope(all, (h) => ({ kind: "ticket", customerId: h.customer_id, exempt: !!h.customer_id && scope.testCustomers.has(h.customer_id) }), scope.page);
+    return { rows: kept.slice(0, PAGE_MAX), total: kept.length, outside };
+  } catch (e) {
+    console.error(`[api/performance/exceptions] ${which} hold read failed:`, e instanceof Error ? e.message : e);
     return EMPTY_HOLDS;
   }
-  return { rows: (data ?? []) as HoldRow[], total: count ?? (data?.length ?? 0) };
 }

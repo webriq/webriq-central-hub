@@ -10,11 +10,12 @@ import { STATUS_WORD, type OutcomeRow } from "../_lib/exceptions-view";
 import { fmtDay } from "../_lib/overview-view";
 import { Pagination } from "./pagination";
 import { usePerformanceFetch } from "./use-performance-fetch";
+import { outsideLine } from "../_lib/project-scope-view";
 
 // Task 526 — "Client outcomes to record" (#outcomes). Exits from for_client_approval with no client outcome yet. Only the project's owner PM or an
 // admin can record (`can_record`, decided by the API); everyone else sees who does. The dialog is 523's "What did the client say?".
 
-type Resp = { items: OutcomeRow[]; hidden_count: number; page: number; per_page: number; total: number; unavailable?: boolean };
+type Resp = { items: OutcomeRow[]; hidden_count: number; outside_count?: number; page: number; per_page: number; total: number; unavailable?: boolean };
 
 export function OutcomesSection({ role, deadlinesLoaded }: { role: string; deadlinesLoaded: boolean }) {
   const [page, setPage] = useState(1);
@@ -105,6 +106,7 @@ export function OutcomesSection({ role, deadlinesLoaded }: { role: string; deadl
           )}
         <Pagination page={page} pages={pages} onPage={setPage} busy={loading} />
         {data && data.hidden_count > 0 && <p className="border-t border-slate-100 px-5 py-3 text-[12px] text-slate-500">{data.hidden_count} more from projects you can&apos;t open.</p>}
+        {outsideLine(data?.outside_count) && <p className="border-t border-slate-100 px-5 py-3 text-[12px] text-slate-500">{outsideLine(data?.outside_count)}</p>}
       </SectionCard>
       {dialog}
     </section>

@@ -10,7 +10,8 @@ import { paginate } from "@/lib/scorecard/compose";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import { loadDirectory, loadRules, loadThreadStaff, loadTicketPmFallback } from "@/lib/escalation/run";
-import { countsByLevel, neverReaches, noChannels, stillRaised, visibleRows } from "@/lib/escalation/list";
+import { countsByLevel, neverReaches, noChannels, scopedRows, stillRaised, visibleRows } from "@/lib/escalation/list";
+import { currentScopeQuarter, loadPageScope } from "@/lib/scorecard/page-scope-data";
 import { resolveRecipients } from "@/lib/escalation/plan";
 
 // GET /api/performance/escalations?level=critical|overdue|high_risk|stale|all_hands&page=1 (task 524, shape agreed with 526).
@@ -22,7 +23,7 @@ import { resolveRecipients } from "@/lib/escalation/plan";
 // level until the next daily run clears it, but are not listed, counted or included in hidden_count.
 
 type Row = {
-  entityType: "task" | "inbox"; id: string; level: RiskLevel; projectId: string | null; isTest: boolean; raisedAt: string | null;
+  entityType: "task" | "inbox"; id: string; level: RiskLevel; projectId: string | null; customerId: string | null; isTest: boolean; raisedAt: string | null;
   displayId: string | null; title: string; project: string | null; href: string | null; due: string | null; lastActivityAt: string | null;
   assigneeIds: string[]; status: string; recipients: number;
 };
@@ -64,7 +65,7 @@ export async function GET(req: NextRequest) {
         const rule = rules.get(t.risk_level);
         const hasLast = t.status.toLowerCase() === "in_progress";
         return {
-          entityType: "task", id: t.id, level: t.risk_level, projectId: t.project_id, raisedAt: t.risk_raised_at, displayId: t.display_id, title: t.title, status: t.status,
+          entityType: "task", id: t.id, level: t.risk_level, projectId: t.project_id, customerId: p?.customer_id ?? null, raisedAt: t.risk_raised_at, displayId: t.display_id, title: t.title, status: t.status,
           isTest: testProjects.has(t.project_id) || testCustomers.has(p?.customer_id ?? ""),
           project: p?.name ?? null,
           href: p ? buildItemHref(buildProjectHref({ projectDisplayId: p.project_id, isLegacy: p.external_project_id != null }), "task", t.display_id) : null,
@@ -74,14 +75,18 @@ export async function GET(req: NextRequest) {
         };
       }),
       ...tickets.map<Row>((t) => ({
-        entityType: "inbox", id: t.id, level: t.risk_level, projectId: null, raisedAt: t.risk_raised_at, displayId: t.ticket_id, title: t.subject, status: t.status,
+        entityType: "inbox", id: t.id, level: t.risk_level, projectId: null, customerId: t.customer_id, raisedAt: t.risk_raised_at, displayId: t.ticket_id, title: t.subject, status: t.status,
         isTest: !!t.customer_id && testCustomers.has(t.customer_id), project: null, href: `${V2_ROUTES.DESK_INBOX}/${t.id}`, due: null, lastActivityAt: null,
         assigneeIds: staff.get(t.id) ?? [], recipients: resolveRecipients(rules.get(t.risk_level), { projectId: null, customerId: t.customer_id, assignees: staff.get(t.id) ?? [] }, dir, fallback).length,
       })),
     ]);
 
+    // Task 612 — counted projects only (today's period list), before the viewer filter; the uncounted rows are only counted.
     const viewer = await getSettingsViewer(guard.userId);
-    const visible = visibleRows(rows, await viewerProjectFilter(guard.userId, guard.role), viewer.isTestUser);
+    const scoped = scopedRows(rows, await loadPageScope(currentScopeQuarter()));
+    const visible = visibleRows(scoped.kept, await viewerProjectFilter(guard.userId, guard.role), viewer.isTestUser);
+    // Test rows are exempt from the scope, so `outside` never counts a test row for a viewer who couldn't see it.
+    const outsideCount = scoped.outside;
     const counts = countsByLevel(visible.rows);
     const shown = (levelParam ? visible.rows.filter((r) => r.level === levelParam) : visible.rows)
       .sort((a, b) => RISK_LEVELS.indexOf(b.level) - RISK_LEVELS.indexOf(a.level) || (a.raisedAt ?? "").localeCompare(b.raisedAt ?? "") || a.id.localeCompare(b.id));
@@ -101,7 +106,7 @@ export async function GET(req: NextRequest) {
         due: r.due, last_activity_at: r.lastActivityAt, risk_raised_at: r.raisedAt, href: r.href,
         assignees: r.assigneeIds.map((id) => names.get(id) ?? "Unknown"), notified_channels: sent.get(r.id) ?? [], recipients: r.recipients, no_recipients: r.recipients === 0,
       })),
-      counts, hidden_count: visible.hidden_count,
+      counts, hidden_count: visible.hidden_count, outside_count: outsideCount,
       // Level × item type that can never reach anyone (rule off or empty for that type): shown in the list header so it is visible.
       no_recipients: RISK_LEVELS.flatMap((level) => (["task", "inbox"] as const).flatMap((type) =>
         neverReaches(rules.get(level), type) ? [{ level, type: type === "task" ? "task" : "ticket", reason: "no recipients" }] : [])),
@@ -109,7 +114,7 @@ export async function GET(req: NextRequest) {
       page: paged.page, pages: paged.pages,
     });
   } catch (e) {
-    if (e instanceof MeasureUnavailable) return NextResponse.json({ items: [], counts: countsByLevel([]), hidden_count: 0, no_recipients: [], no_channels: [], unavailable: true, reason: e.message, page: 1, pages: 1 });
+    if (e instanceof MeasureUnavailable) return NextResponse.json({ items: [], counts: countsByLevel([]), hidden_count: 0, outside_count: 0, no_recipients: [], no_channels: [], unavailable: true, reason: e.message, page: 1, pages: 1 });
     console.error("[performance/escalations] failed:", e);
     return NextResponse.json({ error: "Could not load escalations" }, { status: 500 });
   }
