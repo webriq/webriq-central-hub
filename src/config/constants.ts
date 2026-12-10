@@ -41,6 +41,7 @@ export const V2_ROUTES = {
   DASHBOARD_CHAT: "/dashboard/chat",
   DASHBOARD_TIMELOGS: "/dashboard/timelogs",
   SETTINGS: "/settings",
+  PROFILE: "/profile", // task 662
   DASHBOARD_USERS: "/dashboard/users",
   CUSTOMERS_ONBOARD: "/customers/onboard",
   ORDERS: "/orders",

@@ -10,6 +10,7 @@ import { parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
 import { FOR_CLIENT_APPROVAL, parseAcceptance } from "@/lib/scorecard/acceptance";
 import { applyStatus } from "@/lib/scorecard/acceptance-rpc";
+import { scheduleTaskStatusDm } from "@/lib/cliq/notify";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_PRIORITY = ["low", "normal", "high", "critical"] as const;
@@ -149,6 +150,8 @@ export async function PATCH(
   }
   // Task 417 — a position-only PATCH is cosmetic board reordering, not work on the project.
   if (Object.keys(body).some((k) => k !== "position")) touchProject(existingTask.project_id);
+  // Task 460 — Cliq DM on a real status change (same-status and position-only PATCHes send nothing).
+  if (data.status !== existingTask.status) scheduleTaskStatusDm({ actorId: user.id, taskId, from: existingTask.status, to: data.status });
   return NextResponse.json(dueDateSaved ? { ...data, committed_date: await loadCommittedDate(supabase, "task", taskId) } : data);
 }
 

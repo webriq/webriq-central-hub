@@ -3,6 +3,7 @@ import { createNotification } from "@/lib/notifications";
 import { adminClient } from "@/lib/supabase/admin";
 import { getAssignableMembers } from "@/lib/members/assignable";
 import { filterRecipientsForProject } from "@/lib/test-data";
+import { sendCliqDms } from "@/lib/cliq/notify";
 import { entityLookupUsable } from "@/lib/test-recipients";
 import {
   buildMentionNotification,
@@ -70,6 +71,8 @@ export function scheduleCommentMentionNotifications({
       });
 
       await Promise.all(recipients.map((id) => createNotification(id, { ...copy, actorId })));
+      // Task 460 — the same people also get a Cliq DM for task mentions (tickets: in-app only).
+      if (kind === "task") await sendCliqDms(recipients, copy.body, copy.url);
     } catch (err) {
       console.error(`[comment-mentions] ${kind} ${entityId} notification error:`, err);
     }

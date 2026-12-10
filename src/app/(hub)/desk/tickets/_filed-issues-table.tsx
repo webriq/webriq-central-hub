@@ -222,6 +222,7 @@ export function FiledIssuesTable({
                 value={ticketAssigneeIds({ assignees: issue.assignees, assignee_id: issue.assigneeId })}
                 members={allMembers}
                 editable
+                dueDate={issue.dueDate}
                 onChange={(ids) => void onUpdate(issue.id, { assignees: ids })}
               />
 

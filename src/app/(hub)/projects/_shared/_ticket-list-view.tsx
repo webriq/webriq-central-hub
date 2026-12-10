@@ -346,6 +346,7 @@ export default function TicketListView({
                   members={allMembers}
                   nameById={profilesById}
                   editable={perm.canAssign}
+                  dueDate={ticket.due_date}
                   onChange={(ids) => void onUpdate(ticket.id, { assignees: ids })}
                 />
 

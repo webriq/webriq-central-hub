@@ -241,6 +241,7 @@ export function TaskRow({
           members={allMembers}
           nameById={profilesById}
           editable={perm.canAssign}
+          dueDate={task.due_date}
           onChange={(ids) => void onUpdate(task.id, { assignees: ids })}
         />
       )}

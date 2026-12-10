@@ -9,7 +9,7 @@ import { applyListFilters, hasListFilters, parseListFilters, toDateKey } from "@
 import { TASK_SORT_KEYS, parseListSort } from "@/lib/list-filters/sort";
 import { orderBySpec, withRankFallback, type SortColumns } from "@/lib/list-filters/apply-sort";
 
-// Task 589 — the DB column(s) behind each Tasks header sort (`priority_rank`: migration 232). Status is A–Z
+// Task 589 — the DB column(s) behind each Tasks header sort (`priority_rank`: migration 242). Status is A–Z
 // (user decision): the stored values sort in the same order as their labels, and the collation ignores case.
 const TASK_SORT_COLUMNS: SortColumns = {
   title: ["title"], project: ["projects(name)"], status: ["status"], priority: ["priority_rank"], due: ["due_date"],

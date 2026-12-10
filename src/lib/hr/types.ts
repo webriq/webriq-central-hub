@@ -74,6 +74,8 @@ export interface AdjustmentRow {
 export interface CalendarLeave {
   id: string;
   employee_id: string;
+  /** The employee's `profiles.id` (task 660: matched against task/ticket assignees). */
+  profile_id: string | null;
   employee_name: string;
   leave_type_name: string;
   start_date: string;

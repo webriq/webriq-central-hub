@@ -335,6 +335,7 @@ export function CreateTicketModal({
                       value={assignees}
                       members={allMembers}
                       editable
+                      dueDate={dueValue}
                       onChange={setAssignees}
                     />
                   </div>
