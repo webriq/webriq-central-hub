@@ -2,7 +2,7 @@ import { generateObject } from "ai";
 import { z } from "zod";
 import { adminClient } from "@/lib/supabase/admin";
 import { getModelConfig } from "@/lib/ai/model-config";
-import { getLanguageModel } from "@/lib/ai/providers";
+import { getLanguageModel, type AIProvider } from "@/lib/ai/providers";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { sendCliqNotification } from "@/lib/zoho";
 import type { WebhookSource } from "@/types/hub";
@@ -65,7 +65,7 @@ export async function enumerateSubTasks(classificationId: string): Promise<SubTa
 
   const config = await getModelConfig("classification");
   const model = getLanguageModel(
-    (config.provider ?? "anthropic") as "anthropic" | "openai",
+    (config.provider ?? "anthropic") as AIProvider,
     config.model_id,
   );
 
@@ -131,7 +131,7 @@ export async function classifyTask(input: ClassifyInput): Promise<Classification
 
   try {
     const config = await getModelConfig("classification");
-    const model = getLanguageModel((config.provider ?? "anthropic") as "anthropic" | "openai", config.model_id);
+    const model = getLanguageModel((config.provider ?? "anthropic") as AIProvider, config.model_id);
     modelId = config.model_id;
 
     const { object, usage } = await generateObject({
