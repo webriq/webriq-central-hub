@@ -32,6 +32,8 @@ export type DigestItem = {
   ticketNumber: number | null;
   subject: string;
   senderDomain: string;
+  /** inbox.channel (task 606): 'api' (Desk poll) and 'stackshift' (direct) show as StackShift; email and the rest show nothing extra. */
+  channel?: string | null;
   isTest: boolean;
   ticket: "TICKET" | "NON_TICKET";
   reason: TriageReason | null;
@@ -50,7 +52,11 @@ export type DigestItem = {
   kindAt: string | null;
 };
 
-export type ReviewLine = { inboxId: string; ticketNumber: number | null; subject: string; senderDomain: string; note: string; confidence: number };
+export type ReviewLine = { inboxId: string; ticketNumber: number | null; subject: string; senderDomain: string; note: string; confidence: number; via?: string };
+
+/** Task 606 — where a review-first ticket came from, when it is not email. */
+export const channelLabel = (channel: string | null | undefined): string | undefined =>
+  channel === "api" || channel === "stackshift" ? "StackShift" : undefined;
 
 export type Digest = {
   start: string;
@@ -78,7 +84,11 @@ const inPeriod = (iso: string | null, start: number, end: number) => {
   return t >= start && t <= end;
 };
 
-const line = (i: DigestItem, note: string): ReviewLine => ({ inboxId: i.inboxId, ticketNumber: i.ticketNumber, subject: i.subject, senderDomain: i.senderDomain, note, confidence: i.confidence });
+const line = (i: DigestItem, note: string): ReviewLine => {
+  const via = channelLabel(i.channel);
+  return { inboxId: i.inboxId, ticketNumber: i.ticketNumber, subject: i.subject, senderDomain: i.senderDomain, note, confidence: i.confidence, ...(via ? { via } : {}) };
+};
+const where = (l: ReviewLine) => `${l.senderDomain || "unknown"}${l.via ? ` · ${l.via}` : ""}`;
 const bump = <K extends string>(rec: Partial<Record<K, number>>, k: K) => { rec[k] = (rec[k] ?? 0) + 1; };
 
 /** What staff changed against the AI's answer in this period, or null. Feeds the go-live gate. */
@@ -191,14 +201,14 @@ export function renderDigestEmail(d: Digest, appUrl: string): { subject: string;
     "AI triage daily review",
     "",
     ...summary,
-    ...sections.flatMap((s) => (s.total === 0 ? [] : ["", `${s.title} (${s.total}):`, ...s.lines.map((l) => `- ${tkt(l)} ${l.subject} [${l.senderDomain || "unknown"}] — ${l.note}, ${l.confidence}% ${link(l.inboxId)}`), ...(s.total > s.lines.length ? [`  …and ${s.total - s.lines.length} more`] : [])])),
+    ...sections.flatMap((s) => (s.total === 0 ? [] : ["", `${s.title} (${s.total}):`, ...s.lines.map((l) => `- ${tkt(l)} ${l.subject} [${where(l)}] — ${l.note}, ${l.confidence}% ${link(l.inboxId)}`), ...(s.total > s.lines.length ? [`  …and ${s.total - s.lines.length} more`] : [])])),
     "",
     `Review all AI verdicts: ${appUrl}${AI_VERDICTS_PATH}`,
     "",
     "WebriQ Central Hub",
   ].join("\n");
   const row = (l: ReviewLine) =>
-    `<tr><td style="padding:6px 0;border-bottom:1px solid #E2E7F2;font-size:13px;color:#3A4565;"><a href="${esc(link(l.inboxId))}" style="color:#0B1533;">${esc(tkt(l))} ${esc(l.subject)}</a> <span style="color:#5F6A88;">[${esc(l.senderDomain || "unknown")}]</span><br>${esc(l.note)} · ${l.confidence}%</td></tr>`;
+    `<tr><td style="padding:6px 0;border-bottom:1px solid #E2E7F2;font-size:13px;color:#3A4565;"><a href="${esc(link(l.inboxId))}" style="color:#0B1533;">${esc(tkt(l))} ${esc(l.subject)}</a> <span style="color:#5F6A88;">[${esc(where(l))}]</span><br>${esc(l.note)} · ${l.confidence}%</td></tr>`;
   const html = [
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F6FB;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;"><tr><td align="center">`,
     `<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#FFFFFF;border-radius:14px;border:1px solid #E2E7F2;padding:28px 32px;">`,

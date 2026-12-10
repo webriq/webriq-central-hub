@@ -30,6 +30,9 @@ import { syncTicketMessages } from "@/lib/desk/stackshift-message-sync";
 import { POLL_OVERLAP_MS, selectCandidates, selectUncheckedByCreated, advanceCursor, budgetExhausted } from "@/lib/desk/poll-cursor";
 import { subjectsMatch } from "@/lib/email/subject";
 import { restoreDeletedThread } from "@/lib/desk/inbox-deleted";
+// Task 606 — AI triage (596) of a NEW StackShift ticket, after the upsert and its opening message. Never blocks or fails the ingest.
+import { createTriageBudget, lazyTriageSettings, storedTriageDeps, triageAppliedFor, type TriageBudget, type TriageSettings } from "@/lib/desk/triage-server";
+import { keepsAiPriority, pollTriageSkip, triageStoredTicket } from "@/lib/desk/triage-stackshift";
 
 // Without this the platform default applies and a long run dies before the cursor moves.
 export const maxDuration = 300;
@@ -48,6 +51,10 @@ const CREATED_CURSOR_ID = "stackshift-desk-created";
 const CREATED_SEED_LOOKBACK_MS = 7 * 86_400_000;
 const MAX_CREATED_CHECKS = 60;
 const MAX_PAGES = 20; // 100/page — bounds a runaway loop if Desk's sort order is unreliable
+
+// Task 606 — one per poll run (or per admin import): settings read only when a new ticket needs them, one 60 s triage budget for the run.
+type TriageRun = { settings: () => Promise<TriageSettings>; budget: TriageBudget };
+const newTriageRun = (): TriageRun => ({ settings: lazyTriageSettings(), budget: createTriageBudget() });
 
 type DeskTicketSearchRow = {
   id?: string | number;
@@ -90,6 +97,7 @@ export async function POST(req: NextRequest) {
   }
 
   const reconcile = await loadReconcileContext();
+  const triageRun = newTriageRun();
 
   const { data: cursorRow } = await adminClient
     .from("email_poll_cursor")
@@ -145,7 +153,7 @@ export async function POST(req: NextRequest) {
     const ticket = byId.get(c.id);
     if (!ticket) continue;
     try {
-      await processTicket(ticket, token, reconcile);
+      await processTicket(ticket, token, reconcile, triageRun);
       processed++;
     } catch (e) {
       failed++;
@@ -168,7 +176,7 @@ export async function POST(req: NextRequest) {
 
   let createdPass: Awaited<ReturnType<typeof runCreatedPass>> | { error: string };
   try {
-    createdPass = await runCreatedPass(token, startedAt, reconcile);
+    createdPass = await runCreatedPass(token, startedAt, reconcile, triageRun);
   } catch (e) {
     console.error("[cron/desk-ticket-poll] created-pass failed", e);
     createdPass = { error: e instanceof Error ? e.message : "created-pass failed" };
@@ -266,7 +274,8 @@ const RECONCILE_OFF: ReconcileContext = { enabled: false, signedOffSites: new Se
 async function processTicket(
   ticket: DeskTicketSearchRow,
   token: string,
-  reconcile: ReconcileContext = RECONCILE_OFF
+  reconcile: ReconcileContext = RECONCILE_OFF,
+  triageRun: TriageRun = newTriageRun()
 ): Promise<void> {
   const externalId = ticket.id != null ? String(ticket.id) : "";
   if (!externalId || !ticket.subject) return;
@@ -324,6 +333,11 @@ async function processTicket(
     ? pickDuplicateOf({ id: directRow.id, ticket_number: directRow.ticket_number }, null)
     : await findMailDuplicate(ticket, requesterEmail);
 
+  // Task 606 — a live AI priority (596) survives later Desk changes: leave priority out of the re-upsert when inbox_triage.applied.
+  const { data: existingRow } = await adminClient.from("inbox").select("id").eq("external_id", externalId).maybeSingle();
+  const keepPriority = existingRow ? keepsAiPriority(await triageAppliedFor(existingRow.id)) : false;
+  const status = mapTicketStatus(ticket.status ?? "", ticket.statusType ?? "");
+
   const { data: upserted, error: upsertError } = await adminClient
     .from("inbox")
     .upsert(
@@ -336,8 +350,8 @@ async function processTicket(
         // Central Hub's own serial (same convention email-poll already follows for live
         // tickets); Zoho's number is preserved for reference in source_meta.ticketNumber below.
         channel: "api",
-        priority: mapPriority(ticket.priority ?? ""),
-        status: mapTicketStatus(ticket.status ?? "", ticket.statusType ?? ""),
+        ...(keepPriority ? {} : { priority: mapPriority(ticket.priority ?? "") }),
+        status,
         requester_email: requesterEmail,
         sla_due_at: ticket.dueDate ?? null,
         resolved_at: ticket.closedTime ?? null,
@@ -383,12 +397,33 @@ async function processTicket(
   // Task 390 — steady-state cron poll never repairs already-existing rows'
   // contentType (repairExistingContentType omitted, defaults to false); that repair is the new
   // backfill-stackshift-messages admin route's job, run manually against dormant tickets.
-  const sync = await syncTicketMessages(token, externalId, inboxId);
-  // Task 489 (D4) — a new customer message brings a soft-deleted thread back into the Inbox.
-  if (sync.clientMessagesInserted > 0) await restoreDeletedThread(adminClient, inboxId);
-  // Task 457 (D2) — the upsert above rewrote source_meta without the stamp, so a clean sync has
-  // already cleared it; re-stamp only when files still failed, for runAttachmentRetries().
-  if (sync.attachmentsFailed > 0) await setAttachmentFailStamp(inboxId, externalId, true);
+  // Task 606 — the ticket is NEW to the Hub when its opening thread is stored for the first time in this run (a reply or update never is;
+  // if a sync fails before the opening message, it and its triage come with the next sync of this ticket, i.e. its next Desk change). Triage runs after the sync, in `finally`, so it also runs
+  // when a later sync step throws, and it never throws itself.
+  let opening: { inserted: boolean; body: string } | null = null;
+  try {
+    const sync = await syncTicketMessages(token, externalId, inboxId, { onOpeningThread: (o) => { opening = o; } });
+    // Task 489 (D4) — a new customer message brings a soft-deleted thread back into the Inbox.
+    if (sync.clientMessagesInserted > 0) await restoreDeletedThread(adminClient, inboxId);
+    // Task 457 (D2) — the upsert above rewrote source_meta without the stamp, so a clean sync has
+    // already cleared it; re-stamp only when files still failed, for runAttachmentRetries().
+    if (sync.attachmentsFailed > 0) await setAttachmentFailStamp(inboxId, externalId, true);
+  } finally {
+    const first = opening as { inserted: boolean; body: string } | null;
+    if (first?.inserted) {
+      const settings = await triageRun.settings();
+      const skip = pollTriageSkip({
+        mode: settings.mode, openingInserted: true, hasDirectTwin: !!directRow, hasMailDuplicate: !directRow && !!duplicateOf,
+        status, createdAt: ticket.createdTime ?? null, nowMs: Date.now(),
+      });
+      const result = await triageStoredTicket(
+        storedTriageDeps(settings, triageRun.budget),
+        { inboxId, ticketNumber: upserted.ticket_number, subject: ticket.subject, requesterEmail, customerId, openingHtml: first.body },
+        skip,
+      );
+      if (result && result !== "off") console.log(`[cron/desk-ticket-poll] ticket ${externalId}: triage skipped (${result})`);
+    }
+  }
 }
 
 // Task 457 (D2) — merge-sets or removes source_meta.attachmentSyncFailedAt + attachmentSyncAttempts.
@@ -503,7 +538,7 @@ async function findMailDuplicate(
 // Tickets never returns `cf`), and ingests the StackShift ones through the same processTicket().
 // UNVERIFIED at authoring time: `sortBy=-createdTime` on List Tickets — the order check below
 // keeps paging if the order proves unreliable, same posture as the search pass.
-async function runCreatedPass(token: string, startedAt: number, reconcile: ReconcileContext) {
+async function runCreatedPass(token: string, startedAt: number, reconcile: ReconcileContext, triageRun: TriageRun) {
   const { data: cursorRow } = await adminClient
     .from("email_poll_cursor")
     .select("last_received_time")
@@ -567,7 +602,7 @@ async function runCreatedPass(token: string, startedAt: number, reconcile: Recon
     checked++;
     if (resolveCfField(full.cf, CF_TARGETS.stackShiftSite)) {
       try {
-        await processTicket(full, currentToken, reconcile);
+        await processTicket(full, currentToken, reconcile, triageRun);
         ingested++;
       } catch (e) {
         // Skip, don't block the pass on one bad ticket (same stance as the search pass).

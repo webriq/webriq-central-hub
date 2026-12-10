@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { notifyCustomerTicketCreated } from "@/lib/desk/customer-view-access";
 import { computeDueAt } from "./sla";
@@ -8,6 +9,9 @@ import { shouldNotifyCustomer } from "./stepdown-logic";
 import { isSiteSignedOff } from "./parity";
 import { escapeLike } from "./like";
 import type { CreateTicketInput } from "./schema";
+// Task 606 — AI triage (596) of a direct ticket, after the response, unless the Desk poll already holds this ticket.
+import { createTriageBudget, loadTriageSettings, storedTriageDeps } from "@/lib/desk/triage-server";
+import { directTriageSkip, triageStoredTicket } from "@/lib/desk/triage-stackshift";
 
 // Task 445 — create a StackShift-native ticket (contract §3 POST /tickets). Overlap rules (design §6):
 // the direct path owns its OWN row and never writes inbox.external_id (that is the Desk poll's upsert key),
@@ -60,6 +64,8 @@ export async function createStackShiftTicket(input: CreateTicketInput, afterConf
     .not("customer_id", "is", null)
     .limit(1);
 
+  const customerId = contactMatches?.[0]?.customer_id ?? null;
+
   let deskRow: { id: string; ticket_number: number; source_meta: Record<string, unknown> } | null = null;
   if (input.deskTicketId) {
     const { data } = await adminClient
@@ -80,7 +86,7 @@ export async function createStackShiftTicket(input: CreateTicketInput, afterConf
   const { data: ticket, error: ticketError } = await adminClient
     .from("inbox")
     .insert({
-      customer_id: contactMatches?.[0]?.customer_id ?? null,
+      customer_id: customerId,
       subject: input.subject,
       channel: "stackshift",
       priority,
@@ -171,6 +177,18 @@ export async function createStackShiftTicket(input: CreateTicketInput, afterConf
       requesterEmail: actor.email,
     });
   }
+
+  // Task 606 — AI triage AFTER the 201 (next/server after()): StackShift's client times out at 10 s and retries, so an 8 s model call must
+  // not sit in front of the response. The ticket and its first message exist by now. Same steps as the poll (classify → log → store, live:
+  // 594 tag and AI priority → mood alert); the returned dueAt stays the StackShift-priority one. Skipped when the Desk copy is already in the
+  // Hub (the poll saw this ticket first and triaged it: one ticket, one triage). Never throws.
+  const triageTicket = { inboxId: ticket.id, ticketNumber: ticket.ticket_number, subject: input.subject, requesterEmail: actor.email, customerId, openingHtml: input.bodyHtml };
+  const hasDeskTwin = !!deskRow;
+  after(async () => {
+    const settings = await loadTriageSettings();
+    const result = await triageStoredTicket(storedTriageDeps(settings, createTriageBudget()), triageTicket, directTriageSkip(settings.mode, hasDeskTwin));
+    if (result && result !== "off") console.log(`[stackshift-support] ${ticketRef}: triage skipped (${result})`);
+  });
 
   return {
     status: 201,

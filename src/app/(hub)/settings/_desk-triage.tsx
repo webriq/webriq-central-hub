@@ -7,7 +7,7 @@ import { TRIAGE_MODES, type TriageMode } from "@/lib/desk/triage";
 
 // Task 596 — Settings › Desk triage (admins only): the AI triage switch for new Desk email threads and the non-ticket confidence threshold.
 const MODE_TEXT: Record<TriageMode, { label: string; help: string }> = {
-  off: { label: "Off", help: "No AI. New email becomes a ticket exactly as before." },
+  off: { label: "Off", help: "No AI. New email and StackShift tickets come in exactly as before." },
   dry_run: { label: "Dry run", help: "The AI answers and the answer is stored, but nothing changes: priority stays Normal, nothing is tagged, no alerts. Run in dry run for 1 week, then compare with the report before switching to live." },
   live: { label: "Live", help: "The AI sets the priority, tags confident non-tickets (no “ticket created” email to the sender) and alerts the customer's PMs about an upset client." },
 };
@@ -58,7 +58,7 @@ export function DeskTriage({ initial, migrated, missingText }: { initial: { mode
     <section aria-labelledby="desk-triage" className="rounded-xl border border-[#E2E7F2] bg-white p-5">
       <h2 id="desk-triage" className="text-[15px] font-semibold text-[#0B1533]">Desk triage</h2>
       <p className="mt-1 text-[13px] text-[#5F6A88]">
-        AI reads each new email thread: ticket or not, severity, and client mood, each with a quote. If the AI fails or is unsure, the email is a normal ticket.
+        AI reads each new email thread and each new StackShift help desk ticket: ticket or not, severity, and client mood, each with a quote. If the AI fails or is unsure, it stays a normal ticket.
       </p>
       {!migrated && (
         <p role="alert" className="mt-3 rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{missingText}</p>
