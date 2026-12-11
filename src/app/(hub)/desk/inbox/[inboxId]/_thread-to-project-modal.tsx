@@ -7,6 +7,8 @@ import { SearchableSelect } from "@/app/(hub)/projects/_shared/_searchable-selec
 import { CreateTicketModal } from "@/app/(hub)/projects/_shared/_create-ticket-modal";
 import type { MemberOptionWithRole } from "@/app/(hub)/projects/_shared/_project-detail";
 import type { Ticket } from "@/app/(hub)/projects-old/_pm-shared";
+import { CreatedLinkDialog, type CreatedLinkInfo } from "@/components/created-link-dialog";
+import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { sanitizeMessageHtml } from "./_message-html";
 import type { MessageItem } from "./_conversation-thread";
 
@@ -20,7 +22,7 @@ import type { MessageItem } from "./_conversation-thread";
 // Task and New Issue) and renamed "Issue" to "Ticket" throughout — this is now a single-purpose
 // ticket-filing gate, reached directly via a button rather than a kebab menu.
 
-type ProjectLite = { id: string; project_id: string; name: string };
+type ProjectLite = { id: string; project_id: string; name: string; external_project_id: string | null };
 
 type Bundle = { tickets: Ticket[]; members: MemberOptionWithRole[] };
 
@@ -41,6 +43,8 @@ export function ThreadToProjectModal({
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [bundleLoading, setBundleLoading] = useState(false);
   const [bundleError, setBundleError] = useState<string | null>(null);
+  // Task 663 — the filed ticket's link; while set, this component shows the copy-link dialog instead of the ticket modal.
+  const [created, setCreated] = useState<CreatedLinkInfo | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +68,13 @@ export function ThreadToProjectModal({
     };
   }, []);
 
-  const selectedProjectName = projects?.find((p) => p.project_id === projectId)?.name ?? "the project";
+  const selectedProject = projects?.find((p) => p.project_id === projectId);
+  const selectedProjectName = selectedProject?.name ?? "the project";
+
+  function ticketHref(ticket: Ticket): string | null {
+    const projectHref = buildProjectHref({ projectDisplayId: projectId, isLegacy: !!selectedProject?.external_project_id });
+    return buildItemHref(projectHref, "ticket", ticket.display_id);
+  }
 
   async function loadBundleAndContinue() {
     if (!projectId) return;
@@ -88,6 +98,8 @@ export function ThreadToProjectModal({
     }
   }
 
+  if (created) return <CreatedLinkDialog {...created} onClose={onClose} />;
+
   if (bundle) {
     return (
       <CreateTicketModal
@@ -107,9 +119,14 @@ export function ThreadToProjectModal({
         // scoped to this one message.
         copyAttachmentsFrom={message.attachments}
         onClose={onClose}
-        onCreated={() => {
-          toast.success(`Ticket created in ${selectedProjectName}`);
-          onClose();
+        onCreated={(ticket) => {
+          const href = ticketHref(ticket);
+          if (!href) {
+            toast.success(`Ticket created in ${selectedProjectName}`);
+            onClose();
+            return;
+          }
+          setCreated({ kind: "ticket", displayId: ticket.display_id, title: ticket.title, href, contextLine: `in ${selectedProjectName}` });
         }}
       />
     );

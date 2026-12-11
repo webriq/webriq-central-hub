@@ -10,6 +10,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import type { TicketListItem } from "./_inbox-index";
 import { duplicateQualifier } from "./_duplicate";
 import { HOLD_REASON_CHIP } from "@/lib/desk/hold";
+import { CopyLinkButton } from "@/app/(hub)/projects/_shared/_copy-link-button";
 
 // Task 363 (follow-up) — Ticket ID/Owner/Responded/Due Date moved to the Tickets tab
 // (`desk/tickets/_filed-issues-table.tsx`); this table keeps what's still Inbox-specific
@@ -39,7 +40,8 @@ const STATUS_STYLE: Record<TicketStatus, { text: string; bg: string }> = {
   closed: { text: "#177E48", bg: "#E3F5EA" },
 };
 
-const GRID_COLS = "xl:grid-cols-[170px_1fr_150px_150px_200px_130px_40px]";
+// Task 663 — Linked ticket 130px → 160px so the full display ID (~119px) fits beside the copy-link button.
+const GRID_COLS = "xl:grid-cols-[170px_1fr_150px_150px_200px_160px_40px]";
 
 // Task 516 — the 850px-minimum grid only fits from `xl`; below it each row stacks (Contact +
 // Received, then Subject, then Account / Status / Linked ticket / mail). Same cells and handlers,
@@ -83,7 +85,7 @@ export function InboxTable({
       {tickets.map((t) => (
         <div
           key={t.id}
-          className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 xl:grid ${GRID_COLS} xl:gap-3 xl:px-5 border-b border-[#EDF0F7] last:border-0 hover:bg-[#F0F7FF] transition-colors`}
+          className={`group/row flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 xl:grid ${GRID_COLS} xl:gap-3 xl:px-5 border-b border-[#EDF0F7] last:border-0 hover:bg-[#F0F7FF] transition-colors`}
         >
           {/* Task 490 — unread: dot before the contact (sr-only text, so color isn't the only signal), bold subject,
               and an "N new" pill. */}
@@ -164,12 +166,21 @@ export function InboxTable({
           <div className="flex min-w-0 items-baseline gap-1.5 max-xl:order-6 max-md:min-h-11 max-md:items-center">
             <span className={STACKED_LABEL}>Linked ticket</span>
             {t.linkedIssue ? (
-              <Link
-                href={t.linkedIssue.href}
-                className="block text-[11px] font-mono text-[#007BFF] hover:text-[#0063D6] hover:underline truncate"
-              >
-                {t.linkedIssue.issueDisplayId}
-              </Link>
+              // Task 663 — copy the ticket's URL without opening it; revealed on row hover/focus at xl, always shown when stacked.
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Link
+                  href={t.linkedIssue.href}
+                  className="block text-[11px] font-mono text-[#007BFF] hover:text-[#0063D6] hover:underline truncate"
+                >
+                  {t.linkedIssue.issueDisplayId}
+                </Link>
+                <CopyLinkButton
+                  url={t.linkedIssue.href}
+                  size={12}
+                  label={`Copy link to ${t.linkedIssue.issueDisplayId}`}
+                  className="mr-1 shrink-0 rounded-md p-1.5 text-[#94A0BE] transition-colors cursor-pointer hover:bg-[#EDF0F7] hover:text-[#007BFF] xl:opacity-0 xl:group-hover/row:opacity-100 xl:focus-visible:opacity-100 max-md:p-2.5"
+                />
+              </span>
             ) : (
               <span className="block text-[12px] text-[#5F6A88]">—</span>
             )}

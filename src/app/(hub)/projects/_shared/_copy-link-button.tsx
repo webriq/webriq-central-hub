@@ -41,7 +41,8 @@ export function useCopyLink(url?: string) {
   return { copied, copy };
 }
 
-export function CopyLinkButton({ className, size = 18, url }: { className?: string; size?: number; url?: string }) {
+// Task 663 — optional `label` names the target for screen readers (e.g. "Copy link to TCK-12").
+export function CopyLinkButton({ className, size = 18, url, label = "Copy link" }: { className?: string; size?: number; url?: string; label?: string }) {
   const { copied, copy } = useCopyLink(url);
 
   return (
@@ -50,7 +51,7 @@ export function CopyLinkButton({ className, size = 18, url }: { className?: stri
         <button
           type="button"
           onClick={copy}
-          aria-label={copied ? "Link copied" : "Copy link"}
+          aria-label={copied ? "Link copied" : label}
           className={className}
         >
           {copied ? <Check size={size} /> : <Link2 size={size} />}
