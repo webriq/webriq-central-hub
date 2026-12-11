@@ -153,7 +153,7 @@ export function ProjectScopeEditor({ canEdit }: { canEdit: boolean }) {
               {msg.kind === "ok" ? <CheckCircle2 size={14} aria-hidden="true" /> : <AlertTriangle size={14} aria-hidden="true" />}{msg.text}
             </p>
           )}
-          {!canEdit && <p className="text-[12px] text-slate-500">Admins set this list in <Link href="/settings" className="font-semibold text-[#0063D6] hover:underline">Settings</Link>.</p>}
+          {!canEdit && <p className="text-[12px] text-slate-500">Admins set this list in <Link href="/settings?section=projects" className="font-semibold text-[#0063D6] hover:underline">Settings</Link>.</p>}
         </div>
       )}
     </section>

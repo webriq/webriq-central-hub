@@ -17,12 +17,16 @@ import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/li
 import type { Scope } from "@/lib/permissions/catalog";
 import { DeskTriage } from "./_desk-triage";
 import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseThreshold, type TriageMode } from "@/lib/desk/triage";
+import { resolveSection, SECTION_DESCRIPTION, visibleSections, type SectionKey } from "./_sections";
+import { SettingsNav } from "./_settings-nav";
 
 export const metadata: Metadata = { title: "Settings" };
 
 // Task 476 — mark existing users (admins) and companies/projects (admins + Test Users) as test.
 // Test records are visible only to Test Users and never count in dashboards or metrics.
-export default async function SettingsPage() {
+// Task 616 — a left sidebar with one section at a time (/settings?section=<key>, see _sections.ts). Only the active section's loader runs.
+// A non-admin Test User sees Test data only, also when they ask for an admin section by URL.
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ section?: string | string[] }> }) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   const viewer = user ? await getSettingsViewer(user.id) : null;
@@ -38,35 +42,53 @@ export default async function SettingsPage() {
     );
   }
 
-  // Saved selections. adminClient: RLS hides test rows from admins (see api/v2/settings/_gate.ts).
-  const [users, companies, projects] = viewer.migrated ? await loadSelections(viewer.isAdmin) : [[], [], []];
-  const [grid, rlsDone] = viewer.isAdmin ? await Promise.all([loadRolePermissions(), rlsConvertedAreas()]) : [null, { projects: false, customers: false, desk: false, tasks: false, tickets: false }];
-
-  const escalation = viewer.isAdmin ? await loadEscalation() : null;
-  // Task 613 — test mode for escalation emails (server-only env var), shown to admins next to the email mode. Only the parsed result is passed.
-  const emailTest = parseTestTo(process.env[TEST_TO_ENV]);
-  const triage = viewer.isAdmin ? await loadDeskTriage() : null;
+  const sections = visibleSections(viewer.isAdmin);
+  const active = resolveSection((await searchParams).section, viewer.isAdmin);
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-5 px-4 py-6.5 sm:px-8">
-      <header>
+    <div className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6.5 sm:px-8">
+      <header className="mb-5">
         <h1 className="text-xl font-bold text-[#0B1533]">Settings</h1>
-        <p className="mt-1 text-[13px] text-[#5F6A88]">
-          Pick existing records to treat as test. Test records are visible only to Test Users and are left out of dashboards and metrics.
-        </p>
+        <p className="mt-1 text-[13px] text-[#5F6A88]">{SECTION_DESCRIPTION[active]}</p>
       </header>
-      {viewer.migrated ? (
-        <SettingsFields isAdmin={viewer.isAdmin} users={users} companies={companies} projects={projects} />
-      ) : (
-        <p role="alert" className="rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{MIGRATION_MISSING}</p>
-      )}
-      {grid && <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} rlsConverted={rlsDone} />}
-      {escalation && <EscalationRules emailTest={emailTest} recipientsReady={escalation.recipientsReady} rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} fallbackReady={escalation.fallbackReady} missingText="Migration 228 (escalation) is not applied yet." />}
-      {viewer.isAdmin && <ProjectScopeEditor canEdit />}
-      {triage && <DeskTriage initial={triage.settings} migrated={triage.migrated} missingText="Migration 235 (email triage) is not applied yet." />}
-      {viewer.isAdmin && <StackShiftTools />}
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
+        {sections.length > 1 && <SettingsNav sections={sections} active={active} />}
+        <div className="min-w-0 flex-1 space-y-5">
+          <ActiveSection section={active} isAdmin={viewer.isAdmin} migrated={viewer.migrated} />
+        </div>
+      </div>
     </div>
   );
+}
+
+/** Renders one section and runs only its loader. resolveSection already sent a non-admin to test-data; the isAdmin checks are a second guard. */
+async function ActiveSection({ section, isAdmin, migrated }: { section: SectionKey; isAdmin: boolean; migrated: boolean }) {
+  if (section === "test-data" || !isAdmin) {
+    if (!migrated) return <p role="alert" className="rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{MIGRATION_MISSING}</p>;
+    // Saved selections. adminClient: RLS hides test rows from admins (see api/v2/settings/_gate.ts).
+    const [users, companies, projects] = await loadSelections(isAdmin);
+    return <SettingsFields isAdmin={isAdmin} users={users} companies={companies} projects={projects} />;
+  }
+  switch (section) {
+    case "permissions": {
+      const [grid, rlsDone] = await Promise.all([loadRolePermissions(), rlsConvertedAreas()]);
+      return <RolePermissions initial={grid.values} history={grid.history} migrated={grid.migrated} missingText={ROLE_PERMISSIONS_MISSING} rlsConverted={rlsDone} />;
+    }
+    case "escalation": {
+      const escalation = await loadEscalation();
+      // Task 613 — test mode for escalation emails (server-only env var), shown to admins next to the email mode. Only the parsed result is passed.
+      const emailTest = parseTestTo(process.env[TEST_TO_ENV]);
+      return <EscalationRules emailTest={emailTest} recipientsReady={escalation.recipientsReady} rules={escalation.rules} settings={escalation.settings} people={escalation.people} migrated={escalation.migrated} fallbackReady={escalation.fallbackReady} missingText="Migration 228 (escalation) is not applied yet." />;
+    }
+    case "projects":
+      return <ProjectScopeEditor canEdit />;
+    case "desk-triage": {
+      const triage = await loadDeskTriage();
+      return <DeskTriage initial={triage.settings} migrated={triage.migrated} missingText="Migration 235 (email triage) is not applied yet." />;
+    }
+    case "stackshift":
+      return <StackShiftTools />;
+  }
 }
 
 // Task 534 — the admin-only StackShift tools moved here from the Desk sidebar group (routes unchanged;
