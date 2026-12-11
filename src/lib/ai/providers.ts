@@ -15,9 +15,17 @@ export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 export const OPENROUTER_PRIVACY = { zdr: true, data_collection: "deny" } as const;
 
 /**
+ * Task 617: OpenRouter requests turn reasoning off by default. Reasoning models (e.g. DeepSeek v4.1 flash) otherwise think first: 880
+ * reasoning tokens and 8.8 s on one triage call (over the 8 s limit) vs 1.9 s and the same verdict with reasoning off. A request that
+ * already sets `reasoning` or `reasoning_effort` (a feature that opts back in) is left as it is.
+ */
+export const OPENROUTER_REASONING_DEFAULT = { enabled: false } as const;
+
+/**
  * Wraps a fetch so every JSON request body carries OPENROUTER_PRIVACY under `provider`
  * (the AI SDK's chat-completions model has no pass-through for arbitrary body fields). A caller-supplied
- * `provider` object is kept, but the privacy flags always win.
+ * `provider` object is kept, but the privacy flags always win. Task 617: also adds `reasoning: { enabled: false }` unless the body
+ * already has `reasoning` or `reasoning_effort` (never duplicated or overwritten). Every other field passes through unchanged.
  */
 export function withOpenRouterPrivacy(base: typeof fetch = fetch): typeof fetch {
   return (input, init) => {
@@ -31,7 +39,8 @@ export function withOpenRouterPrivacy(base: typeof fetch = fetch): typeof fetch 
       return base(input, init);
     }
     const existing = body.provider && typeof body.provider === "object" ? (body.provider as Record<string, unknown>) : {};
-    return base(input, { ...init, body: JSON.stringify({ ...body, provider: { ...existing, ...OPENROUTER_PRIVACY } }) });
+    const reasoning = "reasoning" in body || "reasoning_effort" in body ? {} : { reasoning: { ...OPENROUTER_REASONING_DEFAULT } };
+    return base(input, { ...init, body: JSON.stringify({ ...body, ...reasoning, provider: { ...existing, ...OPENROUTER_PRIVACY } }) });
   };
 }
 
