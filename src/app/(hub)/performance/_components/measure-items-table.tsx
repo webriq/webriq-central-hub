@@ -28,15 +28,15 @@ export function MeasureItemsTable({ measure, items, nothingDue, page, pages, onP
       </div>
     );
   }
-  const isSla = measure === "sla"; // task 623: Task (ID + title) and Severity columns on the SLA table only
+  const isSla = measure === "sla"; // task 623: Task (ID + title) and Priority (the ticket's SLA severity; header renamed in 624) columns on the SLA table only; task 624: no Project column there (tickets have none)
   return (
     <div className={cn(busy && "opacity-60")}>
       <table className="w-full text-left text-[13px]">
         <thead className="hidden min-[560px]:table-header-group">
           <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             <th scope="col" className="px-5 py-2.5">{isSla ? "Task" : "Item"}</th>
-            <th scope="col" className="px-3 py-2.5">Project</th>
-            {isSla && <th scope="col" className="px-3 py-2.5">Severity</th>}
+            {!isSla && <th scope="col" className="px-3 py-2.5">Project</th>}
+            {isSla && <th scope="col" className="px-3 py-2.5">Priority</th>}
             <th scope="col" className="px-3 py-2.5">Committed</th>
             <th scope="col" className="px-3 py-2.5">Done</th>
             <th scope="col" className="px-5 py-2.5">Outcome</th>
@@ -58,9 +58,9 @@ export function MeasureItemsTable({ measure, items, nothingDue, page, pages, onP
                     <TicketOverrideControl inboxId={it.id} ticketLabel={it.display_id ?? "this ticket"} overridden={!!it.override} onChanged={onOverrideChanged ?? (() => undefined)} />
                   )}
                 </td>
-                <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Project: </span>{it.project ?? "—"}</td>
+                {!isSla && <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Project: </span>{it.project ?? "—"}</td>}
                 {isSla && (
-                  <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Severity: </span>{sev ? <Pill tone={sev.tone}>{sev.word}</Pill> : "—"}</td>
+                  <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Priority: </span>{sev ? <Pill tone={sev.tone}>{sev.word}</Pill> : "—"}</td>
                 )}
                 <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Committed: </span>{dateCell(it.committed)}</td>
                 <td className="block text-slate-600 min-[560px]:table-cell min-[560px]:px-3 min-[560px]:py-2.5"><span className="min-[560px]:hidden text-[11px] text-slate-500">Done: </span>{dateCell(it.done)}</td>
