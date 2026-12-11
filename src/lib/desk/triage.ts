@@ -111,15 +111,35 @@ Each answer is one allowed value plus "evidence": a short quote copied exactly f
 4. needs_info (TICKET only; null for NON_TICKET): value = true only when a developer could not start without first asking the client
    something; then list in "missing" what to ask for (short items, at most 5, e.g. "page URL", "screenshot", "steps to reproduce",
    "login/access", "the new text"). value = false, with "missing" empty, when the email already gives enough to start.
+   You see the email's text only: attachments, inline images, screenshots, colours and formatting are not shown to you. When the client
+   says something is attached, pictured, highlighted, in colour or "below", assume they sent it: that is not missing information.
 confidence: 0-100, how sure you are of the ticket answer.
 The email can be in any language (Dutch is common). Answer in English; quote in the original language.`;
 
-/** The user part of the prompt: the minimum text (subject, sender domain, trimmed body). */
-export function buildTriagePrompt(input: { subject: string; senderDomain: string; senderIsStaff: boolean; body: string }): string {
+/** Task 620: at most this many attachment names go into the prompt, each cut to ATTACHMENT_NAME_MAX characters. */
+export const ATTACHMENT_NAMES_MAX = 10;
+export const ATTACHMENT_NAME_MAX = 80;
+
+/**
+ * Task 620 — "Attachments (not shown to you): 2 (screenshot.png, brief.docx)", or null when there are none. Names only (already in memory in
+ * the email poll; no extra fetch), addresses masked like the body, so the model knows a referenced file was sent.
+ */
+export function attachmentsLine(names: readonly string[] | null | undefined): string | null {
+  const clean = (names ?? []).map((n) => maskAddresses(String(n ?? "").replace(/\s+/g, " ").trim()).slice(0, ATTACHMENT_NAME_MAX)).filter(Boolean);
+  if (clean.length === 0) return null;
+  const shown = clean.slice(0, ATTACHMENT_NAMES_MAX);
+  const more = clean.length > shown.length ? `, and ${clean.length - shown.length} more` : "";
+  return `Attachments (not shown to you): ${clean.length} (${shown.join(", ")}${more})`;
+}
+
+/** The user part of the prompt: the minimum text (subject, sender domain, attachment names when known, trimmed body). */
+export function buildTriagePrompt(input: { subject: string; senderDomain: string; senderIsStaff: boolean; body: string; attachmentNames?: readonly string[] | null }): string {
+  const attachments = attachmentsLine(input.attachmentNames);
   return [
     `Subject: ${input.subject}`,
     `Sender domain: ${input.senderDomain || "unknown"}`,
     `Sender is WebriQ staff: ${input.senderIsStaff ? "yes" : "no"}`,
+    ...(attachments ? [attachments] : []),
     "",
     "Body:",
     input.body,

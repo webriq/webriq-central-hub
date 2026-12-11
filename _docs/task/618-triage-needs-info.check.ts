@@ -3,8 +3,9 @@
 import { readFileSync } from "node:fs";
 import { generateObject } from "ai";
 import { getLanguageModel } from "../../src/lib/ai/providers";
+import { computeLLMCost, LLM_PRICING } from "../../src/config/constants";
 import {
-  EVIDENCE_MAX, NEEDS_INFO_ITEM_MAX, NEEDS_INFO_MAX_ITEMS, TRIAGE_SELECT, TRIAGE_SELECT_WITH_NEEDS_INFO, TRIAGE_SYSTEM_PROMPT, TriageSchema, TriageParseSchema, clampMissing,
+  ATTACHMENT_NAMES_MAX, ATTACHMENT_NAME_MAX, attachmentsLine, buildTriagePrompt, EVIDENCE_MAX, NEEDS_INFO_ITEM_MAX, NEEDS_INFO_MAX_ITEMS, TRIAGE_SELECT, TRIAGE_SELECT_WITH_NEEDS_INFO, TRIAGE_SYSTEM_PROMPT, TriageSchema, TriageParseSchema, clampMissing,
   isNeedsInfoMissing, needsInfoColumns, parseTriage, routeTriage, toTriageView, withNeedsInfoFallback,
 } from "../../src/lib/desk/triage";
 import { buildDigest, digestNotification, renderDigestEmail, type DigestItem } from "../../src/lib/desk/triage-digest";
@@ -137,6 +138,29 @@ async function main(): Promise<void> {
   // ── The prompt ───────────────────────────────────────────────────────────────
   ok("the prompt asks four questions, the fourth is needs_info", TRIAGE_SYSTEM_PROMPT.includes("Answer four questions") && TRIAGE_SYSTEM_PROMPT.includes("4. needs_info (TICKET only; null for NON_TICKET)"));
   ok("the rule: flag only when a developer could not start; don't flag when the email gives enough", TRIAGE_SYSTEM_PROMPT.includes("value = true only when a developer could not start without first asking the client") && TRIAGE_SYSTEM_PROMPT.includes("value = false, with \"missing\" empty, when the email already gives enough to start"));
+  // Task 620 — the model sees text only; a referenced attachment, image or colour is not missing information.
+  ok("620: the prompt says attachments, inline images, screenshots and colour are not shown", TRIAGE_SYSTEM_PROMPT.includes("You see the email's text only: attachments, inline images, screenshots, colours and formatting are not shown to you."));
+  ok("620: …and a referenced attachment/picture/highlight/\"below\" counts as sent, not missing", TRIAGE_SYSTEM_PROMPT.includes('says something is attached, pictured, highlighted, in colour or "below", assume they sent it: that is not missing information.'));
+  ok("620: the 618 rule itself is unchanged", TRIAGE_SYSTEM_PROMPT.includes('"login/access", "the new text"). value = false, with "missing" empty, when the email already gives enough to start.'));
+  const p0 = { subject: "s", senderDomain: "client.example", senderIsStaff: false, body: "b" };
+  ok("620: no attachment names → the prompt is exactly as before", buildTriagePrompt(p0) === buildTriagePrompt({ ...p0, attachmentNames: [] }) && !buildTriagePrompt(p0).includes("Attachments"));
+  ok("620: attachment names go in one line before the body", buildTriagePrompt({ ...p0, attachmentNames: ["screenshot.png", "brief.docx"] }).includes("Sender is WebriQ staff: no\nAttachments (not shown to you): 2 (screenshot.png, brief.docx)\n\nBody:"));
+  const many = Array.from({ length: 13 }, (_, k) => `file-${k}.png`);
+  ok(`620: at most ${ATTACHMENT_NAMES_MAX} names, the rest counted`, attachmentsLine(many) === `Attachments (not shown to you): 13 (${many.slice(0, ATTACHMENT_NAMES_MAX).join(", ")}, and 3 more)`);
+  ok(`620: names cut to ${ATTACHMENT_NAME_MAX}, blanks dropped, addresses masked`, (() => {
+    const l = attachmentsLine(["x".repeat(200), "  ", "invoice for jane.doe@acme.com.pdf"]) ?? "";
+    return l.startsWith("Attachments (not shown to you): 2 (") && l.includes("x".repeat(ATTACHMENT_NAME_MAX) + ",") && !l.includes("x".repeat(ATTACHMENT_NAME_MAX + 1)) && l.includes("…@acme.com") && !l.includes("jane.doe");
+  })());
+  ok("620: the email poll passes the names it already has (no new fetch)", readFileSync("src/app/api/cron/email-poll/route.ts", "utf8").includes("attachmentNames: (email.attachments ?? []).map((a) => a.fileName)"));
+  ok("620: triageNewThread hands them to the prompt", readFileSync("src/lib/desk/triage-server.ts", "utf8").includes("body, attachmentNames: input.attachmentNames })"));
+
+  // Task 620 — OpenRouter cost is logged (it was $0): keyed by the llm_config model_id, which triage logs as model_used.
+  ok("620: deepseek/deepseek-v4.1-flash is priced", !!LLM_PRICING["deepseek/deepseek-v4.1-flash"]);
+  ok("620: 1M in + 1M out = $0.0498 + $0.1992", Math.abs(computeLLMCost("deepseek/deepseek-v4.1-flash", 1e6, 1e6) - 0.249) < 1e-9);
+  ok("620: a typical triage call (800 in / 170 out) costs more than 0 and under a cent", (() => { const c = computeLLMCost("deepseek/deepseek-v4.1-flash", 800, 170); return c > 0 && c < 0.01; })());
+  ok("620: triage logs model_used = the llm_config model_id (the pricing key)", readFileSync("src/lib/desk/triage-server.ts", "utf8").includes("model = config.model_id;") && readFileSync("src/lib/desk/triage-server.ts", "utf8").includes('modelUsed: t.log.model ?? "unknown"'));
+  ok("620: Haiku pricing unchanged", computeLLMCost("claude-haiku-4-5-20251001", 1e6, 1e6) === 4.8);
+
   ok("ticket, severity and mood rules still there", ["A real request must never be marked NON_TICKET.", "LOW      = a general question, cosmetic issue", "Use NEUTRAL when the tone is flat."].every((s) => TRIAGE_SYSTEM_PROMPT.includes(s)));
 
   // ── The server code uses the fallback (source read) ──────────────────────────
