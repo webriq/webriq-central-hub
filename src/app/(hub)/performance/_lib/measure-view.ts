@@ -7,6 +7,8 @@ export type MeasureItemRow = {
   committed: string | null; done: string | null; outcome: "good" | "late" | "met" | "missed"; outcome_note: string | null; exception_id: number | null; href: string | null;
   /** Task 601: counted as Met by an admin (trial override). */
   override?: { reason: string; by: string | null } | null;
+  /** Task 623: SLA rows only (low|normal|high|critical); absent on older frozen snapshots. */
+  severity?: string | null;
 };
 export type LadderStep = { count: number; points: number; current: boolean };
 export type MeasureResponse = {

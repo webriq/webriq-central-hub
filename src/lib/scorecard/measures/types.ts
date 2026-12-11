@@ -1,3 +1,4 @@
+import type { SlaSeverity } from "../severity";
 // Task 519 — the contract every measure loader returns (519 doc "Coordination": 523, 525 and 529 plug into overview.ts with this shape).
 // `unavailable` means "not measured yet" (migration or loader missing): the UI must show it differently from "nothing due".
 
@@ -19,6 +20,8 @@ export type MeasureItem = {
   href: string | null;
   /** Task 601: an admin counted this ticket as Met / on time for the trial (reason and who). Absent otherwise. */
   override?: { reason: string; by: string | null } | null;
+  /** Task 623: SLA rows only, the ticket's severity (sets its deadlines). Absent on other measures and on snapshots frozen before 623. */
+  severity?: SlaSeverity;
 };
 
 /** One line of the overview's needs-attention list that a loader can contribute without 524's risk levels. */

@@ -66,10 +66,10 @@ export function EscalationsView() {
               <table className="w-full text-left text-[13px]">
                 <thead className="hidden min-[900px]:table-header-group">
                   <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    <th scope="col" className="px-5 py-2.5">Level</th>
-                    <th scope="col" className="px-3 py-2.5">Item</th>
+                    <th scope="col" className="px-5 py-2.5">Task</th>
                     <th scope="col" className="px-3 py-2.5">Project</th>
-                    <th scope="col" className="px-3 py-2.5">Assignee</th>
+                    <th scope="col" className="px-3 py-2.5">Severity</th>
+                    <th scope="col" className="px-3 py-2.5">Assignees</th>
                     <th scope="col" className="px-3 py-2.5">Due</th>
                     <th scope="col" className="px-3 py-2.5">Last activity</th>
                     <th scope="col" className="px-5 py-2.5">Notified</th>
@@ -78,14 +78,13 @@ export function EscalationsView() {
                 <tbody>
                   {items.map((r) => (
                     <tr key={`${r.type}:${r.id}`} className="block border-b border-slate-100 px-5 py-3 min-[900px]:table-row min-[900px]:px-0 min-[900px]:py-0">
-                      <td className="block min-[900px]:table-cell min-[900px]:px-5 min-[900px]:py-2.5"><Pill tone={TONE[r.level] ?? "neutral"}>{LEVEL_WORD[r.level] ?? r.level}</Pill></td>
-                      <td className="block min-[900px]:table-cell min-[900px]:px-3 min-[900px]:py-2.5">
-                        <span className="text-[11px] font-medium text-slate-500">{r.type === "task" ? "Task" : "Ticket"}</span>
-                        {r.display_id && <span className="ml-2 font-mono text-[11px] text-slate-500">{r.display_id}</span>}
+                      <td className="block min-[900px]:table-cell min-[900px]:px-5 min-[900px]:py-2.5">
+                        <div className="font-mono text-[12px] text-slate-600">{r.display_id || "—"}</div>
                         <div>{r.href ? <Link href={r.href} className="font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">{r.title}</Link> : <span className="font-medium text-slate-900">{r.title}</span>}</div>
                       </td>
                       <td className="block text-slate-600 min-[900px]:table-cell min-[900px]:px-3 min-[900px]:py-2.5"><span className="text-[11px] text-slate-500 min-[900px]:hidden">Project: </span>{r.project ?? "—"}</td>
-                      <td className="block text-slate-600 min-[900px]:table-cell min-[900px]:px-3 min-[900px]:py-2.5"><span className="text-[11px] text-slate-500 min-[900px]:hidden">Assignee: </span>{r.assignees.length ? r.assignees.join(", ") : "Unassigned"}</td>
+                      <td className="block min-[900px]:table-cell min-[900px]:px-3 min-[900px]:py-2.5"><span className="text-[11px] text-slate-500 min-[900px]:hidden">Severity: </span><Pill tone={TONE[r.level] ?? "neutral"}>{LEVEL_WORD[r.level] ?? r.level}</Pill></td>
+                      <td className="block text-slate-600 min-[900px]:table-cell min-[900px]:px-3 min-[900px]:py-2.5"><span className="text-[11px] text-slate-500 min-[900px]:hidden">Assignees: </span>{r.assignees.length ? r.assignees.join(", ") : "Unassigned"}</td>
                       <td className="block text-slate-600 min-[900px]:table-cell min-[900px]:px-3 min-[900px]:py-2.5"><span className="text-[11px] text-slate-500 min-[900px]:hidden">Due: </span>{r.due ? fmtDay(r.due) : "—"}</td>
                       <td className="block text-slate-600 min-[900px]:table-cell min-[900px]:px-3 min-[900px]:py-2.5"><span className="text-[11px] text-slate-500 min-[900px]:hidden">Last activity: </span>{lastActivityText(r.last_activity_at)}</td>
                       <td className="block min-[900px]:table-cell min-[900px]:px-5 min-[900px]:py-2.5">
