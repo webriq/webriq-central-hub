@@ -16,6 +16,7 @@ import { TASK_GRID_PANEL, TaskTableHeader, BulkDeleteBar } from "./_task-table-p
 import type { MemberOptionWithRole } from "./_project-detail";
 import { normalizeStatus, type Milestone, type Task, type Tasklist } from "@/app/(hub)/projects-old/_pm-shared";
 import { usePermissions } from "@/components/permissions-provider";
+import { CreatedLinkDialog, type CreatedLinkInfo } from "@/components/created-link-dialog";
 
 type SubtaskRow = Task & { logged_hours?: number };
 
@@ -53,6 +54,7 @@ export function TaskSubtasks({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
   const [extraHours, setExtraHours] = useState<Record<string, number>>({}); // timer stops since load
+  const [createdLink, setCreatedLink] = useState<CreatedLinkInfo | null>(null); // task 663 — copy-link dialog after Add subtask
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -98,7 +100,10 @@ export function TaskSubtasks({
     if (parentId === taskId && (created.assignees ?? []).some((id) => !(task.assignees ?? []).includes(id))) router.refresh();
     if (parentId) setCollapsed((prev) => { const n = new Set(prev); n.delete(parentId); return n; });
     setAddingFor(null);
-  }, [taskId, task.assignees, router]);
+    if (created.display_id) {
+      setCreatedLink({ kind: "task", heading: "Subtask created", displayId: created.display_id, title: created.title, href: `${taskBasePath}/${created.display_id}` });
+    }
+  }, [taskId, task.assignees, router, taskBasePath]);
 
   // Optimistic inline edit (status, assignees) — mirrors ProjectDetail's `updateTask`.
   const updateTask = useCallback(async (id: string, patch: Partial<Task>) => {
@@ -259,6 +264,7 @@ export function TaskSubtasks({
           onTasklistCreated={(tl) => setTasklists((prev) => [...prev, tl])}
         />
       )}
+      {createdLink && <CreatedLinkDialog {...createdLink} onClose={() => setCreatedLink(null)} />}
     </div>
   );
 }
