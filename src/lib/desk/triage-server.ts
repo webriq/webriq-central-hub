@@ -16,8 +16,8 @@ import { sendErrorForConsole } from "@/lib/escalation/email-test";
 import { loadDirectory, loadTicketPmFallback } from "@/lib/escalation/run";
 import { resolveRecipients, type Rule } from "@/lib/escalation/plan";
 import {
-  buildTriagePrompt, DEFAULT_THRESHOLD, isStaffDomain, isTriageMissing, MOOD_LABEL, parseMode, parseThreshold, parseTriage, prepareTriageText,
-  routeTriage, senderDomainOf, TRIAGE_SYSTEM_PROMPT, TriageSchema, type Triage, type TriageMode, type TriageRoute,
+  buildTriagePrompt, DEFAULT_THRESHOLD, isStaffDomain, isTriageMissing, MOOD_LABEL, needsInfoColumns, parseMode, parseThreshold, parseTriage, prepareTriageText,
+  routeTriage, senderDomainOf, TRIAGE_SYSTEM_PROMPT, TriageSchema, withNeedsInfoFallback, type Triage, type TriageMode, type TriageRoute,
 } from "./triage";
 
 const LAYER = "email_triage" as const;
@@ -143,6 +143,7 @@ export async function logTriageCall(t: ThreadTriage, inboxId: string | null): Pr
 
 /**
  * Right after the inbox insert (before the message insert, so a retried poll finds it): stores the triage row and, in live mode, 594's tag.
+ * Task 618: the needs-info answer goes in migration 244's columns; before 244 is applied the row is stored without them (nothing else changes).
  * Never throws.
  */
 export async function recordTriage(inboxId: string, t: ThreadTriage): Promise<void> {
@@ -162,7 +163,10 @@ export async function recordTriage(inboxId: string, t: ThreadTriage): Promise<vo
       applied: t.route.applied,
       would_alert: routeTriage(t.triage, "live").alert,
     };
-    const { error } = await adminClient.from("inbox_triage").upsert(row, { onConflict: "inbox_id", ignoreDuplicates: true });
+    const needsInfo = needsInfoColumns(t.triage);
+    const upsert = (withNeedsInfo: boolean) =>
+      adminClient.from("inbox_triage").upsert(withNeedsInfo && needsInfo ? { ...row, ...needsInfo } : row, { onConflict: "inbox_id", ignoreDuplicates: true });
+    const { error } = needsInfo ? await withNeedsInfoFallback(upsert) : await upsert(false);
     if (error) {
       if (!isTriageMissing(error)) console.error(`[triage] storing the answer for ${inboxId} failed:`, error.message);
       return;

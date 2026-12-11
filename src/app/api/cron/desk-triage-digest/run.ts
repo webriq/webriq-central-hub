@@ -9,7 +9,10 @@ import { loadTestScope } from "@/lib/test-data";
 import { getInactiveHubUserIds } from "@/lib/users/status";
 import { loadDirectory } from "@/lib/escalation/run";
 import { resolveRecipients, type Rule } from "@/lib/escalation/plan";
-import { isTriageMissing, parseMode, parseMood, parseThreshold, senderDomainOf, SEVERITIES, TRIAGE_REASONS, type Severity, type TriageReason } from "@/lib/desk/triage";
+import {
+  clampMissing, isTriageMissing, NEEDS_INFO_COLS, parseMode, parseMood, parseThreshold, senderDomainOf, SEVERITIES, TRIAGE_REASONS, withNeedsInfoFallback,
+  type Severity, type TriageReason,
+} from "@/lib/desk/triage";
 import { isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
 import { buildDigest, digestDue, digestHasContent, digestNotification, digestPeriodStart, type Digest, type DigestItem } from "@/lib/desk/triage-digest";
 import { sendTriageDigestEmail } from "@/lib/email/triage-digest-email";
@@ -115,12 +118,15 @@ function fail(step: string, err: unknown): DigestResult {
 type TriageRow = {
   inbox_id: string; ticket: string; reason: string | null; severity: string | null; mood: string; mood_current: string | null; confidence: number;
   mode: string; applied: boolean; classified_at: string; alerted_at: string | null; mood_override_at: string | null;
+  needs_info?: boolean | null; needs_info_missing?: unknown;
 };
 type InboxRow = {
   id: string; ticket_number: number | null; subject: string | null; requester_email: string | null; customer_id: string | null; channel?: string | null;
   not_a_ticket_kind?: string | null; not_a_ticket_source?: string | null; not_a_ticket_at?: string | null;
 };
 const TRIAGE_COLS = "inbox_id, ticket, reason, severity, mood, mood_current, confidence, mode, applied, classified_at, alerted_at, mood_override_at";
+// Task 618: migration 244's columns when they exist (withNeedsInfoFallback retries without them), so the digest never fails before 244.
+const triageCols = (withNeedsInfo: boolean) => (withNeedsInfo ? `${TRIAGE_COLS}, ${NEEDS_INFO_COLS}` : TRIAGE_COLS);
 
 const chunks = <T,>(xs: readonly T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, k) => xs.slice(k * n, k * n + n));
 
@@ -128,11 +134,11 @@ const chunks = <T,>(xs: readonly T[], n: number) => Array.from({ length: Math.ce
 async function loadItems(since: string, testCustomers: ReadonlySet<string>): Promise<DigestItem[]> {
   const triage = new Map<string, TriageRow>();
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await adminClient.from("inbox_triage").select(TRIAGE_COLS)
+    const { data, error } = await withNeedsInfoFallback((withNeedsInfo) => adminClient.from("inbox_triage").select(triageCols(withNeedsInfo))
       .or(`classified_at.gte.${since},mood_override_at.gte.${since},alerted_at.gte.${since}`)
-      .order("inbox_id").range(from, from + PAGE - 1);
+      .order("inbox_id").range(from, from + PAGE - 1));
     if (error) throw error;
-    for (const r of (data ?? []) as TriageRow[]) triage.set(r.inbox_id, r);
+    for (const r of (data ?? []) as unknown as TriageRow[]) triage.set(r.inbox_id, r);
     if ((data ?? []).length < PAGE) break;
   }
 
@@ -145,9 +151,9 @@ async function loadItems(since: string, testCustomers: ReadonlySet<string>): Pro
     if ((data ?? []).length < PAGE) break;
   }
   for (const ids of chunks(tagged, CHUNK)) {
-    const { data, error } = await adminClient.from("inbox_triage").select(TRIAGE_COLS).in("inbox_id", ids);
+    const { data, error } = await withNeedsInfoFallback((withNeedsInfo) => adminClient.from("inbox_triage").select(triageCols(withNeedsInfo)).in("inbox_id", ids));
     if (error) throw error;
-    for (const r of (data ?? []) as TriageRow[]) triage.set(r.inbox_id, r);
+    for (const r of (data ?? []) as unknown as TriageRow[]) triage.set(r.inbox_id, r);
   }
 
   const inbox = new Map<string, InboxRow>();
@@ -191,6 +197,7 @@ async function loadItems(since: string, testCustomers: ReadonlySet<string>): Pro
       kind: parseKind(i.not_a_ticket_kind ?? null) ?? null,
       kindSource: src === "manual" || src === "ai" ? src : null,
       kindAt: i.not_a_ticket_at ?? null,
+      needsInfo: t.ticket === "TICKET" && t.needs_info === true ? { missing: clampMissing(t.needs_info_missing) } : null,
     });
   }
   return items;

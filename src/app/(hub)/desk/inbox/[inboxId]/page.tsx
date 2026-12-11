@@ -1,5 +1,5 @@
 import { isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
-import { isTriageMissing, toTriageView, TRIAGE_SELECT } from "@/lib/desk/triage";
+import { isTriageMissing, toTriageView, TRIAGE_SELECT, TRIAGE_SELECT_WITH_NEEDS_INFO, withNeedsInfoFallback } from "@/lib/desk/triage";
 import { redirect, notFound } from "next/navigation";
 import { isHoldReason } from "@/lib/desk/hold";
 import type { Metadata } from "next";
@@ -147,7 +147,10 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const kindSupported = !isKindColumnMissing(kindError);
   if (kindError && kindSupported) console.error("[desk/inbox/[inboxId]] ticket type lookup failed:", kindError.message);
   // Task 596 — the AI triage (staff-only table, session client so its RLS applies). Missing table (migration 235) = no panel.
-  const { data: triageRow, error: triageError } = await supabase.from("inbox_triage").select(TRIAGE_SELECT).eq("inbox_id", inboxId).maybeSingle();
+  // Task 618: with migration 244's needs-info columns when they exist, else without (the panel then shows no "Needs more info").
+  const { data: triageRow, error: triageError } = await withNeedsInfoFallback((withNeedsInfo) =>
+    supabase.from("inbox_triage").select(withNeedsInfo ? TRIAGE_SELECT_WITH_NEEDS_INFO : TRIAGE_SELECT).eq("inbox_id", inboxId).maybeSingle(),
+  );
   if (triageError && !isTriageMissing(triageError)) console.error("[desk/inbox/[inboxId]] triage lookup failed:", triageError.message);
   let deletedByName: string | null = null;
   if (deletedRow?.deleted_by) {
@@ -310,7 +313,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     abilities,
     ticketKind: parseKind((kindRow as { not_a_ticket_kind?: string | null } | null)?.not_a_ticket_kind ?? null) ?? null,
     kindSupported,
-    triage: triageError ? null : toTriageView(triageRow),
+    triage: triageError ? null : toTriageView(triageRow as Parameters<typeof toTriageView>[0]),
   };
 
   const messages: MessageItem[] = messageRows.map((m, idx) => {

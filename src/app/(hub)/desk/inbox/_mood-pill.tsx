@@ -7,6 +7,7 @@ import { MOODS, MOOD_LABEL, REASON_LABEL, isMoodShownOnRow, type Mood, type Tria
 
 // Task 596 — the AI triage of a new email thread, shown to staff only (inbox_triage is staff-only by RLS). MoodPill sits on the Inbox row
 // (non-neutral moods only, to keep the list quiet) and on the ticket page; TriagePanel is the ticket page block next to 594's Ticket type.
+// Task 618: RowNeedsInfoPill marks a ticket the AI said can't be started without more from the client; display only, in dry run and live.
 
 const MOOD_CLASS: Record<Mood, string> = {
   SATISFIED: "border-emerald-200 bg-emerald-50 text-emerald-800",
@@ -27,6 +28,20 @@ export function MoodPill({ mood, title }: { mood: Mood; title?: string }) {
 export function RowMoodPill({ triage }: { triage: TriageView | null }) {
   if (!triage || !isMoodShownOnRow(triage)) return null;
   return <MoodPill mood={triage.mood} title={triage.evidence.mood ? `AI: “${triage.evidence.mood}”` : "Client mood (AI)"} />;
+}
+
+/** "Needs info" pill on the Inbox row; the tooltip lists what is missing. Only for a TICKET the AI flagged (TriageView.needsInfo). */
+export function RowNeedsInfoPill({ triage }: { triage: TriageView | null }) {
+  if (!triage?.needsInfo) return null;
+  const { missing } = triage.needsInfo;
+  return (
+    <span
+      title={missing.length ? `AI: needs ${missing.join(", ")}` : "AI: needs more information from the client"}
+      className="shrink-0 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-800"
+    >
+      Needs info
+    </span>
+  );
 }
 
 async function patchMood(ticketId: string, mood: Mood): Promise<string | null> {
@@ -82,6 +97,19 @@ export function TriagePanel({ ticketId, triage, canEdit }: { ticketId: string; t
           <div>
             Severity <span className="font-semibold text-[#0B1533]">{triage.severity.charAt(0)}{triage.severity.slice(1).toLowerCase()}</span>
             <Quote text={triage.evidence.severity} />
+          </div>
+        )}
+        {triage.needsInfo && (
+          <div>
+            <span className="font-semibold text-[#0B1533]">Needs more info</span>
+            {triage.needsInfo.missing.length > 0 && (
+              <ul className="mt-1 flex flex-wrap gap-1" aria-label="Missing from the client">
+                {triage.needsInfo.missing.map((item) => (
+                  <li key={item} className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10.5px] font-semibold text-sky-800">{item}</li>
+                ))}
+              </ul>
+            )}
+            <Quote text={triage.needsInfo.evidence} />
           </div>
         )}
         <div>
