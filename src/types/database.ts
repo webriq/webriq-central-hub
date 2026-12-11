@@ -4972,18 +4972,21 @@ export interface Database {
           mood: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE"; evidence: Json; confidence: number; model: string | null; mode: "dry_run" | "live";
           applied: boolean; would_alert: boolean; alerted_at: string | null; classified_at: string;
           mood_current: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE" | null; mood_override_by: string | null; mood_override_at: string | null;
+          needs_info: boolean | null; needs_info_missing: string[] | null; needs_info_evidence: string | null; // 244 (task 618)
         };
         Insert: {
           inbox_id: string; ticket: "TICKET" | "NON_TICKET"; reason?: string | null; severity?: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
           mood: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE"; evidence?: Json; confidence: number; model?: string | null; mode: "dry_run" | "live";
           applied?: boolean; would_alert?: boolean; alerted_at?: string | null; classified_at?: string;
           mood_current?: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE" | null; mood_override_by?: string | null; mood_override_at?: string | null;
+          needs_info?: boolean | null; needs_info_missing?: string[] | null; needs_info_evidence?: string | null;
         };
         Update: {
           inbox_id?: string; ticket?: "TICKET" | "NON_TICKET"; reason?: string | null; severity?: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
           mood?: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE"; evidence?: Json; confidence?: number; model?: string | null; mode?: "dry_run" | "live";
           applied?: boolean; would_alert?: boolean; alerted_at?: string | null; classified_at?: string;
           mood_current?: "SATISFIED" | "NEUTRAL" | "FRUSTRATED" | "IRATE" | null; mood_override_by?: string | null; mood_override_at?: string | null;
+          needs_info?: boolean | null; needs_info_missing?: string[] | null; needs_info_evidence?: string | null;
         };
         Relationships: [];
       };

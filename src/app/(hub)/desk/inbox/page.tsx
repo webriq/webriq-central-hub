@@ -6,7 +6,7 @@ import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import InboxIndex, { type PaginationMeta, type TicketListItem } from "./_inbox-index";
 import { parseStatusFilterParam, STATUS_FILTER_OPTIONS, ARCHIVED_FILTER_VALUE, DELETED_FILTER_VALUE, HOLD_NO_REASON_FILTER_VALUE, EXCLUSIVE_ONLY_VALUES, VIEW_FILTER_VALUES, NOT_A_TICKET_FILTER_VALUE, AI_VERDICTS_FILTER_VALUE } from "./_status-filter";
 import { isKind, isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
-import { isTriageMissing, parseThreshold, toTriageView, TRIAGE_SELECT, type TriageView } from "@/lib/desk/triage";
+import { isTriageMissing, parseThreshold, toTriageView, TRIAGE_SELECT, TRIAGE_SELECT_WITH_NEEDS_INFO, withNeedsInfoFallback, type TriageView } from "@/lib/desk/triage";
 import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { isHoldReason } from "@/lib/desk/hold";
 import { countUnreadThreads, isMissingUnreadColumn, NOT_ARCHIVED_OR } from "@/lib/desk/inbox-unread";
@@ -276,11 +276,14 @@ export default async function DeskInboxPage({
   }));
 
   // Task 596 — AI triage for the rows on this page (staff-only table; session client so its RLS applies). Missing table = no pills.
+  // Task 618: with migration 244's needs-info columns when they exist, else without (no "Needs info" chip).
   const triageById = new Map<string, TriageView>();
   if (ticketIds.length > 0) {
-    const { data: triageRows, error: triageError } = await supabase.from("inbox_triage").select(TRIAGE_SELECT).in("inbox_id", ticketIds);
+    const { data: triageRows, error: triageError } = await withNeedsInfoFallback((withNeedsInfo) =>
+      supabase.from("inbox_triage").select(withNeedsInfo ? TRIAGE_SELECT_WITH_NEEDS_INFO : TRIAGE_SELECT).in("inbox_id", ticketIds),
+    );
     if (triageError && !isTriageMissing(triageError)) console.error("[desk/inbox] triage lookup failed:", triageError.message);
-    for (const r of triageRows ?? []) {
+    for (const r of (triageRows ?? []) as unknown as (Parameters<typeof toTriageView>[0] & { inbox_id: string })[]) {
       const v = toTriageView(r);
       if (v) triageById.set(r.inbox_id, v);
     }

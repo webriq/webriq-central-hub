@@ -1,6 +1,7 @@
 // Task 596 — AI triage of incoming Desk email: the pure parts (no server imports), shared by the email poll, the ticket page and the check
 // script. Three answers per new email thread (Allen's spec, 2026-12-09): ticket or not (with a reason), severity, client mood. Each is one fixed
 // value plus a short quote from the email as evidence. Everything fails open: when in doubt the email is a normal ticket, exactly as before 596.
+// Task 618 adds a fourth, display only: does the ticket need more information from the client before work can start (needs_info).
 import { z } from "zod";
 import type { TicketKind } from "./ticket-kind";
 
@@ -34,6 +35,9 @@ export const REASON_LABEL: Record<TriageReason, string> = {
 export const DEFAULT_THRESHOLD = 80;
 export const EVIDENCE_MAX = 300;
 export const BODY_MAX = 2000;
+/** Task 618: at most this many "missing" items, each at most NEEDS_INFO_ITEM_MAX characters (parseTriage and toTriageView clamp). */
+export const NEEDS_INFO_MAX_ITEMS = 5;
+export const NEEDS_INFO_ITEM_MAX = 60;
 
 // Loose on lengths on purpose: a long quote must not make the whole answer fail validation (that would fail open for no reason).
 // parseTriage truncates the quotes instead.
@@ -42,8 +46,23 @@ export const TriageSchema = z.object({
   severity: z.object({ value: z.enum(SEVERITIES).nullable(), evidence: z.string() }),
   mood: z.object({ value: z.enum(MOODS), evidence: z.string() }),
   confidence: z.number().min(0).max(100),
+  // Task 618: required but nullable, like severity. Both providers decode against this schema (Anthropic output_config json_schema, OpenRouter
+  // strict json_schema), and strict mode wants every property listed as required, so the model always answers it (null for a NON_TICKET).
+  // value is nullable too, so { value: null } never fails validation. No length limits: parseTriage clamps.
+  needs_info: z.object({ value: z.boolean().nullable(), missing: z.array(z.string()), evidence: z.string() }).nullable(),
 });
 export type TriageRaw = z.infer<typeof TriageSchema>;
+
+/**
+ * Task 618 — what parseTriage accepts: TriageSchema with needs_info optional and loose all the way down, so an older answer (stored, eval set,
+ * an older prompt) or a partial needs_info still parses, and never costs the ticket, severity and mood answers.
+ */
+export const TriageParseSchema = TriageSchema.extend({
+  needs_info: z
+    .object({ value: z.boolean().nullable(), missing: z.array(z.string()).nullable().optional(), evidence: z.string().nullable().optional() })
+    .nullable()
+    .optional(),
+});
 
 /** A validated, normalised triage answer. `ok` says whether each quote was found in the text the model saw. */
 export type Triage = {
@@ -53,9 +72,14 @@ export type Triage = {
   mood: Mood;
   confidence: number;
   evidence: { ticket: string; severity: string; mood: string; ok: { ticket: boolean; severity: boolean; mood: boolean } };
+  /** Task 618 — TICKET only; null for a NON_TICKET or when the model gave no answer (optional so older fixtures still type-check). */
+  needsInfo?: NeedsInfo | null;
 };
 
-export const TRIAGE_SYSTEM_PROMPT = `You triage email sent to the helpdesk of WebriQ, a web agency that builds and runs client websites. Answer three questions about ONE email.
+/** Task 618 — does the client still have to tell us something before a developer can start? Display only. */
+export type NeedsInfo = { value: boolean; missing: string[]; evidence: string };
+
+export const TRIAGE_SYSTEM_PROMPT = `You triage email sent to the helpdesk of WebriQ, a web agency that builds and runs client websites. Answer four questions about ONE email.
 Each answer is one allowed value plus "evidence": a short quote copied exactly from the email (max ~20 words). Never invent a quote.
 
 1. ticket: is this a request from a client (or forwarded by our staff on a client's behalf), or work sent by a client's agency, developer,
@@ -84,6 +108,9 @@ Each answer is one allowed value plus "evidence": a short quote copied exactly f
    FRUSTRATED = annoyed, repeated asks, "still not fixed"
    IRATE      = angry, threats, all-caps complaints, demands to escalate
    Use NEUTRAL when the tone is flat.
+4. needs_info (TICKET only; null for NON_TICKET): value = true only when a developer could not start without first asking the client
+   something; then list in "missing" what to ask for (short items, at most 5, e.g. "page URL", "screenshot", "steps to reproduce",
+   "login/access", "the new text"). value = false, with "missing" empty, when the email already gives enough to start.
 confidence: 0-100, how sure you are of the ticket answer.
 The email can be in any language (Dutch is common). Answer in English; quote in the original language.`;
 
@@ -199,12 +226,32 @@ export function evidenceFound(quote: string, text: string): boolean {
 }
 
 /**
+ * Task 618 — the "missing" list made safe to store and show: trimmed, cut to NEEDS_INFO_ITEM_MAX, empties and repeats (case-insensitive)
+ * dropped, at most NEEDS_INFO_MAX_ITEMS. Anything that is not a string is ignored.
+ */
+export function clampMissing(items: unknown): string[] {
+  if (!Array.isArray(items)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of items) {
+    if (typeof raw !== "string") continue;
+    const item = raw.replace(/\s+/g, " ").trim().slice(0, NEEDS_INFO_ITEM_MAX).trim();
+    const key = item.toLowerCase();
+    if (!item || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length === NEEDS_INFO_MAX_ITEMS) break;
+  }
+  return out;
+}
+
+/**
  * Validates and normalises a model answer. Returns null (= fail open: a normal ticket) when the answer is unusable or inconsistent:
  * NON_TICKET without a reason, or a confidence that is not a number. A TICKET with a stray reason keeps TICKET (reason dropped); a TICKET without
  * a severity gets NORMAL; a NON_TICKET's severity is dropped.
  */
 export function parseTriage(value: unknown, seenText: string): Triage | null {
-  const parsed = TriageSchema.safeParse(value);
+  const parsed = TriageParseSchema.safeParse(value);
   if (!parsed.success) return null;
   const r = parsed.data;
   if (r.ticket.value === "NON_TICKET" && !r.ticket.reason) return null;
@@ -218,6 +265,10 @@ export function parseTriage(value: unknown, seenText: string): Triage | null {
     mood: r.mood.value,
     confidence: Math.round(r.confidence),
     evidence: { ...ev, ok: { ticket: evidenceFound(ev.ticket, seenText), severity: evidenceFound(ev.severity, seenText), mood: evidenceFound(ev.mood, seenText) } },
+    // Task 618: a NON_TICKET never needs info; "not needed" carries no list.
+    needsInfo: isTicket && typeof r.needs_info?.value === "boolean"
+      ? { value: r.needs_info.value, missing: r.needs_info.value ? clampMissing(r.needs_info.missing) : [], evidence: cut(r.needs_info.evidence ?? "") }
+      : null,
   };
 }
 
@@ -306,11 +357,15 @@ export type TriageView = {
   mode: "dry_run" | "live";
   applied: boolean;
   evidence: { ticket: string; severity: string; mood: string };
+  /** Task 618 — set only for a TICKET the AI said needs more information (null otherwise, and before migration 244). */
+  needsInfo: { missing: string[]; evidence: string } | null;
 };
 
 type TriageRowLike = {
   ticket: string; reason: string | null; severity: string | null; mood: string; mood_current: string | null; confidence: number;
   mode: string; applied: boolean; evidence: unknown; mood_override_at?: string | null;
+  /** Task 618 (migration 244): absent when the row was read without the new columns. */
+  needs_info?: boolean | null; needs_info_missing?: unknown; needs_info_evidence?: string | null;
 };
 
 export function toTriageView(row: TriageRowLike | null | undefined): TriageView | null {
@@ -331,10 +386,38 @@ export function toTriageView(row: TriageRowLike | null | undefined): TriageView 
     mode: row.mode === "live" ? "live" : "dry_run",
     applied: row.applied,
     evidence: { ticket: str(ev.ticket), severity: str(ev.severity), mood: str(ev.mood) },
+    needsInfo: row.ticket === "TICKET" && row.needs_info === true
+      ? { missing: clampMissing(row.needs_info_missing), evidence: str(row.needs_info_evidence).slice(0, EVIDENCE_MAX) }
+      : null,
   };
 }
 
 export const TRIAGE_SELECT = "inbox_id, ticket, reason, severity, mood, mood_current, confidence, mode, applied, evidence, mood_override_at";
+/** Task 618 — migration 244's columns. Read through withNeedsInfoFallback so a database without them still shows the rest of the triage. */
+export const NEEDS_INFO_COLS = "needs_info, needs_info_missing, needs_info_evidence";
+export const TRIAGE_SELECT_WITH_NEEDS_INFO = `${TRIAGE_SELECT}, ${NEEDS_INFO_COLS}`;
+
+/** Task 618 — the error a read or write gets when migration 244 is not applied (undefined column, or not in PostgREST's schema cache). */
+export function isNeedsInfoMissing(error: unknown): boolean {
+  const e = (error ?? {}) as { code?: string; message?: string };
+  if (e.code === "42703" || e.code === "PGRST204") return true;
+  return /needs_info.*(does not exist|schema cache|could not find)/i.test(e.message ?? "");
+}
+
+/**
+ * Task 618 — runs a query with migration 244's columns, and once more without them when they are missing. Nothing is cached, so the new
+ * columns are used from the first request after Allen applies 244. Any other error is returned as it is (the caller handles it as before).
+ */
+export async function withNeedsInfoFallback<R extends { error: unknown }>(run: (withNeedsInfo: boolean) => PromiseLike<R>): Promise<R> {
+  const first = await run(true);
+  return first.error && isNeedsInfoMissing(first.error) ? run(false) : first;
+}
+
+/** Task 618 — the columns migration 244 stores for one answer, or null when there is nothing to store (a NON_TICKET, or no answer). */
+export function needsInfoColumns(t: Pick<Triage, "ticket" | "needsInfo">): { needs_info: boolean; needs_info_missing: string[]; needs_info_evidence: string } | null {
+  if (t.ticket !== "TICKET" || !t.needsInfo) return null;
+  return { needs_info: t.needsInfo.value, needs_info_missing: t.needsInfo.missing, needs_info_evidence: t.needsInfo.evidence };
+}
 
 /** The Inbox row shows the mood pill only when it says something (not NEUTRAL). */
 export function isMoodShownOnRow(t: Pick<TriageView, "mood">): boolean {

@@ -57,7 +57,7 @@ async function main(): Promise<void> {
 
   // ── End to end: the triage call shape over OpenRouter ─────────────────────
   const seen: Body[] = [];
-  const answer = JSON.stringify({ ticket: { value: "TICKET", reason: null, evidence: "x" }, severity: { value: "HIGH", evidence: "y" }, mood: { value: "NEUTRAL", evidence: "z" }, confidence: 95 });
+  const answer = JSON.stringify({ ticket: { value: "TICKET", reason: null, evidence: "x" }, severity: { value: "HIGH", evidence: "y" }, mood: { value: "NEUTRAL", evidence: "z" }, confidence: 95, needs_info: null }); // 618: needs_info is required (nullable) in the model schema
   const m = getLanguageModel("openrouter", "deepseek/deepseek-v4.1-flash", { openRouterKey: "sk-or-test", fetch: chatFake(answer, seen) });
   const o = await generateObject({ model: m, schema: TriageSchema, system: "s", prompt: "p", temperature: 0, maxRetries: 0 });
   ok("generateObject with TriageSchema works over OpenRouter", o.object.confidence === 95);

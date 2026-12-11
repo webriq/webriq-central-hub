@@ -50,6 +50,8 @@ export type DigestItem = {
   kind: TicketKind | null;
   kindSource: "manual" | "ai" | null;
   kindAt: string | null;
+  /** Task 618 — the AI said a developer can't start without more from the client (null/absent: not flagged, or migration 244 not applied). */
+  needsInfo?: { missing: string[] } | null;
 };
 
 export type ReviewLine = { inboxId: string; ticketNumber: number | null; subject: string; senderDomain: string; note: string; confidence: number; via?: string };
@@ -76,8 +78,10 @@ export type Digest = {
   corrected: ReviewLine[];
   unsure: ReviewLine[];
   moodAlerts: ReviewLine[];
+  /** Task 618 — tickets classified in the period that need more information from the client (display only, dry run and live alike). */
+  needsInfo: ReviewLine[];
   /** Totals before LIST_CAP. */
-  counts: { hidden: number; kept: number; corrected: number; unsure: number; moodAlerts: number };
+  counts: { hidden: number; kept: number; corrected: number; unsure: number; moodAlerts: number; needsInfo: number };
 };
 
 const inPeriod = (iso: string | null, start: number, end: number) => {
@@ -119,7 +123,8 @@ export function buildDigest(items: readonly DigestItem[], opts: { start: Date; e
   const d: Digest = {
     start: opts.start.toISOString(), end: opts.end.toISOString(), threshold: opts.threshold,
     triaged: 0, tickets: 0, nonTickets: 0, byMode: { dry_run: 0, live: 0 }, byReason: {}, bySeverity: {}, byMood: {},
-    hidden: [], kept: [], corrected: [], unsure: [], moodAlerts: [], counts: { hidden: 0, kept: 0, corrected: 0, unsure: 0, moodAlerts: 0 },
+    hidden: [], kept: [], corrected: [], unsure: [], moodAlerts: [], needsInfo: [],
+    counts: { hidden: 0, kept: 0, corrected: 0, unsure: 0, moodAlerts: 0, needsInfo: 0 },
   };
   const seen = new Set<string>();
   for (const i of items) {
@@ -132,6 +137,7 @@ export function buildDigest(items: readonly DigestItem[], opts: { start: Date; e
       if (i.ticket === "TICKET") {
         d.tickets++;
         if (i.severity) bump(d.bySeverity, i.severity);
+        if (i.needsInfo) d.needsInfo.push(line(i, i.needsInfo.missing.length ? `missing: ${i.needsInfo.missing.join(", ")}` : "not enough to start"));
       } else {
         d.nonTickets++;
         if (i.reason) bump(d.byReason, i.reason);
@@ -155,12 +161,17 @@ export function buildDigest(items: readonly DigestItem[], opts: { start: Date; e
   d.unsure.sort(byConfidence);
   d.corrected.sort((a, b) => (a.ticketNumber ?? 0) - (b.ticketNumber ?? 0));
   d.moodAlerts.sort((a, b) => (a.ticketNumber ?? 0) - (b.ticketNumber ?? 0));
-  d.counts = { hidden: d.hidden.length, kept: d.kept.length, corrected: d.corrected.length, unsure: d.unsure.length, moodAlerts: d.moodAlerts.length };
+  d.needsInfo.sort((a, b) => (a.ticketNumber ?? 0) - (b.ticketNumber ?? 0));
+  d.counts = {
+    hidden: d.hidden.length, kept: d.kept.length, corrected: d.corrected.length, unsure: d.unsure.length, moodAlerts: d.moodAlerts.length,
+    needsInfo: d.needsInfo.length,
+  };
   d.hidden = d.hidden.slice(0, LIST_CAP);
   d.kept = d.kept.slice(0, LIST_CAP);
   d.unsure = d.unsure.slice(0, LIST_CAP);
   d.corrected = d.corrected.slice(0, LIST_CAP);
   d.moodAlerts = d.moodAlerts.slice(0, LIST_CAP);
+  d.needsInfo = d.needsInfo.slice(0, LIST_CAP);
   return d;
 }
 
@@ -176,7 +187,7 @@ export function digestNotification(d: Digest, label = "AI triage digest"): { tit
   const review = reviewTotal(d);
   return {
     title: `${label}: ${d.triaged} new thread${d.triaged === 1 ? "" : "s"}${review ? `, ${review} to review` : ""}`,
-    body: `${d.tickets} ticket${d.tickets === 1 ? "" : "s"}, ${d.nonTickets} not a ticket${d.counts.moodAlerts ? `, ${d.counts.moodAlerts} mood alert${d.counts.moodAlerts === 1 ? "" : "s"}` : ""}.`,
+    body: `${d.tickets} ticket${d.tickets === 1 ? "" : "s"}, ${d.nonTickets} not a ticket${d.counts.moodAlerts ? `, ${d.counts.moodAlerts} mood alert${d.counts.moodAlerts === 1 ? "" : "s"}` : ""}${d.counts.needsInfo ? `, ${d.counts.needsInfo} need${d.counts.needsInfo === 1 ? "s" : ""} more info` : ""}.`,
     url: AI_VERDICTS_PATH,
   };
 }
@@ -196,6 +207,7 @@ export function renderDigestEmail(d: Digest, appUrl: string): { subject: string;
     { title: "Corrected by staff", lines: d.corrected, total: d.counts.corrected },
     { title: `AI unsure (under ${d.threshold}%)`, lines: d.unsure, total: d.counts.unsure },
     { title: "Mood alerts sent", lines: d.moodAlerts, total: d.counts.moodAlerts },
+    { title: "Needs more info", lines: d.needsInfo, total: d.counts.needsInfo },
   ];
   const n = digestNotification(d);
   const subject = `[Hub] ${n.title}`;
