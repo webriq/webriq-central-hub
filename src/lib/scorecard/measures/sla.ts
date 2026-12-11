@@ -44,6 +44,7 @@ export async function loadSla(period: MeasurePeriod, now: Date = new Date(), sha
         type: "ticket", id: t.id, display_id: t.ticket_id, title: t.subject, project: null, project_id: null,
         committed: manilaDate(t.resolutionDeadline), done: t.finalClose ? manilaDate(t.finalClose) : null,
         outcome: met ? "met" : "missed", outcome_note: notes.length ? notes.join("; ") : null, exception_id: null, href: inboxHref(t.id), override: t.override,
+        severity: t.severity, // task 623
       });
     }
     return { good, total: items.length, items, attention };
