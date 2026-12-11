@@ -1,7 +1,7 @@
 // Task 613 — escalation email test mode. Run: node_modules/.bin/tsx src/lib/escalation/email-test.check.ts (pure: no database, no mail, no AI)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emailAddressee, emailLogDetail, markTestEmail, MAX_ONLY_TO, parseAddressList, parseTestTo, resolveRedirect, scrubTestTo, sendErrorForConsole, testModeNotice, testName, testNotice } from "./email-test";
+import { addressEmail, emailAddressee, emailDelivery, emailLogDetail, markTestEmail, MAX_ONLY_TO, parseAddressList, parseTestTo, resolveRedirect, scrubTestTo, sendErrorForConsole, testModeNotice, testName, testNotice } from "./email-test";
 import { parseSettingsRow, SETTINGS_COLS_240, SETTINGS_COLS } from "./settings";
 import { validateSettingsPatch } from "./validate";
 import { emailAction } from "./plan";
@@ -25,7 +25,8 @@ ok("addressing: test mode sends to the test address, otherwise to the recipient"
   assert.deepEqual(emailAddressee("dev@webriq.com", parseTestTo("not-an-email").to), ["dev@webriq.com"], "invalid = normal behaviour");
   assert.deepEqual(emailAddressee("dev@webriq.com", parseTestTo("").to), ["dev@webriq.com"], "empty = normal behaviour");
   assert.deepEqual(emailAddressee("dev@webriq.com", ["a@x.co", "b@x.co"]), ["a@x.co", "b@x.co"], "614: all listed addresses in one email's to");
-  assert.deepEqual(emailAddressee("dev@webriq.com", []), ["dev@webriq.com"]);
+  assert.throws(() => emailAddressee("dev@webriq.com", []), /redirect list is empty/, "615: an empty redirect never falls back to the real address");
+  assert.throws(() => emailAddressee("dev@webriq.com", ["  "]), /redirect list is empty/);
 });
 ok("subject and body marks name the original recipient", () => {
   const built = { subject: "[Hub] Overdue: Fix footer", text: "These items need attention:\n- Overdue: Fix footer", html: "<table>x</table>" };
@@ -101,8 +102,10 @@ ok("614: order — the env override wins, then Settings 'only', then the normal 
   assert.deepEqual(resolveRedirect(off, only), { to: ["a@x.co", "b@y.co"], source: "settings" });
   assert.deepEqual(resolveRedirect(parseTestTo("bad"), only), { to: ["a@x.co", "b@y.co"], source: "settings" }, "an invalid env value doesn't win");
   assert.equal(resolveRedirect(off, { email_recipients: "normal", email_only_to: ["a@x.co"] }), null, "normal: the list is kept but unused");
-  assert.equal(resolveRedirect(off, { email_recipients: "only", email_only_to: [] }), null, "only with no address: normal");
-  assert.equal(resolveRedirect(off, { email_recipients: "only", email_only_to: ["junk"] }), null, "a stored invalid entry is dropped");
+  // Task 615: "only" with no valid address fails closed (every send throws), never the real recipients.
+  assert.deepEqual(resolveRedirect(off, { email_recipients: "only", email_only_to: [] }), { to: [], source: "settings" }, "only with no address: fail closed");
+  assert.deepEqual(resolveRedirect(off, { email_recipients: "only", email_only_to: ["junk"] }), { to: [], source: "settings" }, "a stored invalid entry is dropped");
+  assert.deepEqual(resolveRedirect(off, { email_recipients: "only", email_only_to: null }), { to: [], source: "settings" });
   assert.equal(resolveRedirect(off, {}), null);
 });
 ok("614: log rows and console never carry any listed address", () => {
@@ -136,4 +139,58 @@ ok("614: settings PATCH validator", () => {
   assert.equal(validateSettingsPatch({ email_only_to: Array.from({ length: 6 }, (_, i) => `u${i}@x.co`) }).ok, false);
   assert.deepEqual(validateSettingsPatch({ email_mode: "live" }), { ok: true, value: { email_mode: "live" } }, "older bodies unchanged");
 });
-console.log(`613/614 email test mode check: ${n} ok`);
+ok("615: the shared decision (env wins, then Settings only, else normal; off unless dry_run/live)", () => {
+  const only = { email_mode: "live", email_recipients: "only", email_only_to: ["a@x.co", "b@x.co"] };
+  assert.deepEqual(emailDelivery(undefined, only), { mode: "live", redirect: { to: ["a@x.co", "b@x.co"], source: "settings" }, envInvalid: false });
+  assert.deepEqual(emailDelivery(TEST, only), { mode: "live", redirect: { to: [TEST], source: "env" }, envInvalid: false }, "env wins");
+  assert.deepEqual(emailDelivery(undefined, { ...only, email_recipients: "normal" }), { mode: "live", redirect: null, envInvalid: false });
+  assert.deepEqual(emailDelivery("nope", { email_mode: "live" }), { mode: "live", redirect: null, envInvalid: true }, "invalid env: ignored, flagged");
+  assert.deepEqual(emailDelivery(undefined, { email_mode: "live" }), { mode: "live", redirect: null, envInvalid: false }, "before 240 (mode only) = normal");
+  assert.deepEqual(emailDelivery(TEST, { email_mode: "dry_run" }), { mode: "dry_run", redirect: { to: [TEST], source: "env" }, envInvalid: false }, "env applies before 240");
+  assert.equal(emailDelivery(undefined, null).mode, "off", "no row / read failed = off");
+  assert.equal(emailDelivery(undefined, { email_mode: "weird" }).mode, "off");
+  assert.equal(emailDelivery(undefined, { email_mode: "off", email_recipients: "only", email_only_to: ["a@x.co"] }).mode, "off");
+  assert.deepEqual(emailDelivery(undefined, { email_mode: "live", email_recipients: "only", email_only_to: "a@x.co" }).redirect, { to: [], source: "settings" }, "a non-array list: fail closed");
+  assert.deepEqual(emailDelivery(undefined, { email_mode: "live", email_recipients: "only", email_only_to: [] }).redirect, { to: [], source: "settings" }, "only + empty: fail closed");
+  const closed = emailDelivery(undefined, { email_mode: "live", email_recipients: "only", email_only_to: [] }).redirect!;
+  assert.throws(() => addressEmail({ subject: "s", text: "t", html: "h" }, "pm@webriq.com", { to: closed.to, fullName: "Dana" }), /redirect list is empty/, "so the send throws");
+  assert.deepEqual(emailDelivery(undefined, { email_mode: "live", email_recipients: "only", email_only_to: ["bad", 3, "c@x.co"] }).redirect, { to: ["c@x.co"], source: "settings" });
+});
+ok("615: addressEmail (all three senders): real address untouched, or the redirect list with the marks; empty throws", () => {
+  const built = { subject: "[Hub] AI triage digest", text: "body", html: "<p>b</p>" };
+  assert.deepEqual(addressEmail(built, "pm@webriq.com"), { ...built, to: ["pm@webriq.com"] });
+  assert.deepEqual(addressEmail(built, "pm@webriq.com", null), { ...built, to: ["pm@webriq.com"] });
+  const t = addressEmail(built, "pm@webriq.com", { to: ["a@x.co", "b@x.co"], fullName: "Dana Cruz" });
+  assert.deepEqual(t.to, ["a@x.co", "b@x.co"]);
+  assert.equal(t.subject, "[TEST for Dana Cruz] [Hub] AI triage digest");
+  assert.ok(t.text.startsWith("Test mode: this email would have gone to Dana Cruz (pm@webriq.com)."));
+  assert.equal(addressEmail(built, "pm@webriq.com", { to: [TEST], fullName: null }).subject, "[TEST for pm@webriq.com] [Hub] AI triage digest");
+  assert.throws(() => addressEmail(built, "pm@webriq.com", { to: [], fullName: "Dana" }), /redirect list is empty/);
+});
+ok("615: the digest, mood alert and escalation senders all go through addressEmail and the shared rule", () => {
+  for (const f of ["src/lib/email/triage-digest-email.ts", "src/lib/email/mood-alert-email.ts", "src/lib/email/escalation-email.ts"]) {
+    const src = readFileSync(f, "utf8");
+    assert.ok(src.includes("addressEmail(") && src.includes("to: m.to,"), `${f}: addressed by addressEmail`);
+    assert.ok(!/sendMail\(\{ from: FROM, to,/.test(src), `${f}: never the bare real address`);
+  }
+  const digest = readFileSync("src/app/api/cron/desk-triage-digest/run.ts", "utf8");
+  const mood = readFileSync("src/lib/desk/triage-server.ts", "utf8");
+  for (const [f, src, tag] of [["digest", digest, "cron/desk-triage-digest"], ["mood", mood, "triage"]] as const) {
+    assert.ok(src.includes(`await loadEmailDelivery("${tag}")`), `${f}: loads the shared rule`);
+    assert.ok(!src.includes('from("escalation_settings")'), `${f}: no own escalation_settings read`);
+    assert.ok(src.includes("sendErrorForConsole(err, redirectTo)"), `${f}: console errors scrubbed`);
+    assert.ok(src.includes("redirectTo ? { to: redirectTo, fullName: names.get("), `${f}: test send with the name`);
+  }
+  const loader = readFileSync("src/lib/escalation/email-delivery.ts", "utf8");
+  assert.ok(loader.includes('if (error && error.code === "42703") ({ data, error } = await adminClient.from("escalation_settings").select("email_mode").maybeSingle());'), "before 240: the mode alone");
+  assert.ok(loader.includes("emailDelivery(process.env[TEST_TO_ENV], row)"), "the pure decision, env included");
+});
+ok("615: no console line in test mode carries the redirect address", () => {
+  const to = ["a@x.co", "Allen.Test@x.co"];
+  const e = Object.assign(new Error("Can't send mail - all recipients were rejected: 550 <allen.test@x.co>"), { rejected: to, response: "550 a@x.co" });
+  const line = sendErrorForConsole(e, to);
+  assert.equal(typeof line, "string");
+  assert.ok(!/a@x\.co|allen\.test@x\.co/i.test(String(line)), String(line));
+  assert.equal(sendErrorForConsole(e, null), e, "normal recipients: the error as before");
+});
+console.log(`613/614/615 email test mode check: ${n} ok`);

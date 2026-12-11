@@ -120,7 +120,8 @@ ok("run: a load failure restores the marker and sends nothing", /catch \(err\) \
 ok("run: test scope fails closed (loadTestScope inside the restoring try)", at("await loadTestScope()") > at("try {\n      const scope") - 1 && at("await loadTestScope()") < at('return fail("load", err)'));
 ok("run: null customer is never test data", run.includes("isTest: !!i.customer_id && testCustomers.has(i.customer_id)"));
 ok("run: test rows go to Test Users among the recipients, in-app only", run.includes("testUsersAmong(recipients)") && run.includes('"AI triage digest (test data)"') && !/sendEmails\(testRecipients/.test(run));
-ok("run: email follows escalation_settings.email_mode", run.includes('.from("escalation_settings").select("email_mode")') && run.includes('mode === "dry_run"'));
+// Task 615: the mode (and the "Send emails to" redirect) now come from the shared loader in src/lib/escalation/email-delivery.ts.
+ok("run: email follows escalation_settings.email_mode", run.includes('await loadEmailDelivery("cron/desk-triage-digest")') && run.includes('mode === "off"') && run.includes('mode === "dry_run"'));
 ok("run: admins named + all PMs through resolveRecipients", run.includes('in("role", ["admin", "super_admin"])') && run.includes('recipient_roles: ["all_pm"]') && run.includes("resolveRecipients("));
 ok("run: every select that can exceed 1000 rows pages with .range", (run.match(/\.range\(from, from \+ PAGE - 1\)/g) ?? []).length === 2);
 ok("run: in-app type desk_triage_digest, one try per recipient", (run.match(/type: "desk_triage_digest"/g) ?? []).length === 1 && /const notify = async[\s\S]*?try \{[\s\S]*?createNotification\(/.test(run));

@@ -11,6 +11,8 @@ import { createNotification } from "@/lib/notifications";
 import { V2_ROUTES } from "@/config/constants";
 import { setTicketKind } from "./ticket-kind-server";
 import { sendMoodAlertEmail } from "@/lib/email/mood-alert-email";
+import { loadEmailDelivery, loadFullNames } from "@/lib/escalation/email-delivery";
+import { sendErrorForConsole } from "@/lib/escalation/email-test";
 import { loadDirectory, loadTicketPmFallback } from "@/lib/escalation/run";
 import { resolveRecipients, type Rule } from "@/lib/escalation/plan";
 import {
@@ -178,7 +180,8 @@ const ALERT_RULE: Rule = { level: "critical", recipient_roles: ["assigned_pm"], 
 
 /**
  * Allen's mood rule: IRATE, or FRUSTRATED on a HIGH/CRITICAL ticket → the customer's PMs (592: the PMs of the customer's projects, else the
- * Settings fallback), in-app plus email. Email follows escalation_settings.email_mode (off / dry_run / live). At most once per ticket
+ * Settings fallback), in-app plus email. Email follows escalation_settings.email_mode (off / dry_run / live) and, task 615, its "Send emails
+ * to" redirect (loadEmailDelivery: test mode sends to the redirect list, marked "[TEST for <name>]"). At most once per ticket
  * (inbox_triage.alerted_at is claimed first). A test customer's ticket tells Test Users only, in-app only. Never throws.
  */
 export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { ticketNumber: number; subject: string }): Promise<void> {
@@ -218,18 +221,20 @@ export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { tick
     }
 
     if (isTest) return; // test data: in-app only
-    const mode = await escalationEmailMode();
+    const { mode, redirect } = await loadEmailDelivery("triage");
     if (mode === "off") return;
     const emails = await emailsFor(recipients);
+    const redirectTo = redirect?.to ?? null;
+    const names = redirect && mode === "live" ? await loadFullNames([...emails.keys()], "triage") : new Map<string, string | null>();
     for (const [id, to] of emails) {
       if (mode === "dry_run") {
         console.log(`[triage] mood alert email (dry run) to ${id} for ${label}`);
         continue;
       }
       try {
-        await sendMoodAlertEmail(to, { label, subject: ticket.subject, mood, severity: t.triage.severity, quote, href });
+        await sendMoodAlertEmail(to, { label, subject: ticket.subject, mood, severity: t.triage.severity, quote, href }, redirectTo ? { to: redirectTo, fullName: names.get(id) ?? null } : null);
       } catch (err) {
-        console.error(`[triage] mood alert email to ${id} failed:`, err);
+        console.error(`[triage] mood alert email to ${id} failed:`, sendErrorForConsole(err, redirectTo));
       }
     }
   } catch (err) {
@@ -255,13 +260,6 @@ async function testUsersAmong(ids: readonly string[]): Promise<string[]> {
     return [];
   }
   return (data ?? []).map((r) => r.id);
-}
-
-async function escalationEmailMode(): Promise<"off" | "dry_run" | "live"> {
-  const { data, error } = await adminClient.from("escalation_settings").select("email_mode").maybeSingle();
-  if (error || !data) return "off";
-  const m = (data as { email_mode?: string }).email_mode;
-  return m === "live" || m === "dry_run" ? m : "off";
 }
 
 async function emailsFor(ids: readonly string[]): Promise<Map<string, string>> {

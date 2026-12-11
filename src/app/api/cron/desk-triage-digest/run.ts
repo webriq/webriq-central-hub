@@ -13,6 +13,8 @@ import { isTriageMissing, parseMode, parseMood, parseThreshold, senderDomainOf, 
 import { isKindColumnMissing, parseKind } from "@/lib/desk/ticket-kind";
 import { buildDigest, digestDue, digestHasContent, digestNotification, digestPeriodStart, type Digest, type DigestItem } from "@/lib/desk/triage-digest";
 import { sendTriageDigestEmail } from "@/lib/email/triage-digest-email";
+import { loadEmailDelivery, loadFullNames } from "@/lib/escalation/email-delivery";
+import { sendErrorForConsole } from "@/lib/escalation/email-test";
 
 export type DigestResult = {
   ok: boolean;
@@ -24,7 +26,8 @@ export type DigestResult = {
   recipients?: number;
   testRecipients?: number;
   inAppFailed?: number;
-  email?: { mode: string; sent: number; failed: number };
+  /** test_to (task 615): the emails went to the Settings "Send emails to" list or the env override, not to the real people. */
+  email?: { mode: string; sent: number; failed: number; test_to?: boolean };
 };
 
 const PAGE = 1000;
@@ -210,15 +213,19 @@ async function testUsersAmong(ids: readonly string[]): Promise<string[]> {
   return (data ?? []).map((r) => r.id);
 }
 
-async function sendEmails(recipients: readonly string[], digest: Digest): Promise<{ mode: string; sent: number; failed: number }> {
-  const { data: es } = await adminClient.from("escalation_settings").select("email_mode").maybeSingle();
-  const mode = (es as { email_mode?: string } | null)?.email_mode;
-  if (mode !== "live" && mode !== "dry_run") return { mode: "off", sent: 0, failed: 0 };
+// Task 615: email follows the escalation email rule, mode and "Send emails to" (loadEmailDelivery): in test mode every email goes to the
+// redirect list, marked "[TEST for <name>]", and no console line shows a redirect address.
+async function sendEmails(recipients: readonly string[], digest: Digest): Promise<{ mode: string; sent: number; failed: number; test_to: boolean }> {
+  const { mode, redirect } = await loadEmailDelivery("cron/desk-triage-digest");
+  const test_to = !!redirect;
+  if (mode === "off") return { mode, sent: 0, failed: 0, test_to };
   const { data: users, error } = await adminClient.from("hub_users").select("id, email").in("id", recipients as string[]);
   if (error) {
     console.error("[cron/desk-triage-digest] staff email lookup failed:", error.message);
-    return { mode, sent: 0, failed: recipients.length };
+    return { mode, sent: 0, failed: recipients.length, test_to };
   }
+  const redirectTo = redirect?.to ?? null;
+  const names = redirect && mode === "live" ? await loadFullNames((users ?? []).map((u) => u.id), "cron/desk-triage-digest") : new Map<string, string | null>();
   let sent = 0;
   let failed = 0;
   for (const u of users ?? []) {
@@ -228,12 +235,12 @@ async function sendEmails(recipients: readonly string[], digest: Digest): Promis
       continue;
     }
     try {
-      await sendTriageDigestEmail(u.email, digest);
+      await sendTriageDigestEmail(u.email, digest, redirectTo ? { to: redirectTo, fullName: names.get(u.id) ?? null } : null);
       sent++;
     } catch (err) {
       failed++;
-      console.error(`[cron/desk-triage-digest] email to ${u.id} failed:`, err);
+      console.error(`[cron/desk-triage-digest] email to ${u.id} failed:`, sendErrorForConsole(err, redirectTo));
     }
   }
-  return { mode, sent, failed };
+  return { mode, sent, failed, test_to };
 }
