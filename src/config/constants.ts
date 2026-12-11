@@ -10,6 +10,10 @@ export const LLM_PRICING: Record<string, { input: number; output: number }> = {
   "gpt-4o-mini": { input: 0.15, output: 0.60 },
   "gpt-4-turbo": { input: 10.00, output: 30.00 },
   "o3-mini": { input: 1.10, output: 4.40 },
+  // OpenRouter (task 620). Keyed by the llm_config model_id, which is what logLLMInvocation receives as model_used. Price per million tokens
+  // from OpenRouter's public model listing (https://openrouter.ai/api/v1/models), read 2026-12-11: prompt $0.0000000498, completion
+  // $0.0000001992 per token. OpenRouter may route to a provider with a slightly different price; rows logged before task 620 show $0.
+  "deepseek/deepseek-v4.1-flash": { input: 0.0498, output: 0.1992 },
 };
 
 export function computeLLMCost(modelId: string, inputTokens: number, outputTokens: number): number {

@@ -254,7 +254,10 @@ async function processMessage(summary: ZohoMailMessageSummary, triageCtx: Triage
     // Task 596 — classify BEFORE the insert, so live mode can set the priority and hold back the customer confirmation for a non-ticket.
     // Never throws; off / dry run / any failure route exactly as before 596 (priority normal, confirmation sent).
     const triage = await triageNewThread(
-      { subject: ticketSubject, senderAddress: requesterEmail, html: formBody === null ? email.html : null, text: formBody ?? email.text, customerId },
+      {
+        subject: ticketSubject, senderAddress: requesterEmail, html: formBody === null ? email.html : null, text: formBody ?? email.text, customerId,
+        attachmentNames: (email.attachments ?? []).map((a) => a.fileName), // task 620: names only, already fetched
+      },
       triageCtx.settings,
       triageCtx.budget,
     );

@@ -63,6 +63,8 @@ export type TriageInput = {
   html: string | null;
   text: string | null;
   customerId: string | null;
+  /** Task 620: attachment file names when the caller already has them (the email poll); never fetched for this. */
+  attachmentNames?: readonly string[] | null;
 };
 
 /** A run-wide budget so a slow model can't push the poll past its time limit. */
@@ -96,7 +98,7 @@ export async function triageNewThread(input: TriageInput, settings: TriageSettin
       model: getLanguageModel((config.provider ?? "anthropic") as AIProvider, config.model_id),
       schema: TriageSchema,
       system: TRIAGE_SYSTEM_PROMPT,
-      prompt: buildTriagePrompt({ subject: input.subject, senderDomain: domain, senderIsStaff: isStaffDomain(domain), body }),
+      prompt: buildTriagePrompt({ subject: input.subject, senderDomain: domain, senderIsStaff: isStaffDomain(domain), body, attachmentNames: input.attachmentNames }),
       temperature: 0,
       maxRetries: 0,
       abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS),
