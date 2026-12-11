@@ -45,22 +45,26 @@ export type Redirect = { to: string[]; source: "env" | "settings" } | null;
 
 /**
  * Task 614 — where escalation emails go. 1. ESCALATION_EMAIL_TEST_TO, when valid: it wins (an emergency override). 2. Settings "only these
- * addresses" with at least one valid address. 3. null = the normal recipients. A stored list is re-checked (invalid entries dropped).
+ * addresses". 3. null = the normal recipients. A stored list is re-checked (invalid entries dropped). Task 615: "only" with no valid address
+ * left (a partial PATCH can store an empty list, 614 follow-up 1) fails closed: { to: [] }, so every send throws (emailAddressee) instead
+ * of reaching the real recipients.
  */
 export function resolveRedirect(env: TestTo, settings: { email_recipients?: EmailRecipients | null; email_only_to?: readonly string[] | null }): Redirect {
   if (env.to) return { to: [env.to], source: "env" };
   if (settings.email_recipients === "only") {
-    const list = (settings.email_only_to ?? []).map((x) => x.trim()).filter((x) => EMAIL_RE.test(x)).slice(0, MAX_ONLY_TO);
-    if (list.length) return { to: list, source: "settings" };
+    const list = (Array.isArray(settings.email_only_to) ? settings.email_only_to : []).map((x) => x.trim()).filter((x) => EMAIL_RE.test(x)).slice(0, MAX_ONLY_TO);
+    return { to: list, source: "settings" };
   }
   return null;
 }
 
-/** The address(es) one escalation email goes to: the redirect list in test mode, else the recipient's own. */
+/** The address(es) one email goes to: the redirect list in test mode, else the recipient's own. Task 615 (614 follow-up 2): a redirect that
+ *  resolved to no address throws (the send fails and is logged) rather than reaching the real recipient. */
 export function emailAddressee(realEmail: string, redirect: string | readonly string[] | null): string[] {
   if (redirect === null) return [realEmail];
-  const list = typeof redirect === "string" ? [redirect] : [...redirect];
-  return list.length ? list : [realEmail];
+  const list = (typeof redirect === "string" ? [redirect] : [...redirect]).filter((a) => a.trim());
+  if (!list.length) throw new Error("test mode is on but the redirect list is empty: email not sent");
+  return list;
 }
 
 export type EmailBody = { subject: string; text: string; html: string };
@@ -82,6 +86,36 @@ export function markTestEmail(email: EmailBody, name: string, realEmail: string)
     text: `${notice}\n\n${email.text}`,
     html: `<p style="margin:0 0 12px;padding:10px 14px;background:#FFF3D6;border:1px solid #F0D896;border-radius:8px;font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#8A5A00;">${esc(notice)}</p>${email.html}`,
   };
+}
+
+/** Test mode for one send: the redirect list and the real recipient's name (for "[TEST for <name>]"). */
+export type TestSend = { to: readonly string[]; fullName: string | null };
+
+/** Task 615 — one built email, addressed: the recipient's own address, or (test mode) the redirect list with the test marks. Used by the
+ *  escalation, AI triage digest and mood alert senders. Throws when test mode has no address (see emailAddressee). */
+export function addressEmail(built: EmailBody, realEmail: string, test?: TestSend | null): EmailBody & { to: string[] } {
+  if (!test) return { ...built, to: [realEmail] };
+  const to = emailAddressee(realEmail, test.to);
+  return { ...markTestEmail(built, testName(test.fullName, realEmail), realEmail), to };
+}
+
+export type EmailMode = "off" | "dry_run" | "live";
+export type EmailDelivery = { mode: EmailMode; redirect: Redirect; envInvalid: boolean };
+
+/**
+ * Task 615 — the email rule shared by every sender that follows escalation_settings (the AI triage digest and mood alerts; the escalation run
+ * applies the same resolveRedirect itself): the mode, then where emails go (ESCALATION_EMAIL_TEST_TO wins, then Settings "only these
+ * addresses", else null = the real recipients). row = the escalation_settings row read with or without migration 240's columns (missing
+ * columns = normal recipients), or null when it couldn't be read (= off).
+ */
+export function emailDelivery(envRaw: string | undefined | null, row: { email_mode?: unknown; email_recipients?: unknown; email_only_to?: unknown } | null): EmailDelivery {
+  const env = parseTestTo(envRaw);
+  const mode: EmailMode = row?.email_mode === "live" || row?.email_mode === "dry_run" ? row.email_mode : "off";
+  const settings = {
+    email_recipients: row?.email_recipients === "only" ? ("only" as const) : ("normal" as const),
+    email_only_to: Array.isArray(row?.email_only_to) ? (row.email_only_to as unknown[]).filter((x): x is string => typeof x === "string") : [],
+  };
+  return { mode, redirect: resolveRedirect(env, settings), envInvalid: env.invalid };
 }
 
 const asList = (to: string | readonly string[] | null | undefined): string[] => (to == null ? [] : typeof to === "string" ? [to] : [...to]);

@@ -1,6 +1,7 @@
 // Task 596 — the mood alert email to a customer's PMs: an IRATE client, or a FRUSTRATED one on a HIGH/CRITICAL ticket. Same look as the
 // escalation email (task 524). Only the mood quote from the client's email is included, never the body.
 import { transporter, FROM } from "./mailer";
+import { addressEmail, type TestSend } from "@/lib/escalation/email-test";
 
 export type MoodAlert = { label: string; subject: string; mood: string; severity: string | null; quote: string; href: string };
 
@@ -32,8 +33,9 @@ export function buildMoodAlertEmail(a: MoodAlert, appUrl: string): { subject: st
   return { subject, text, html };
 }
 
-export async function sendMoodAlertEmail(to: string, a: MoodAlert): Promise<void> {
+/** Task 615: with test (Settings "Send emails to" = only, or ESCALATION_EMAIL_TEST_TO) it goes to the redirect list, marked "[TEST for <name>]". */
+export async function sendMoodAlertEmail(to: string, a: MoodAlert, test?: TestSend | null): Promise<void> {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://hub.webriq.com";
-  const { subject, text, html } = buildMoodAlertEmail(a, appUrl);
-  await transporter.sendMail({ from: FROM, to, subject, text, html });
+  const m = addressEmail(buildMoodAlertEmail(a, appUrl), to, test);
+  await transporter.sendMail({ from: FROM, to: m.to, subject: m.subject, text: m.text, html: m.html });
 }
