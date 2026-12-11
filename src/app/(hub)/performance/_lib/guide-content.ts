@@ -8,8 +8,34 @@ import { ESCALATION_DATA_USED, ESCALATION_RULES } from "@/lib/scorecard/escalati
 import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
 import { DEFAULT_THRESHOLD, MOOD_LABEL, REASON_LABEL } from "@/lib/desk/triage";
 import { KIND_LABEL, TICKET_KINDS } from "@/lib/desk/ticket-kind";
+import { SLA_DEADLINE_MODE, slaCalendarDays, slaPolicyText, type SlaUnit } from "@/lib/scorecard/sla-deadline";
 
 export type GuideStep = { text: string; image: string | null };
+
+// Task 624 — the SLA list's priority column in words. The limits mirror the production sla_policies rows (2026-12-11); the wording follows
+// the SLA clock switch (task 605), so it stays right if SLA_DEADLINE_MODE flips back to business time.
+type SlaLimit = readonly [number, SlaUnit];
+const SLA_PRIORITY_LIMITS: readonly (readonly [string, SlaLimit, SlaLimit])[] = [
+  ["Critical", [60, "window_minutes"], [240, "window_minutes"]],
+  ["High", [240, "window_minutes"], [1, "business_days"]],
+  ["Normal", [1, "business_days"], [3, "business_days"]],
+  ["Low", [1, "business_days"], [5, "business_days"]],
+];
+function slaLimitText([value, unit]: SlaLimit): string {
+  if (SLA_DEADLINE_MODE !== "calendar_days") return `within ${slaPolicyText(value, unit)}`;
+  const n = slaCalendarDays(value, unit);
+  return n === 0 ? "the same day" : `within ${n} day${n === 1 ? "" : "s"}`;
+}
+function slaPriorityStepText(): string {
+  const limits = SLA_PRIORITY_LIMITS.map(([word, reply, fix]) => {
+    const r = slaLimitText(reply), f = slaLimitText(fix);
+    return r === f ? `${word}: first reply and fix ${r}.` : `${word}: first reply ${r}, fixed ${f}.`;
+  }).join(" ");
+  const clock = SLA_DEADLINE_MODE === "calendar_days"
+    ? "Days are calendar days in Manila time (weekends count), and a ticket is on time if it's answered or fixed by the end of that day."
+    : "The clock counts business hours only, 07:00–19:00 Mon–Fri Manila time.";
+  return `On the SLA page each ticket also shows its priority, which sets its deadlines. ${limits} ${clock}`;
+}
 export type GuideWalkthrough = { id: string; title: string; summary?: string; steps: readonly GuideStep[] };
 
 // Task 588 — "How the score is calculated". Every number comes from the code the score and the escalation run use (MEASURES, the score
@@ -96,6 +122,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
     id: "measure", title: "Check one measure",
     steps: [
       { text: "A measure page shows the calculation in plain numbers, a What if? row showing how many points one more or one fewer item would give, what counts and what isn't held against us, and the items counted this quarter with their outcome.", image: "measure.detail" },
+      { text: slaPriorityStepText(), image: null },
     ],
   },
   {
@@ -123,7 +150,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "escalations-page", title: "The Escalations page",
     steps: [
-      { text: "Team Performance › Escalations lists the escalated items that count (tasks on counted projects, and tickets whose customer has a counted project or no customer), most urgent first, each with its project, assignee, due date, last activity and how people were notified. A line at the top says how many more sit on projects that don't count; their alerts and chips still go out. \"No one to notify\" means the item reached nobody; admins can fix that in Settings › Escalation.", image: "escalations-page.list" },
+      { text: "Team Performance › Escalations lists the escalated items that count (tasks on counted projects, and tickets whose customer has a counted project or no customer), most urgent first, each with its project, assignees, due date, last activity and how people were notified. A line at the top says how many more sit on projects that don't count; their alerts and chips still go out. \"No one to notify\" means the item reached nobody; admins can fix that in Settings › Escalation.", image: "escalations-page.list" },
       { text: "Use the chips at the top (Critical, Overdue, High risk, Stale) to see one level at a time.", image: "escalations-page.filter" },
     ],
   },
