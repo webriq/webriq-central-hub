@@ -39,6 +39,7 @@ function scoreSteps(): GuideStep[] {
 
 // Task 611 — Desk ticket types (594), AI triage (596/606/609) and the daily triage digest (603). The rules come from the triage code:
 // routeTriage (what Live does), neverHiddenBecause (Misdirected and staff senders), moodNeedsAlert (the mood alert) and DEFAULT_THRESHOLD.
+// Task 619 — the needs-more-info step (618: display only, in Dry run and Live alike) and its digest section.
 const kinds = TICKET_KINDS.map((k) => KIND_LABEL[k]).join(", ");
 export const DESK_TICKET_STEPS: readonly GuideStep[] = [
   {
@@ -50,7 +51,7 @@ export const DESK_TICKET_STEPS: readonly GuideStep[] = [
     image: "desk-tickets.filtered",
   },
   {
-    text: `AI triage. Every new ticket, by email or from StackShift, is read by AI when it arrives. It decides whether it's a ticket or not (and which kind), suggests a severity and reads the client's mood, each with a quote from the message. Admins choose the mode in Settings › Desk triage: Off, Dry run (the answer is only recorded; nothing changes) or Live. In Live, a ticket gets the AI's severity as its priority. When the AI is at least as sure as the threshold (${DEFAULT_THRESHOLD}% unless an admin changes it) that something is not a ticket, it is tagged with its kind and the sender gets no "ticket created" email. Two cases are never hidden and stay normal tickets: when the AI says ${REASON_LABEL.misdirected}, and when the sender is WebriQ staff. If the AI is unsure, fails or doesn't answer in time, the message stays a normal ticket, as it did before triage. The ticket page shows the AI's call, how sure it was and the words it went on.`,
+    text: `AI triage. Every new ticket, by email or from StackShift, is read by AI when it arrives. It decides whether it's a ticket or not (and which kind), suggests a severity, reads the client's mood and says whether the client needs to send more information, each with a quote from the message. Admins choose the mode in Settings › Desk triage: Off, Dry run (the answer is only recorded; nothing changes) or Live. In Live, a ticket gets the AI's severity as its priority. When the AI is at least as sure as the threshold (${DEFAULT_THRESHOLD}% unless an admin changes it) that something is not a ticket, it is tagged with its kind and the sender gets no "ticket created" email. Two cases are never hidden and stay normal tickets: when the AI says ${REASON_LABEL.misdirected}, and when the sender is WebriQ staff. If the AI is unsure, fails or doesn't answer in time, the message stays a normal ticket, as it did before triage. The ticket page shows the AI's call, how sure it was and the words it went on.`,
     image: "desk-tickets.triage",
   },
   {
@@ -58,11 +59,15 @@ export const DESK_TICKET_STEPS: readonly GuideStep[] = [
     image: "desk-tickets.mood",
   },
   {
+    text: `Needs more info. For a real ticket, the AI also says whether work can start or the client must send more first, and lists what's missing (for example the page URL, a screenshot, steps to reproduce or a login), with the words it went on. The ticket page shows it under AI triage as "Needs more info", and the inbox row shows a "Needs info" chip; hover it to see the list. It only shows, in Dry run and Live alike: it never changes the ticket or replies to the client. Reply and ask the client for what's missing.`,
+    image: "desk-tickets.needs-info",
+  },
+  {
     text: "The AI verdicts view, in the inbox's status list, shows the tickets the AI said are not a ticket and the ones it was unsure about. Open each one: if it's a real request, set its type to Request; if it isn't a ticket, pick its kind. The AI reads a ticket only once, when it arrives, so it never changes your choice back.",
     image: "desk-tickets.ai-verdicts",
   },
   {
-    text: `The AI triage digest arrives in the bell for admins and PMs at 08:00 Manila, Monday to Friday, and by email too when the escalation email mode is Live (to the Send emails to addresses when that is set to Only these addresses). It covers everything since the last digest (Monday's covers the weekend) and opens the AI verdicts view. Review two sections first: "Kept as tickets (AI said not a ticket)", the ${REASON_LABEL.misdirected} calls and staff senders, and "AI unsure", the calls under the threshold; set the type where it's wrong. "Hidden as not a ticket": skim it for real requests. "Corrected by staff": mistakes already fixed, for the record. "Mood alerts sent": check that the PMs have followed up. In Dry run, "Hidden as not a ticket" reads "Would have been hidden" and "Kept as tickets" reads "Would be kept".`,
+    text: `The AI triage digest arrives in the bell for admins and PMs at 08:00 Manila, Monday to Friday, and by email too when the escalation email mode is Live (to the Send emails to addresses when that is set to Only these addresses). It covers everything since the last digest (Monday's covers the weekend) and opens the AI verdicts view. Review two sections first: "Kept as tickets (AI said not a ticket)", the ${REASON_LABEL.misdirected} calls and staff senders, and "AI unsure", the calls under the threshold; set the type where it's wrong. "Hidden as not a ticket": skim it for real requests. "Corrected by staff": mistakes already fixed, for the record. "Mood alerts sent": check that the PMs have followed up. "Needs more info": tickets where the client must send more; check that someone has asked them. In Dry run, "Hidden as not a ticket" reads "Would have been hidden" and "Kept as tickets" reads "Would be kept".`,
     image: "desk-tickets.digest",
   },
 ];
@@ -123,7 +128,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
     ],
   },
   {
-    id: "desk-tickets", title: "Desk tickets: not a ticket, AI triage and mood",
+    id: "desk-tickets", title: "Desk tickets: not a ticket, AI triage, mood and missing info",
     summary: `Only real requests count. Mail that isn't a ticket (${kinds}) is tagged so it doesn't count against SLA, and AI helps sort new tickets as they arrive.`,
     steps: DESK_TICKET_STEPS,
   },
@@ -144,7 +149,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "settings", title: "Admins: Settings",
     steps: [
-      { text: "Admins only. Run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live), the email cap per run, and Send emails to: the normal recipients, or only up to 5 addresses (for testing; every email is then marked \"[TEST for <name>]\"). Send emails to applies to escalation emails, the AI triage digest and mood alerts. In-app notices are not affected by the email mode or Send emails to: they always go to the real people. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. For a Desk ticket, Assigned PMs are the PMs on that customer's projects. If the customer has no PM, the setting \"If a ticket's customer has no PM, alert\" decides: All PMs (the default), Nobody, or named people. Add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
+      { text: "Admins only. Settings has a sidebar on the left with one section at a time: Test data, Role permissions, Escalation, Projects that count, Desk triage and StackShift tools (on a phone, a row of buttons at the top). Open Escalation for the run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live), the email cap per run, and Send emails to: the normal recipients, or only up to 5 addresses (for testing; every email is then marked \"[TEST for <name>]\"). Send emails to applies to escalation emails, the AI triage digest and mood alerts. In-app notices are not affected by the email mode or Send emails to: they always go to the real people. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. For a Desk ticket, Assigned PMs are the PMs on that customer's projects. If the customer has no PM, the setting \"If a ticket's customer has no PM, alert\" decides: All PMs (the default), Nobody, or named people. Add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
       { text: `Which projects count: admins choose the projects Team Performance scores for each quarter (Settings → Projects that count). Tickets count when their customer has at least one counted project. With no list for a quarter, every project counts. A change after the quarter starts needs a reason and shows on the Exceptions page, and a project added mid-quarter counts from the next quarter. ${PAGES_FOLLOW_SCOPE_TEXT}`, image: null },
       { text: "Count a ticket as Met (December 2026 trial only): on the SLA page an admin can open Count as Met on a late or missed ticket, write a reason of at least 10 characters and save. The ticket then counts as Met, and the row shows the reason. Remove undoes it. Every override is listed on the Exceptions page. Escalation and the Desk are not affected.", image: null },
     ],
@@ -152,7 +157,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "checklists", title: "Daily, weekly and monthly checklists",
     steps: [
-      { text: "Every day (PMs, about 10 minutes): act on your High risk and Critical items before they go Overdue, give on-hold items a reason, decide deadline changes on other PMs' projects, oldest first, and record any missing client outcomes. Check the 08:00 AI triage digest and correct any wrong AI call.", image: null },
+      { text: "Every day (PMs, about 10 minutes): act on your High risk and Critical items before they go Overdue, give on-hold items a reason, decide deadline changes on other PMs' projects, oldest first, and record any missing client outcomes. Check the 08:00 AI triage digest and correct any wrong AI call, and ask the client for what's missing on tickets marked Needs info.", image: null },
       { text: "Every day (admins, about 5 minutes): check the score band and anything new under Needs attention, and decide deadline changes on items with no project.", image: null },
       { text: "Every week: look for anything sitting at Overdue or marked \"No one to notify\", and nudge any decision pending for more than a week. Admins: look through the Desk inbox's Filtered view for real requests tagged by mistake.", image: null },
       { text: "Every month (from the 1st): review your spot-check items within 8 business days of the draw, and get improvements verified by someone else.", image: null },

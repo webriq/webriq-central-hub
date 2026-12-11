@@ -22,15 +22,15 @@ ok("task 611: the desk-tickets walkthrough sits right after the Escalations page
   const i = GUIDE.findIndex((x) => x.id === "escalations-page");
   const d = GUIDE[i + 1];
   assert.equal(d.id, "desk-tickets");
-  assert.equal(d.title, "Desk tickets: not a ticket, AI triage and mood");
+  assert.equal(d.title, "Desk tickets: not a ticket, AI triage, mood and missing info");
   assert.equal(d.steps, DESK_TICKET_STEPS);
   assert.deepEqual(d.steps.map((s) => s.image), [
-    "desk-tickets.type", "desk-tickets.filtered", "desk-tickets.triage", "desk-tickets.mood", "desk-tickets.ai-verdicts", "desk-tickets.digest",
+    "desk-tickets.type", "desk-tickets.filtered", "desk-tickets.triage", "desk-tickets.mood", "desk-tickets.needs-info", "desk-tickets.ai-verdicts", "desk-tickets.digest",
   ]);
   for (const k of d.steps.map((s) => s.image!)) assert.ok(guideImageKeys().includes(k), k);
 });
 ok("task 611: the steps follow the triage code (kinds, threshold, never hidden, fail-open, mood alert)", () => {
-  const [type, filtered, triage, mood, verdicts, digest] = DESK_TICKET_STEPS.map((s) => s.text);
+  const [type, filtered, triage, mood, needsInfo, verdicts, digest] = DESK_TICKET_STEPS.map((s) => s.text);
   for (const k of TICKET_KINDS) assert.ok(type.includes(KIND_LABEL[k]), k);
   assert.ok(type.includes("SLA, On-time, escalation and the monthly spot-check draw") && type.includes("not deleted") && type.includes("back to Request"));
   assert.ok(filtered.includes("Filtered view") && filtered.includes("Type filter"));
@@ -42,9 +42,12 @@ ok("task 611: the steps follow the triage code (kinds, threshold, never hidden, 
   assert.ok(triage.includes("email or from StackShift"));
   assert.ok(mood.includes(`"${MOOD_LABEL.IRATE} client"`) && mood.includes(`${MOOD_LABEL.FRUSTRATED} on a High or Critical ticket`), "moodNeedsAlert");
   assert.ok(mood.includes("Client mood"));
+  // Task 619: the needs-more-info step (618) is display only and names where it shows.
+  assert.ok(triage.includes("needs to send more information"));
+  assert.ok(needsInfo.includes("Needs more info") && needsInfo.includes('"Needs info" chip') && needsInfo.includes("never changes the ticket or replies"), "618 display only");
   assert.ok(verdicts.includes("AI verdicts view") && verdicts.includes("set its type to Request"));
   assert.ok(digest.includes("08:00 Manila") && digest.includes("Monday to Friday"));
-  for (const sec of ["Kept as tickets (AI said not a ticket)", "AI unsure", "Hidden as not a ticket", "Corrected by staff", "Mood alerts sent"]) assert.ok(digest.includes(sec), sec);
+  for (const sec of ["Kept as tickets (AI said not a ticket)", "AI unsure", "Hidden as not a ticket", "Corrected by staff", "Needs more info", "Mood alerts sent"]) assert.ok(digest.includes(sec), sec);
   assert.ok(digest.indexOf("Review two sections first") < digest.indexOf("Hidden as not a ticket"), "review Kept and Unsure first");
   const all = DESK_TICKET_STEPS.map((s) => s.text).join(" ");
   assert.equal(/Allen|Claude|Haiku|Sonnet|Opus|GPT|OpenRouter/i.test(all), false, "no names or model names");
