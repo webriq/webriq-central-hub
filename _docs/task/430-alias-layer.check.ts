@@ -57,6 +57,11 @@ assert.deepEqual(withTaskAliases({ id: "t", milestone_id: P1 }), { id: "t", mile
 assert.deepEqual(withTaskAliases({ id: "t", title: "x" }), { id: "t", title: "x" }, "no phase columns: unchanged");
 assert.deepEqual(withTaskAliases([task, task]).map((r) => r.phase_id), [P1, P1], "arrays");
 assert.deepEqual(withTaskAliases([]), [], "empty array");
+// Real columns (after migration 248): the DB value wins, even null, and is never overwritten.
+assert.deepEqual(withTaskAliases({ id: "t", milestone_id: P1, phase_id: P2, tasklist_id: P1, deliverable_id: P2 }), { id: "t", milestone_id: P1, phase_id: P2, tasklist_id: P1, deliverable_id: P2 }, "existing phase_id / deliverable_id kept");
+assert.equal(withTaskAliases({ milestone_id: P1, phase_id: null }).phase_id, null, "an existing null phase_id is kept too");
+assert.equal(withTaskAliases({ milestone_id: P1, phase_id: P2, tasklist_id: P2 }).deliverable_id, P2, "each alias is decided independently");
+assert.equal(withDeliverableAliases({ id: "d", milestone_id: P1, phase_id: P2 }).phase_id, P2, "deliverable row keeps its phase_id");
 const input = { milestone_id: P1, tasklist_id: P2 };
 withTaskAliases(input);
 assert.deepEqual(input, { milestone_id: P1, tasklist_id: P2 }, "does not mutate its input");

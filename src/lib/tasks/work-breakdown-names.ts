@@ -36,15 +36,16 @@ export const readDeliverableId = (bag: Bag): AliasRead => readAlias(bag, "delive
 
 type Row = Record<string, unknown>;
 
-/** Adds `phase_id` / `deliverable_id` next to a task row's `milestone_id` / `tasklist_id` (only for keys the row has, so partial selects stay partial). */
+/** Adds `phase_id` / `deliverable_id` next to a task row's `milestone_id` / `tasklist_id` (only for keys the row has, so partial selects stay partial; an existing phase_id / deliverable_id is kept). */
 export function withTaskAliases<T extends Row>(row: T): T & { phase_id?: unknown; deliverable_id?: unknown };
 export function withTaskAliases<T extends Row>(rows: T[]): (T & { phase_id?: unknown; deliverable_id?: unknown })[];
 export function withTaskAliases(input: Row | Row[]): unknown {
   if (Array.isArray(input)) return input.map((r) => withTaskAliases(r));
   if (!input || typeof input !== "object") return input;
   const out: Row = { ...input };
-  if ("milestone_id" in input) out.phase_id = input.milestone_id;
-  if ("tasklist_id" in input) out.deliverable_id = input.tasklist_id;
+  // Once migration 248 is applied the rows carry real phase_id / deliverable_id columns: a value the row already has is kept, not overwritten.
+  if ("milestone_id" in input && !("phase_id" in input)) out.phase_id = input.milestone_id;
+  if ("tasklist_id" in input && !("deliverable_id" in input)) out.deliverable_id = input.tasklist_id;
   return out;
 }
 
@@ -55,6 +56,6 @@ export function withDeliverableAliases(input: Row | Row[]): unknown {
   if (Array.isArray(input)) return input.map((r) => withDeliverableAliases(r));
   if (!input || typeof input !== "object") return input;
   const out: Row = { ...input };
-  if ("milestone_id" in input) out.phase_id = input.milestone_id;
+  if ("milestone_id" in input && !("phase_id" in input)) out.phase_id = input.milestone_id;
   return out;
 }
