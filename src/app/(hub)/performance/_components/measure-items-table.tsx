@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { V2_ROUTES } from "@/config/constants";
 import { cn } from "@/lib/utils";
-import { TYPE_LABEL, dateCell, outcomePill, type MeasureItemRow } from "../_lib/measure-view";
+import { dateCell, outcomePill, type MeasureItemRow } from "../_lib/measure-view";
 import { Pill } from "./pill";
 import { Pagination } from "./pagination";
 import { TicketOverrideControl } from "./ticket-override-control";
@@ -34,7 +34,7 @@ export function MeasureItemsTable({ measure, items, nothingDue, page, pages, onP
       <table className="w-full text-left text-[13px]">
         <thead className="hidden min-[560px]:table-header-group">
           <tr className="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-            <th scope="col" className="px-5 py-2.5">{isSla ? "Task" : "Item"}</th>
+            <th scope="col" className="px-5 py-2.5">Task</th>
             {!isSla && <th scope="col" className="px-3 py-2.5">Project</th>}
             {isSla && <th scope="col" className="px-3 py-2.5">Priority</th>}
             <th scope="col" className="px-3 py-2.5">Committed</th>
@@ -49,9 +49,7 @@ export function MeasureItemsTable({ measure, items, nothingDue, page, pages, onP
             return (
               <tr key={`${it.type}:${it.id}`} className="block border-b border-slate-100 px-5 py-3 min-[560px]:table-row min-[560px]:px-0 min-[560px]:py-0">
                 <td className="block min-[560px]:table-cell min-[560px]:px-5 min-[560px]:py-2.5">
-                  {isSla && <div className="font-mono text-[12px] text-slate-600">{it.display_id || "—"}</div>}
-                  {!isSla && <span className="text-[11px] font-medium text-slate-500">{TYPE_LABEL[it.type]}</span>}
-                  {!isSla && it.display_id && <span className="ml-2 font-mono text-[11px] text-slate-500">{it.display_id}</span>}
+                  <div className="font-mono text-[12px] text-slate-600">{it.display_id || "—"}</div>
                   <div>{it.href ? <Link href={it.href} className="font-medium text-slate-900 hover:underline focus-visible:outline-2 focus-visible:outline-[#007BFF]">{it.title}</Link> : <span className="font-medium text-slate-900">{it.title}</span>}</div>
                   {it.outcome_note && <div className="text-[11px] text-slate-500">{it.outcome_note}</div>}
                   {canOverride && it.type === "ticket" && (it.override || it.outcome === "late" || it.outcome === "missed") && (
