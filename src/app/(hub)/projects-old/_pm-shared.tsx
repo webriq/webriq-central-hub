@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { TASK_STATUS_LABEL } from "@/lib/tasks/status-labels";
 import { motion } from "framer-motion";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import type { Database } from "@/types/database";
@@ -30,16 +31,8 @@ export const BOARD_COLUMNS: { id: TaskStatus; label: string; accent: string }[] 
   { id: "closed",              label: "Closed",              accent: "#94A3B8" },
 ];
 
-export const STATUS_LABEL: Record<TaskStatus, string> = {
-  open:                "Open",
-  in_progress:         "In Progress",
-  ready_for_qa:        "Ready for QA/QC",
-  testing_completed:   "Testing Completed",
-  for_client_approval: "For Client Approval",
-  ready_to_merge:      "Ready to Merge",
-  post_live_qa:        "Post-live QA/QC",
-  closed:              "Closed",
-};
+// Task 460 — labels live in a pure module so server code (Cliq DMs) shares them.
+export const STATUS_LABEL = TASK_STATUS_LABEL;
 
 // ─── v2.0 design-token semantic states (DESIGN.md Section 1) ────────────────
 // --ok: #177E48/#E3F5EA · --warn: #8A5A00/#FFF3D6 · --late: #C0392B/#FDE8E6

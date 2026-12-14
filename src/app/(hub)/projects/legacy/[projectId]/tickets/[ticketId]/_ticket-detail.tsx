@@ -306,6 +306,7 @@ export default function TicketDetailClient({
                       assigneeProfiles.map((p) => [p.id, { full_name: p.full_name, avatar_url: p.avatar_url }])
                     )}
                     editable={perm.canAssign}
+                    dueDate={dueDate}
                     onChange={saveAssignees}
                   />
                 </Meta>

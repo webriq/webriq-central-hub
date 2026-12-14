@@ -23,7 +23,7 @@ Decisions (user, 2026-12-09):
 - Sorting the project Tasks tab by **Logged hours renders one flat list** (same as the due-date sort since 587).
 - Not sortable (per the earlier recommendation): Assignees, Logged hours on Desk › Tickets (summed after the page loads, so the server can't sort by it), Origin.
 
-**Why a migration:** `tasks.priority`, `tasks.status`, `tickets.severity` and `tickets.status` are free text. PostgREST can only `ORDER BY` a column, so an A–Z sort would come out as critical, high, low, none, normal. Migration **232** adds stored generated rank columns that the server sorts by. The migration is written, not applied, so the code must degrade gracefully until it is.
+**Why a migration:** `tasks.priority`, `tasks.status`, `tickets.severity` and `tickets.status` are free text. PostgREST can only `ORDER BY` a column, so an A–Z sort would come out as critical, high, low, none, normal. Migration **242** adds stored generated rank columns that the server sorts by. The migration is written, not applied, so the code must degrade gracefully until it is.
 
 ## Requirements
 
@@ -56,10 +56,10 @@ Decisions (user, 2026-12-09):
   | due | `due_date` | `due_date`, then `due_time` |
   | created | `created_at` | `created_at` |
 
-- [ ] **R5. Graceful degrade:** if the query fails with Postgres `42703` and the message names a `*_rank` column (migration 232 not applied), re-run it with the default order. Log one `console.warn`; the page renders normally. This must not be confused with `excludingChecklist()`'s own `42703`/`kind` retry, which checks the message for `kind`.
+- [ ] **R5. Graceful degrade:** if the query fails with Postgres `42703` and the message names a `*_rank` column (migration 242 not applied), re-run it with the default order. Log one `console.warn`; the page renders normally. This must not be confused with `excludingChecklist()`'s own `42703`/`kind` retry, which checks the message for `kind`.
 - [ ] **R6. Headers:** every sortable header is a `<button type="button">` with a visible focus ring and an `aria-label` that names the column and its current order. It shows ▲/▼ when active, using the same look as 587's `DueSortHeader`. On Quick Links › Tasks (a real `<table>`) the `<th>` gets `aria-sort`. On Desk › Tickets (a div grid) there is no `aria-sort` (587 rule). Columns that aren't sortable keep their plain labels.
 
-### Migration 232 (`supabase/migrations/232_sort_ranks.sql`)
+### Migration 242 (`supabase/migrations/242_sort_ranks.sql`)
 - [ ] **R7.** Add stored generated `smallint` columns (`add column if not exists … generated always as (…) stored`):
   - `tasks.priority_rank`: critical 0, high 1, normal 2, low 3, anything else 4. Mirrors `PRIORITY_ORDER` in `task-sort.ts`.
   - `tasks.status_rank` and `tickets.status_rank`: the pipeline order of `STATUS_ORDER`, covering both the canonical and the legacy/Zoho spellings in `STATUS_NORMALIZE` (`_pm-shared.tsx`). Anything else is 0, matching `normalizeStatus()`, which falls back to `open`.
@@ -85,7 +85,7 @@ Decisions (user, 2026-12-09):
 
 | File | Action | Purpose |
 |------|--------|---------|
-| `supabase/migrations/232_sort_ranks.sql` | Create | R7/R8 rank columns. |
+| `supabase/migrations/242_sort_ranks.sql` | Create | R7/R8 rank columns. |
 | `src/types/database.ts` | Modify | R8: rank columns on `tasks`/`tickets`. |
 | `src/lib/list-filters/sort.ts` | Rewrite | R1/R3: `ListSort = { key, dir }`, `parseListSort(raw, allowed)`, `serializeListSort`, `nextListSort(current, key, firstDir)`, created special case. Pure. Drops `DueSort`/`parseDueSort`/`nextDueSort` (587); `due_asc`/`due_desc` still parse. |
 | `src/lib/list-filters/apply-sort.ts` | Create | R4/R5: `orderBySpec(query, spec)` applies primary + tie-breaks; `withRankFallback(run)` re-runs with the default order on a `42703` that names `_rank`. Server-only (no React). |
@@ -120,7 +120,7 @@ const STATUS_NORMALIZE = {
 
 ### Migration sketch
 ```sql
--- Migration 232: sort ranks for text enums (task 589). Rewrites tasks/tickets (ACCESS EXCLUSIVE) — apply off-peak.
+-- Migration 242: sort ranks for text enums (task 589). Rewrites tasks/tickets (ACCESS EXCLUSIVE) — apply off-peak.
 alter table public.tasks add column if not exists priority_rank smallint generated always as (
   case priority when 'critical' then 0 when 'high' then 1 when 'normal' then 2 when 'low' then 3 else 4 end
 ) stored;
@@ -186,7 +186,7 @@ PostgREST (v11+) orders the **parent** by a to-one embedded column with `order=p
 
 ## Implementation Steps
 
-1. Write `232_sort_ranks.sql` and add the rank columns to `src/types/database.ts`.
+1. Write `242_sort_ranks.sql` and add the rank columns to `src/types/database.ts`.
 2. Re-audit the generated-column write safety (PATCH routes spreading bodies). Record the result in the Implementation Notes.
 3. Rewrite `src/lib/list-filters/sort.ts` (pure) and create `apply-sort.ts` (`orderBySpec`, `withRankFallback`).
 4. Create `list-sort-header.tsx`, delete `due-sort-header.tsx`, and update both callers.
@@ -204,7 +204,7 @@ PostgREST (v11+) orders the **parent** by a to-one embedded column with `order=p
 - [ ] Moving through several pages of a rank sort shows no duplicated or missing rows (stable tie-break).
 - [ ] The Created header shows ▼ with no param, and a click gives oldest first.
 - [ ] `?sort=due_asc` links from 587 still work. `?sort=bogus`, `?sort=severity_asc` on the Tasks page, and `?sort=title_sideways` all render the default order.
-- [ ] **Before migration 232 is applied:** status, priority and severity sorts render the default order without an error state, with one warning in the server log. Title, project, due, created and responded sorts work.
+- [ ] **Before migration 242 is applied:** status, priority and severity sorts render the default order without an error state, with one warning in the server log. Title, project, due, created and responded sorts work.
 - [ ] Project Tasks tab: "Logged hours (most first)" gives a flat list, the highest hours first, and logging time re-sorts the list. Clicking the Clock header starts at most-first. Switching back to Status restores the grouped tree.
 - [ ] Creating a task, subtask or ticket, editing status, priority or severity inline, and a Zoho re-import still work after the migration (generated columns are never written).
 - [ ] `npx tsc --noEmit` passes, the checks pass, and ESLint is clean.
@@ -217,11 +217,11 @@ npx tsx _docs/task/589-sort.check.ts
 npx eslint <changed files>
 ```
 
-Browser (`pnpm dev`, pm/admin): every header on both cross-project pages × both directions + pagination; the project Tasks tab hours sort; the degrade path (before 232) and the full path (after 232). SQL after applying 232: `select priority, priority_rank, count(*) from tasks group by 1,2;` and the same for `status`/`severity` on both tables, to confirm no real value falls into the "else" bucket by accident.
+Browser (`pnpm dev`, pm/admin): every header on both cross-project pages × both directions + pagination; the project Tasks tab hours sort; the degrade path (before 242) and the full path (after 242). SQL after applying 242: `select priority, priority_rank, count(*) from tasks group by 1,2;` and the same for `status`/`severity` on both tables, to confirm no real value falls into the "else" bucket by accident.
 
 ## Compatibility Touchpoints
 
-- **Migration 232** (written, not applied). It rewrites `tasks` and `tickets` under an ACCESS EXCLUSIVE lock, so apply it off-peak. Until it's applied, the rank sorts quietly fall back to the default order.
+- **Migration 242** (written, not applied). It rewrites `tasks` and `tickets` under an ACCESS EXCLUSIVE lock, so apply it off-peak. Until it's applied, the rank sorts quietly fall back to the default order.
 - `src/types/database.ts` is updated by hand. Regenerating the types later should produce the same columns.
 - `?sort=` widens from 587's due-only values. Old `due_*` links keep working.
 - `sortTasks()` gains an optional arg and `SortableTask.id`. Callers: `_list-view.tsx`, `_task-subtasks.tsx`. The legacy `projects-old` and `/projects/legacy` screens render through `_shared/` or have their own sort; check `tsc`.
@@ -230,7 +230,7 @@ Browser (`pnpm dev`, pm/admin): every header on both cross-project pages × both
 ## Implementation Notes
 
 ### What Changed
-- **Migration 232** (`232_sort_ranks.sql`, written, not applied): stored generated `tasks.priority_rank`, `tasks.status_rank`, `tickets.status_rank` and `tickets.severity_rank`, with a verbatim rollback in the header. The four columns are added to `src/types/database.ts` (optional on `Row`, `?: never` on `Insert`/`Update`).
+- **Migration 242** (`242_sort_ranks.sql`, written, not applied): stored generated `tasks.priority_rank`, `tasks.status_rank`, `tickets.status_rank` and `tickets.severity_rank`, with a verbatim rollback in the header. The four columns are added to `src/types/database.ts` (optional on `Row`, `?: never` on `Insert`/`Update`).
 - **`?sort=<key>_<dir>`** (`src/lib/list-filters/sort.ts`, rewritten): `parseListSort` (keys allowed per page, `created_desc` treated as the default), `serializeListSort`, `nextListSort` (first direction → reverse → default; Created is the special case), `effectiveSort`, `FIRST_DIR`, `TASK_SORT_KEYS`/`TICKET_SORT_KEYS`. 587's `due_asc`/`due_desc` links parse unchanged.
 - **Server ordering** (`src/lib/list-filters/apply-sort.ts`, new): `orderBySpec(query, sort, columns)` applies the primary column(s) with nulls last, then `created_at`, then `id ASC`. `withRankFallback(sort, run)` re-runs with the default order on a `42703` whose message names `*_rank`, with one `console.warn`. It sits outside `excludingChecklist()`, whose own retry checks for `kind`. The structural `Orderable` type works with the typed `createServerClient<Database>` builder, so no casts were needed, including for the `projects(name)` and `inbox(first_response_at)` embed columns.
 - **Headers** (`list-sort-header.tsx` replaces 587's `due-sort-header.tsx`, which is deleted): `ListSortHeader({ sortKey, sort, onSort, label, className })` + `listAriaSort(sort, key)`. The `aria-label` gives the current order in words ("Sort by priority (highest first)").
@@ -245,7 +245,7 @@ Browser (`pnpm dev`, pm/admin): every header on both cross-project pages × both
 - **Write-safety re-audit** (step 2): the PATCH routes `api/v2/tasks/[taskId]` and `api/v2/tickets/[ticketId]` build `patch` field by field (`TaskUpdate`/`TicketUpdate`), with no body spread. The other `.update(patch)` hits are time logs and projects, which aren't affected. Together with the planning audit (Zoho upserts, subtask insert, no SQL `select *` inserts), nothing writes the generated columns.
 
 ### Files Changed
-- `supabase/migrations/232_sort_ranks.sql` (new): rank columns.
+- `supabase/migrations/242_sort_ranks.sql` (new): rank columns.
 - `src/types/database.ts`: rank columns on `tasks`/`tickets`.
 - `src/lib/list-filters/sort.ts` (rewritten), `src/lib/list-filters/apply-sort.ts` (new).
 - `src/components/list-filters/list-sort-header.tsx` (new); `src/components/list-filters/due-sort-header.tsx` (deleted).
@@ -308,14 +308,14 @@ PASS
 ### Verification Run
 - `npx tsc --noEmit`: PASS. `npx eslint` on the changed files: PASS.
 - Browser (local dev, Chrome):
-  - `/dashboard/tasks?sort=priority_asc`: idle chevrons on Task/Project/Status/Due date/Created, a blue ↑ on Priority, and Assignees plain. Hover brightens the chevron and the label. The rows came out in the default order, which is the expected fallback while migration 232 is unapplied.
+  - `/dashboard/tasks?sort=priority_asc`: idle chevrons on Task/Project/Status/Due date/Created, a blue ↑ on Priority, and Assignees plain. Hover brightens the chevron and the label. The rows came out in the default order, which is the expected fallback while migration 242 is unapplied.
   - `/desk/tickets?sort=due_asc`: chevrons on the seven sortable columns, a blue ↑ on Due date, Origin/Assignees/Logged plain, and rows soonest first.
   - Project Tasks tab: idle chevrons plus a blue ↑ on Status (the default). Clicking the clock header gave "Logged hours (most first)" as a flat list (11:45, 7:23, 6:30, …), with tasks without hours last.
   - The dev overlay showed 2 hydration warnings, both from an `fdprocessedid` attribute a browser extension injects (sidebar button, filter button). Neither comes from this change.
 
-## Follow-up: Status sorts A–Z (user decision, 2026-12-09, after migration 232 was applied)
+## Follow-up: Status sorts A–Z (user decision, 2026-12-09, after migration 242 was applied)
 
-The user retested after applying 232 and expected Status to sort **alphabetically by label**, not in pipeline order (R3/R4 had specified pipeline). Decision (AskUserQuestion): on the project tabs, **add** A–Z / Z–A and keep pipeline order as the default.
+The user retested after applying 242 and expected Status to sort **alphabetically by label**, not in pipeline order (R3/R4 had specified pipeline). Decision (AskUserQuestion): on the project tabs, **add** A–Z / Z–A and keep pipeline order as the default.
 
 ### What Changed
 - **Quick Links › Tasks / Desk › Tickets:** the `status` key orders by the plain `status` column instead of `status_rank`. The canonical values (`closed`, `for_client_approval`, `in_progress`, `open`, `post_live_qa`, `ready_for_qa`, `ready_to_merge`, `testing_completed`) sort in the same order as their labels, and the DB collation is case-insensitive, so legacy `Closed` groups with `closed`. No new migration. The header `aria-label` now reads "A to Z" / "Z to A".
@@ -323,7 +323,7 @@ The user retested after applying 232 and expected Status to sort **alphabeticall
   - New sort key `status_alpha` (`sortTasks` and the ticket list sort compare normalized keys alphabetically) and new dropdown options "Status (A–Z)" / "Status (Z–A)" (`status_az`/`status_za`, `istatus_az`/`istatus_za`).
   - The Status column header now sorts A–Z, and it shows as active for either Status sort.
   - "Status (pipeline order)" stays the default and stays in the dropdown, and Status sorts stay grouped (not flat).
-- `tasks.status_rank` / `tickets.status_rank` (migration 232) are now **unused**. They are kept, because the migration is applied and they're harmless; a later cleanup can drop them. `priority_rank` and `severity_rank` are still used.
+- `tasks.status_rank` / `tickets.status_rank` (migration 242) are now **unused**. They are kept, because the migration is applied and they're harmless; a later cleanup can drop them. `priority_rank` and `severity_rank` are still used.
 - `589-sort.check.ts` gained `status_alpha` assertions, including legacy spellings through `normalize` and the pipeline order staying unchanged.
 
 ### Files Changed
@@ -335,7 +335,7 @@ The user retested after applying 232 and expected Status to sort **alphabeticall
 
 ### Verification Run
 - `npx tsc --noEmit`: PASS. `npx eslint` on the changed files: PASS. `npx tsx _docs/task/589-sort.check.ts`: PASS.
-- Browser: see `_docs/testing/589-sortable-list-columns.md` § Retest after migration 232.
+- Browser: see `_docs/testing/589-sortable-list-columns.md` § Retest after migration 242.
 
 ## Follow-up: task status chips (user request, 2026-12-09)
 
@@ -363,12 +363,12 @@ PASS
 - **Sort indicator:** one shared `SortIndicator`, used by all three header components with no duplicated icon logic. It is decorative (`aria-hidden`), the meaning stays in `aria-label`/`aria-sort`, and the icon box is fixed so labels don't shift.
 - **Status A–Z:** `status_alpha` is a separate key in both client sorts, so pipeline order (`status`) is untouched and stays the default. The header shows as active for either Status sort and always clicks into A–Z, so no special case was needed in the toggle functions. The server side needed no new migration: it orders by the plain `status` column.
 - **Status chips:** `TaskStatusPill` reuses `STATUS_LABEL`/`STATUS_STYLE` (the project tab's single source of truth) and uses CSS variables for colour, per the CLAUDE.md `style` exception. The dead `StatusChip`/`STATUS_COLORS` were removed after a usage grep. The dev `StatusPill` lookup is now total (normalized key, no `??` fallback needed).
-- **Fixed in this gate:** the migration 232 header comment still said the listings order Status by `status_rank`. I added a comment-only note that `status_rank` is now unused and kept, with no SQL change (the migration is already applied). The chip follow-up was missing from this doc, so I added it.
+- **Fixed in this gate:** the migration 242 header comment still said the listings order Status by `status_rank`. I added a comment-only note that `status_rank` is now unused and kept, with no SQL change (the migration is already applied). The chip follow-up was missing from this doc, so I added it.
 - Renumbering 588 → 589 (main merge) is consistent across code comments, docs, the check script and `TASKS.md`. `tsc` and the 589/587/470 checks pass.
 - **Pre-existing, not 589:** ESLint `react-hooks/immutability` error in `_shared/_datetime-field-picker.tsx:153` (last changed in task 563; untouched here).
 
 ### Deviations
-- **Medium (user-approved):** Status sorts A–Z on the cross-project pages instead of R3/R4's pipeline order, and the project tabs gained A–Z/Z–A options with pipeline kept as the default. This was decided by the user after retesting post-232. `status_rank` is now unused.
+- **Medium (user-approved):** Status sorts A–Z on the cross-project pages instead of R3/R4's pipeline order, and the project tabs gained A–Z/Z–A options with pipeline kept as the default. This was decided by the user after retesting post-242. `status_rank` is now unused.
 - **Medium (user-requested scope addition):** the status chip fixes on Quick Links › Tasks, the dev `StatusPill` and the merge review labels, plus removal of the dead `StatusChip`. This goes beyond 589's original file list, but the user asked for it directly in this session.
 - **Minor:** the shared sort indicator (user request) touches the project tabs' header components, which were outside the original list.
 - No unapproved scope. No Assignee sort.

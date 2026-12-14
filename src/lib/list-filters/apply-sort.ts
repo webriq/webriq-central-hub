@@ -23,7 +23,7 @@ export function orderBySpec<Q extends Orderable<Q>>(query: Q, sort: ListSort | n
   return q.order("created_at", { ascending: createdAsc }).order("id", { ascending: true });
 }
 
-// Migration 232 (written, not applied) adds the `*_rank` columns. Until then a rank sort fails with Postgres
+// Migration 242 (written, not applied) adds the `*_rank` columns. Until then a rank sort fails with Postgres
 // 42703 (undefined_column); re-run with the default order so the page degrades instead of erroring. The message
 // test keeps this apart from `excludingChecklist()`'s own 42703 retry, which looks for `kind`.
 type QueryResult = { error: { code?: string; message?: string } | null };
@@ -34,7 +34,7 @@ export async function withRankFallback<R extends QueryResult>(
 ): Promise<R> {
   const res = await run(sort);
   if (sort && isMissingRank(res.error)) {
-    console.warn(`[list-sort] ${sort.key} sort unavailable (migration 232 not applied?), using default order: ${res.error?.message}`);
+    console.warn(`[list-sort] ${sort.key} sort unavailable (migration 242 not applied?), using default order: ${res.error?.message}`);
     return run(null);
   }
   return res;

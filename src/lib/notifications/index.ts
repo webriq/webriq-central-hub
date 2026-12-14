@@ -1,6 +1,7 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { sendPushNotification } from "@/lib/push";
 import { filterRecipientsForProject } from "@/lib/test-data";
+import { preferenceKeyFor } from "./types";
 
 export type NotificationPayload = {
   type: string;
@@ -13,6 +14,22 @@ export type NotificationPayload = {
 // The `notifications` table (recipient_id/event_type/link/channels_sent) shipped in
 // migration 025 as unused scaffolding — this is its first real writer. Column names
 // predate this task; the public NotificationPayload shape here is what callers use.
+/**
+ * Task 662 — has this user turned push off for this type on /profile? Fails open: a read error or
+ * no row means "not muted" (the 025 column default of push=false only applies to rows we write), since a missed alert is worse than an unwanted one.
+ */
+async function pushMuted(profileId: string, type: string): Promise<boolean> {
+  const key = preferenceKeyFor(type);
+  if (!key) return false;
+  const { data, error } = await adminClient
+    .from("notification_preferences")
+    .select("push")
+    .eq("profile_id", profileId)
+    .eq("event_type", key)
+    .maybeSingle();
+  return !error && data?.push === false;
+}
+
 export async function createNotification(
   profileId: string,
   payload: NotificationPayload,
@@ -21,7 +38,8 @@ export async function createNotification(
   const channelsSent = ["in_app"];
 
   // `push: false` (task 524: stale alerts) saves the in-app row only; callers that pass nothing still push.
-  if (opts.push !== false) {
+  // Task 662: the recipient may also have muted push for this type (the in-app row is still written).
+  if (opts.push !== false && !(await pushMuted(profileId, payload.type))) {
     try {
       await sendPushNotification(profileId, {
         title: payload.title,

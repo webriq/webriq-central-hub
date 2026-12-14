@@ -10,6 +10,7 @@ import { CreateTaskModal } from "@/app/(hub)/projects/_shared/_create-task-modal
 import { SearchableSelect } from "@/app/(hub)/projects/_shared/_searchable-select";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
 import type { ProjectStatusReportItem } from "./_status-report-types";
+import { CreatedLinkDialog, type CreatedLinkInfo } from "@/components/created-link-dialog";
 
 // Task 479 — "New task" from the Status Report. Project picker gate (skipped when launched from a
 // row's Tasks panel) → loads the project's milestones / task lists / members / tasks in parallel →
@@ -49,6 +50,7 @@ export function NewTaskLauncher({
   const [code, setCode] = useState(project?.projectId ?? "");
   const [bundle, setBundle] = useState<Bundle | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [createdLink, setCreatedLink] = useState<CreatedLinkInfo | null>(null); // task 663 — copy-link dialog after creation
   const [loading, startTransition] = useTransition();
   const dialogRef = useRef<HTMLDivElement>(null);
   const target = project ?? pickable.find((p) => p.projectId === code) ?? null;
@@ -94,6 +96,8 @@ export function NewTaskLauncher({
     return () => window.removeEventListener("keydown", onKey);
   }, [bundle, loading, onClose]);
 
+  if (createdLink) return <CreatedLinkDialog {...createdLink} onClose={onClose} />;
+
   if (bundle && target?.projectId) {
     const projectCode = target.projectId;
     return (
@@ -106,9 +110,21 @@ export function NewTaskLauncher({
         defaults={{}}
         onClose={onClose}
         onCreated={(t) => {
-          const href = t.display_id ? `${projectsBase}/${projectCode}/tasks/${t.display_id}` : `${projectsBase}/${projectCode}/tasks`;
-          toast.success(`Task created in ${target.projectName}`, { action: { label: "View", onClick: () => router.push(href) } });
+          // onCreated only refreshes the report; this launcher stays mounted for the link dialog and closes via onClose.
           onCreated(projectCode);
+          if (t.display_id) {
+            setCreatedLink({
+              kind: "task",
+              displayId: t.display_id,
+              title: t.title,
+              href: `${projectsBase}/${projectCode}/tasks/${t.display_id}`,
+              contextLine: `in ${target.projectName}`,
+            });
+            return;
+          }
+          const href = `${projectsBase}/${projectCode}/tasks`;
+          toast.success(`Task created in ${target.projectName}`, { action: { label: "View", onClick: () => router.push(href) } });
+          onClose();
         }}
         onTasklistCreated={(tl) => setBundle((b) => (b ? { ...b, tasklists: [...b.tasklists, tl] } : b))}
       />

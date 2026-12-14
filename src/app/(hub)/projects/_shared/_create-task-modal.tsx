@@ -435,6 +435,7 @@ export function CreateTaskModal({
                     value={assignees}
                     members={assignableMembers}
                     editable
+                    dueDate={dueValue}
                     onChange={setAssignees}
                   />
                   {parent && <span className="text-[11px] text-[#5F6A88]">Anyone not already on the parent task is added to it.</span>}

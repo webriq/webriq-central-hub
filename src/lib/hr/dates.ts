@@ -43,6 +43,16 @@ export function isWeekend(ymd: string): boolean {
   return d === 0 || d === 6;
 }
 
+/** The date `n` working days (not weekend, not in `holidays`) after `ymd`; `ymd` itself never counts. */
+export function addWorkingDays(ymd: string, n: number, holidays: ReadonlySet<string>): string {
+  let d = ymd;
+  for (let left = n; left > 0; ) {
+    d = addDays(d, 1);
+    if (!isWeekend(d) && !holidays.has(d)) left--;
+  }
+  return d;
+}
+
 /** Every date from `from` to `to`, inclusive. Empty if `to` precedes `from`. */
 export function eachDay(from: string, to: string): string[] {
   const out: string[] = [];

@@ -8,12 +8,12 @@ import { fetchAll, loadAdjustments, loadAllotmentPeriods, loadHolidayDates, load
 import type { CalendarLeave, CreditSummary, LeaveRequestRow, LeaveRequestView, LeaveStatus } from "./types";
 
 interface JoinedRow extends LeaveRequestRow {
-  employees: { full_name: string } | null;
+  employees: { full_name: string; profile_id: string | null } | null;
   leave_types: { name: string } | null;
 }
 
 const SELECT =
-  "id, employee_id, leave_type_id, start_date, end_date, half_day, reason, status, approver_id, decided_at, decision_note, team_emails, created_at, employees:hr_employees(full_name), leave_types:hr_leave_types(name)";
+  "id, employee_id, leave_type_id, start_date, end_date, half_day, reason, status, approver_id, decided_at, decision_note, team_emails, created_at, employees:hr_employees(full_name, profile_id), leave_types:hr_leave_types(name)";
 
 export interface RequestFilters {
   status?: LeaveStatus | "all";
@@ -91,6 +91,7 @@ export async function loadCalendarLeaves(from: string, to: string, client?: Supa
   return rows.map((r) => ({
     id: r.id,
     employee_id: r.employee_id,
+    profile_id: r.employees?.profile_id ?? null,
     employee_name: r.employees?.full_name ?? "Unknown",
     leave_type_name: r.leave_types?.name ?? "Leave",
     start_date: r.start_date,

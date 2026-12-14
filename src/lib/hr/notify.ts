@@ -25,12 +25,13 @@ export async function whosOutRecipientIds(): Promise<string[]> {
 }
 
 const CHUNK = 25;
-async function fanOut(ids: string[], build: (id: string) => Promise<unknown>): Promise<void> {
+/** Send to `ids` 25 at a time in parallel (also used by task 661's at-risk alert). */
+export async function fanOut(ids: string[], build: (id: string) => Promise<unknown>): Promise<void> {
   for (let i = 0; i < ids.length; i += CHUNK) await Promise.all(ids.slice(i, i + CHUNK).map(build));
 }
 
 const MAX_NAMES = 6;
-const leaveLabel = (l: CalendarLeave) => `${l.employee_name} (${l.leave_type_name}${l.half_day ? ", half day" : ""})`;
+const leaveLabel = (l: Omit<CalendarLeave, "profile_id">) => `${l.employee_name} (${l.leave_type_name}${l.half_day ? ", half day" : ""})`;
 
 /** Daily 07:00 notice (task 659 D2/D3). Callers skip it when `leaves` is empty. */
 export async function notifyWhosOut(leaves: CalendarLeave[]): Promise<number> {
@@ -47,7 +48,7 @@ export async function notifyWhosOut(leaves: CalendarLeave[]): Promise<number> {
  * A leave covering `today` approved after the daily notice went out (task 659 D4). The digest row
  * is the "already sent today" marker; no row (before 07:00, weekend, holiday, 236 not applied) → nothing.
  */
-export async function notifyAlsoOut(leave: CalendarLeave, today: string, actorId: string): Promise<void> {
+export async function notifyAlsoOut(leave: Omit<CalendarLeave, "profile_id">, today: string, actorId: string): Promise<void> {
   if (!(leave.start_date <= today && today <= leave.end_date)) return;
   const { data: digest } = await adminClient.from("hr_whos_out_digests").select("digest_date").eq("digest_date", today).maybeSingle();
   if (!digest) return;

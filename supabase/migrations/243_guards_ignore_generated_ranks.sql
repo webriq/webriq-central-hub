@@ -1,7 +1,7 @@
--- Migration 235: the task and ticket update guards ignore the generated sort-rank columns (fixes 232)
+-- Migration 243 (was 235; renumbered 2026-12-10 — Allen's 235_email_triage shares the number): the task and ticket update guards ignore the generated sort-rank columns (fixes 242)
 --
 -- What it does
---  232 added STORED GENERATED columns tasks.priority_rank / status_rank and tickets.status_rank / severity_rank. Postgres computes
+--  242 added STORED GENERATED columns tasks.priority_rank / status_rank and tickets.status_rank / severity_rank. Postgres computes
 --  generated columns after BEFORE triggers, so in tasks_guard_update / tickets_guard_update NEW's rank columns differ from OLD's
 --  and every update counted as a plain edit: a developer holding only the assignee tier got "Your role is not permitted to edit
 --  tasks" (or "edit tickets") on a status change. This redefines both guards (verbatim from 216) with the rank columns added to

@@ -25,7 +25,7 @@ import { loadTicketHours } from "@/lib/tickets/hours-totals";
 // This is a *different* route than `/desk/inbox` (the renamed old `/desk/tickets`, itself
 // renamed from "Mailbox" per user preference) — no shared query logic, no shared components
 // beyond the page-shell pattern itself.
-// Task 589 — the DB column(s) behind each Tickets header sort (`severity_rank`: migration 232; Responded = the
+// Task 589 — the DB column(s) behind each Tickets header sort (`severity_rank`: migration 242; Responded = the
 // origin Inbox thread's first response, a to-one embed through `source_inbox_id`). Status is A–Z (user decision):
 // the stored values sort in the same order as their labels, and the collation ignores case.
 const TICKET_SORT_COLUMNS: SortColumns = {
@@ -140,7 +140,7 @@ export default async function DeskFiledIssuesPage({
 
   // Task 383 — no longer Inbox-only; manually-created tickets (`source_inbox_id IS NULL`) now
   // list here too, distinguished by the Origin column and the two counts below.
-  // Only the listing orders (and so only it can need migration 232's rank fallback); the counts don't.
+  // Only the listing orders (and so only it can need migration 242's rank fallback); the counts don't.
   const listIssues = (sort: typeof listSort) =>
     orderBySpec(
       applyTicketFilters(

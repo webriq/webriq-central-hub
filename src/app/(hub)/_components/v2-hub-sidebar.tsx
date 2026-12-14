@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   LayoutDashboard, LayoutGrid, Inbox, Cpu, Users,
   Megaphone, BookOpen, HardDrive, Settings, ChevronLeft, ChevronDown,
-  Circle, LogOut, Building2, Download, Share, X,
+  Circle, LogOut, UserCog, Building2, Download, Share, X,
   Clock, ClipboardList, ListChecks, Gauge,
 } from "lucide-react";
 import { DRIVE_LABEL, TEAM_PERFORMANCE_PAGE_LIVE, V2_ROUTES } from "@/config/constants";
@@ -629,6 +629,16 @@ export default function V2HubSidebar({ userRole, departmentName, displayName, av
               )}
             </div>
           </div>
+        )}
+        {!collapsed && (
+          <Link
+            href={V2_ROUTES.PROFILE}
+            className="p-1.5 rounded-md shrink-0 text-[#64748B] transition-colors hover:text-[#94A3B8] focus-visible:outline-2 focus-visible:outline-[#007BFF]"
+            title="My profile"
+            aria-label="My profile"
+          >
+            <UserCog size={14} />
+          </Link>
         )}
         {!collapsed && (
           <button

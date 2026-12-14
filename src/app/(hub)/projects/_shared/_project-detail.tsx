@@ -23,6 +23,7 @@ import MilestonePanel from "./_milestone-panel";
 import MilestoneSwimlane from "./_milestone-swimlane";
 import { CreateTaskModal } from "./_create-task-modal";
 import { CreateTicketModal } from "./_create-ticket-modal";
+import { CreatedLinkDialog, type CreatedLinkInfo } from "@/components/created-link-dialog";
 import { MembersTab } from "./_members-tab";
 import { StatusReportTab } from "./_status-report-tab";
 import { TimeLogsTab } from "./_time-logs-tab";
@@ -138,6 +139,8 @@ export default function ProjectDetail({
   const [milestones, setMilestones] = useState<Milestone[]>(initialMilestones);
   const [tasklists, setTasklists] = useState<Tasklist[]>(initialTasklists);
   const [createDefaults, setCreateDefaults] = useState<TaskDefaults | null>(null);
+  // Task 663 — the item just created from New Task / Add subtask / New Ticket, for the copy-link dialog.
+  const [createdLink, setCreatedLink] = useState<CreatedLinkInfo | null>(null);
   const [hoursById, setHoursById] = useState<Record<string, number>>(initialHoursById);
 
   const [density, setDensity] = useState<Density>(tasksDensity);
@@ -620,7 +623,11 @@ export default function ProjectDetail({
           allMembers={allMembers}
           defaults={createDefaults}
           onClose={() => setCreateDefaults(null)}
-          onCreated={(t) => { addTask(t); setCreateDefaults(null); }}
+          onCreated={(t) => {
+            addTask(t);
+            setCreateDefaults(null);
+            if (t.display_id) setCreatedLink({ kind: "task", displayId: t.display_id, title: t.title, href: `${basePath}/tasks/${t.display_id}` });
+          }}
           onTasklistCreated={addTasklist}
         />
       )}
@@ -644,6 +651,9 @@ export default function ProjectDetail({
             });
             setExpandRequest((r) => ({ id: parentId, n: (r?.n ?? 0) + 1 }));
             setSubtaskParent(null);
+            if (t.display_id) {
+              setCreatedLink({ kind: "task", heading: "Subtask created", displayId: t.display_id, title: t.title, href: `${basePath}/tasks/${t.display_id}` });
+            }
           }}
           onTasklistCreated={addTasklist}
         />
@@ -656,9 +666,14 @@ export default function ProjectDetail({
           allMembers={allMembers}
           tickets={tickets}
           onClose={() => setCreateTicketOpen(false)}
-          onCreated={(i) => { addTicket(i); setCreateTicketOpen(false); }}
+          onCreated={(i) => {
+            addTicket(i);
+            setCreateTicketOpen(false);
+            if (i.display_id) setCreatedLink({ kind: "ticket", displayId: i.display_id, title: i.title, href: `${basePath}/tickets/${i.display_id}` });
+          }}
         />
       )}
+      {createdLink && <CreatedLinkDialog {...createdLink} onClose={() => setCreatedLink(null)} />}
       {acceptanceDialog}
     </>
   );

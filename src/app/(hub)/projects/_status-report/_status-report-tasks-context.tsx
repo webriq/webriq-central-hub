@@ -68,10 +68,8 @@ export function StatusReportTasksProvider({
           project={launch.project}
           pickable={pickable}
           onClose={close}
-          onCreated={(code) => {
-            setRefreshKeys((prev) => ({ ...prev, [code]: (prev[code] ?? 0) + 1 }));
-            close();
-          }}
+          // Task 663 — refresh only: the launcher then shows the copy-link dialog and closes itself via onClose.
+          onCreated={(code) => setRefreshKeys((prev) => ({ ...prev, [code]: (prev[code] ?? 0) + 1 }))}
         />
       )}
     </StatusReportTasksContext.Provider>

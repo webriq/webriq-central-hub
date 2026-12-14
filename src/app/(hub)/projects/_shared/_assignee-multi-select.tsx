@@ -9,6 +9,10 @@ import { cn } from "@/lib/utils";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { restoreFocusToTrigger } from "./_modal-escape";
 import { usePopoverPosition, POPOVER_ROOT_ATTR } from "./_use-popover-position";
+import { useLeavesInWindow } from "./_use-leaves-in-window";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { formatRange } from "@/lib/hr/dates";
+import type { CalendarLeave } from "@/lib/hr/types";
 
 // Task 351 — the one assignee control for the Tasks + Issues listings, the Issue Detail page,
 // and (via `variant="field"`) the New Task / New Issue modals. Collapsed it's the compact
@@ -98,6 +102,7 @@ export function AssigneeMultiSelect({
   nameById,
   headerLabel = "Project Users",
   variant = "cell",
+  dueDate,
 }: {
   value: string[];
   members: AssigneeMember[];
@@ -110,6 +115,9 @@ export function AssigneeMultiSelect({
   // "cell" (default) — bare inline trigger for a table cell. "field" — full-width form-input
   // box with a chevron, for the New Task / New Issue modals.
   variant?: "cell" | "field";
+  // Task 660 — adding someone with approved leave between today and this date (today only when
+  // absent) asks for confirmation first. Only admins + PMs get leave data, so only they see it.
+  dueDate?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -120,6 +128,8 @@ export function AssigneeMultiSelect({
   const searchRef = useRef<HTMLInputElement>(null);
   const searchFocusedRef = useRef(false);
   const pos = usePopoverPosition(open, triggerRef, panelRef, 248);
+  const leaves = useLeavesInWindow(editable && open, dueDate);
+  const [onLeave, setOnLeave] = useState<{ id: string; leaves: CalendarLeave[] } | null>(null);
 
   const resolve = (id: string): { full_name: string | null; avatar_url: string | null } => {
     const m = members.find((x) => x.id === id);
@@ -135,6 +145,7 @@ export function AssigneeMultiSelect({
     restoreFocusToTrigger(panelRef.current, triggerRef.current);
     setOpen(false);
     setQuery("");
+    setOnLeave(null);
   }
 
   // Focus the search input once the panel is actually visible. `autoFocus` alone no longer
@@ -173,7 +184,10 @@ export function AssigneeMultiSelect({
   }, [members, query]);
 
   function toggle(id: string) {
-    onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+    if (value.includes(id)) return onChange(value.filter((x) => x !== id));
+    const theirs = leaves.filter((l) => l.profile_id === id);
+    if (theirs.length) return setOnLeave({ id, leaves: theirs });
+    onChange([...value, id]);
   }
 
   // ── Collapsed display (shared by editable + read-only) ──
@@ -340,6 +354,16 @@ export function AssigneeMultiSelect({
               ))}
             </div>
           )}
+          {/* Inside the panel so the outside-click handlers treat its clicks as "in the popover". */}
+          <ConfirmDialog
+            open={onLeave !== null}
+            tone="neutral"
+            title={`${resolve(onLeave?.id ?? "").full_name ?? "This person"} is on leave`}
+            body={`${(onLeave?.leaves ?? []).slice(0, 3).map((l) => `${l.leave_type_name}, ${formatRange(l.start_date, l.end_date)}${l.half_day ? " (half day)" : ""}`).join("; ")}. Assign anyway, or cancel to pick someone else.`}
+            confirmLabel="Assign anyway"
+            onConfirm={() => { if (onLeave) onChange([...value, onLeave.id]); setOnLeave(null); }}
+            onCancel={() => setOnLeave(null)}
+          />
         </div>,
         document.body
       )}
