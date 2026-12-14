@@ -30,8 +30,14 @@ for (const k of Object.keys(KEYS)) {
   assert.equal(def.area, "Programme");
   assert.deepEqual([...def.scopes], ["all", "none"], `${k} scopes`);
   assert.equal(def.ceiling, undefined, `${k} has no ceiling (narrow-only)`);
-  assert.equal(def.rlsGated, undefined, `${k} is not RLS-gated`);
-  assert.ok(def.label.includes("Hub pages and API only"), `${k} label says Hub pages and API only`);
+  // Task 509e PR 2b: add_deliverables stays app-only; the other four are RLS-gated on migration 251 and say so.
+  if (k === "programme.add_deliverables") {
+    assert.equal(def.rlsGated, undefined, `${k} is not RLS-gated`);
+    assert.ok(def.label.includes("Hub pages and API only"), `${k} label says Hub pages and API only`);
+  } else {
+    assert.equal(def.rlsGated, "programme", `${k} is RLS-gated on the programme area`);
+    assert.ok(def.label.includes("database enforced once migration 251 is applied"), `${k} label says the database follows once 251 is applied`);
+  }
   assert.equal(validateCell(k, "pm", "all", null, true) === null, def.defaults.pm === "all", `${k}: pm cannot be widened`);
   assert.ok(validateCell(k, "hr", "all", null, true), `${k}: hr cannot be widened`);
   assert.ok(validateCell(k, "developer", "all", null, true), `${k}: developer cannot be widened`);
@@ -106,7 +112,7 @@ assert.ok(!/WRITE_ROLES|isWriteRole/.test(v2.replace(/\/\/.*$/gm, "")) && v2.inc
 const legacy = read(`${UI}/_onboarding-wizard.tsx`);
 assert.ok(!/\bisPM\b/.test(legacy) && legacy.includes('"programme.complete_phase"'), "legacy wizard: isPM replaced by keys");
 const page = read("src/app/(hub)/settings/_role-permissions.tsx");
-assert.ok(page.includes("Programme actions apply to Hub pages and the API only"), "Settings note");
+assert.ok(page.includes("Adding deliverables applies to Hub pages and the API only") && page.includes("enforced in the database once migration 251 is applied"), "Settings note");
 assert.ok(read("src/lib/programme/note-rules.ts").includes("KICKOFF_WRITE_ROLES"), "kickoff / delay-note lists stay hard-coded (out of scope)");
 
 console.log(`509e programme permissions: all checks passed (${cells} equivalence cells, ${seeded.length} seed rows, ${ROUTES.length} routes scanned)`);
