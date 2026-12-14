@@ -78,7 +78,7 @@ export async function POST(
   }
 
   // Task 547 — a list in a phase puts the task in that phase; an explicit phase (phase_id, or its old name milestone_id) still wins.
-  // Task 430 PR A: the new names (phase_id / deliverable_id) win over the old ones; the columns are still milestone_id / tasklist_id.
+  // Task 430 PR A: the new names (phase_id / deliverable_id) win over the old ones; the columns are phase_id / deliverable_id (migration 248; the mirror fills the old ones).
   const phase = readPhaseId(body);
   const deliverable = readDeliverableId(body);
   const milestoneId = await milestoneForNewTask(supabase, project.id, phase.value, deliverable.value);
@@ -91,8 +91,8 @@ export async function POST(
       description: body.description?.trim() || null,
       status: body.status || "backlog",
       priority: body.priority || "normal",
-      milestone_id: milestoneId,
-      tasklist_id: deliverable.value,
+      phase_id: milestoneId,
+      deliverable_id: deliverable.value,
       start_date: body.start_date,
       due_date: body.due_date,
       start_time: body.start_time || null,

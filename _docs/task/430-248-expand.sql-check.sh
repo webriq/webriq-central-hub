@@ -11,7 +11,7 @@ set -uo pipefail
 S=${1:?scratch dir}; B=/opt/homebrew/opt/postgresql@17/bin; D="$(cd "$(dirname "$0")/../.." && pwd)"; PORT=54248; FAIL=0
 MIG="$D/supabase/migrations/248_tasks_phase_deliverable_columns.sql"; DOWN="$D/supabase/rollbacks/248_down.sql"; CHECK="$D/_docs/plan/check-migration-248.sql"
 mkdir -p "$S/mig"
-for f in "$D"/supabase/migrations/*.sql; do case "$(basename "$f")" in 248_*|249_*) ;; *) ln -sf "$f" "$S/mig/$(basename "$f")";; esac; done
+for f in "$D"/supabase/migrations/*.sql; do case "$(basename "$f")" in 248_*|249_*|25[0-9]_*) ;; *) ln -sf "$f" "$S/mig/$(basename "$f")";; esac; done
 trap '$B/pg_ctl -D "$S/pg248" -m fast stop >/dev/null 2>&1 || true' EXIT
 $B/initdb -D "$S/pg248" -U "$(whoami)" >/dev/null 2>&1
 $B/pg_ctl -D "$S/pg248" -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" -l "$S/pg248.log" -w start >/dev/null

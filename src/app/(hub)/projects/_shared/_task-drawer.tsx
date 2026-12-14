@@ -147,8 +147,8 @@ export default function TaskDrawer({
             </Meta>
             <Meta label="Milestone">
               <select
-                value={task.milestone_id ?? ""}
-                onChange={(e) => onUpdate(task.id, { milestone_id: e.target.value || null })}
+                value={task.phase_id ?? ""}
+                onChange={(e) => onUpdate(task.id, { phase_id: e.target.value || null })}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px] text-slate-700 outline-none focus:border-slate-400 bg-white cursor-pointer"
               >
                 <option value="">None</option>

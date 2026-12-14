@@ -123,7 +123,7 @@ export default function TaskDetailClient({
   // Sidebar fields — controlled for UI consistency
   const [status, setStatus] = useState<TaskStatus>(task.status as TaskStatus);
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
-  const [milestoneId, setMilestoneId] = useState((listMilestoneId !== undefined ? listMilestoneId : task.milestone_id) ?? "");
+  const [milestoneId, setMilestoneId] = useState((listMilestoneId !== undefined ? listMilestoneId : task.phase_id) ?? "");
   const [movingPhase, setMovingPhase] = useState(false);
   const isSubtask = !!task.parent_task_id;
   const [dueDate, setDueDate] = useState(task.due_date ?? "");
@@ -193,7 +193,7 @@ export default function TaskDetailClient({
     const res = await fetch(`/api/v2/tasks/${task.id}/move`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ milestone_id: next || null }),
+      body: JSON.stringify({ phase_id: next || null }),
     });
     setMovingPhase(false);
     if (!res.ok) {
@@ -205,7 +205,7 @@ export default function TaskDetailClient({
     // Show the phase the task actually landed in (its list's), e.g. a General list that sits under a phase.
     const body: { tasks?: Task[] } | null = await res.json().catch(() => null);
     const moved = body?.tasks?.find((t) => t.id === task.id);
-    if (moved) setMilestoneId(moved.milestone_id ?? "");
+    if (moved) setMilestoneId(moved.phase_id ?? "");
     toast.success(next ? "Task moved to the milestone" : "Task moved to General");
     router.refresh();
   }

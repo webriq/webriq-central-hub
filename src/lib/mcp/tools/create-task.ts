@@ -56,11 +56,11 @@ export async function createTask(
         assignees: args.assignees ?? null,
         due_date: args.due_date ?? null,
         labels: args.labels ?? null,
-        milestone_id: readPhaseId(args).value,
+        phase_id: readPhaseId(args).value,
         position: Date.now(),
         created_by: userId,
       })
-      .select("id,title,status,priority,project_id,assignees,due_date,milestone_id")
+      .select("id,title,status,priority,project_id,assignees,due_date,phase_id")
       .single();
     if (error) throw new Error(error.message);
 

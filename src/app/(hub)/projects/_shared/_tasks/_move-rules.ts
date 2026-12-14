@@ -24,7 +24,7 @@ export type TaskCtx<T extends TreeTask> = {
   children: Map<string, T[]>;
   groups: GroupNode<T>[]; // displayed order, all phases
   phases: PhaseNode<T, unknown>[];
-  groupOf: (t: { tasklist_id: string | null }) => string;
+  groupOf: (t: { deliverable_id: string | null }) => string;
 };
 
 /** `anywhere` = may change list/parent (editor, and migration 184 applied); otherwise siblings only. */

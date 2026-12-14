@@ -43,8 +43,8 @@ type ZohoTaskRaw = {
 type TaskRow = {
   external_id: string;
   project_id: string;
-  tasklist_id: string | null;
-  milestone_id: string | null;
+  deliverable_id: string | null;
+  phase_id: string | null;
   parent_task_id: null;
   title: string;
   description: string | null;
@@ -173,8 +173,8 @@ export async function POST() {
           rows.push({
             external_id: externalId,
             project_id: projectId,
-            tasklist_id: tasklistId,
-            milestone_id: milestoneId,
+            deliverable_id: tasklistId,
+            phase_id: milestoneId,
             parent_task_id: null,
             title: t.name,
             description: t.description ?? null,

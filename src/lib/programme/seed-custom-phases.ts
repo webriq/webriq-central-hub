@@ -54,8 +54,8 @@ export async function seedCustomPhases(
       if (deliverable.checklist.length === 0) continue;
       const taskRows = deliverable.checklist.map((item, i) => ({
         project_id: projectId,
-        milestone_id: milestone.id,
-        tasklist_id: tasklist.id,
+        phase_id: milestone.id,
+        deliverable_id: tasklist.id,
         title: item.title,
         status: "open",
         position: i,

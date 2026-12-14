@@ -12,15 +12,15 @@
 --      therefore run side by side, and FK ON DELETE SET NULL actions (which null one column) null the mirror too.
 --   4. tasks_default_general_tasklist(): the General fill now sets deliverable_id as well, and its trigger also fires on
 --      UPDATE OF deliverable_id (clearing the new column re-fills General, as clearing tasklist_id did).
---   5. tasks_guard_update(): verbatim from 235 plus the new names: 'phase_id' / 'deliverable_id' in v_special and in the move / phase tests,
+--   5. tasks_guard_update(): verbatim from 243 (243_guards_ignore_generated_ranks; was 235 before the rename) plus the new names: 'phase_id' / 'deliverable_id' in v_special and in the move / phase tests,
 --      so a role without tasks.move / tasks.edit is refused whichever name it writes.
 --  move_task() is unchanged (it keeps writing the old columns; the mirror fills the new ones). 249 rewrites it.
 --
 -- Idempotent: add column / create index if not exists, constraints guarded, create or replace, backfill only differing rows.
 -- Realtime: the backfill is ONE update statement, so each task row (about 8,200) is rewritten exactly once, and subscribed clients receive
 -- one UPDATE event per row of their project (the tasks table is in the supabase_realtime publication). Apply outside working hours.
--- Needs 183 (general default list), 214/216/235 (tasks_guard_update). Written, NOT applied (Allen applies).
--- Rollback: supabase/rollbacks/248_down.sql (drops the new columns and trigger, restores the 183 / 235 function bodies).
+-- Needs 183 (general default list), 214/216/243 (tasks_guard_update). Written, NOT applied (Allen applies).
+-- Rollback: supabase/rollbacks/248_down.sql (drops the new columns and trigger, restores the 183 / 243 function bodies).
 -- Post-apply check: _docs/plan/check-migration-248.sql (read-only).
 
 begin;
@@ -111,7 +111,7 @@ create trigger tasks_default_general_tasklist
   before insert or update of tasklist_id, deliverable_id, project_id on public.tasks
   for each row execute function tasks_default_general_tasklist();
 
--- tasks_guard_update: verbatim from 235 plus the new names (see header).
+-- tasks_guard_update: verbatim from 243_guards_ignore_generated_ranks plus the new names (see header).
 create or replace function public.tasks_guard_update()
 returns trigger
 language plpgsql

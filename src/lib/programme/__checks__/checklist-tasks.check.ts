@@ -39,8 +39,8 @@ export const checks: Check[] = [
       assert.equal(row.kind, "checklist");
       assert.equal(row.checklist_key, item.key);
       assert.equal(row.title, item.name);
-      assert.equal(row.milestone_id, "ph");
-      assert.equal(row.tasklist_id, "d");
+      assert.equal(row.phase_id, "ph");
+      assert.equal(row.deliverable_id, "d");
       assert.equal(row.created_by, undefined);
       const slot = `${item.subPhaseKey}:${row.position}`;
       assert.ok(!seen.has(slot), `duplicate position ${slot}`);

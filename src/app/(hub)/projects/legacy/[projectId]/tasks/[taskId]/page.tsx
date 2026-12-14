@@ -61,8 +61,8 @@ export default async function TaskDetailPage({
     task.parent_task_id
       ? supabase.from("tasks").select("display_id, title").eq("id", task.parent_task_id).maybeSingle()
       : Promise.resolve({ data: null }),
-    task.tasklist_id
-      ? supabase.from("tasklists").select("milestone_id").eq("id", task.tasklist_id).maybeSingle()
+    task.deliverable_id
+      ? supabase.from("tasklists").select("milestone_id").eq("id", task.deliverable_id).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
 

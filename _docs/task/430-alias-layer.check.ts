@@ -92,10 +92,30 @@ for (const [f, needles] of WIRED) {
 for (const f of ["src/app/api/v2/projects/[projectId]/tasks/route.ts", "src/app/api/v2/tasks/[taskId]/route.ts", "src/app/api/v2/tasks/[taskId]/move/route.ts", "src/app/api/v2/tasks/[taskId]/subtasks/route.ts", "src/app/api/v2/tasklists/[tasklistId]/route.ts"]) {
   assert.ok(!/body\??\.(milestone_id|tasklist_id)|"(milestone_id|tasklist_id)" in body/.test(strip(read(f))), `${f}: no inline old-name body reads`);
 }
-// DB writes still use the CURRENT columns (the DB is unchanged until migration 248/249).
-assert.ok(/patch\.milestone_id = phase\.value/.test(read("src/lib/mcp/tools/update-task.ts")), "update_task still writes tasks.milestone_id");
-assert.ok(!/phase_id:/.test(strip(read("src/lib/mcp/tools/create-task.ts")).split("insert(")[1].split(".select")[0]), "create_task does not insert a phase_id column");
+// Task 430 C1: DB writes go to the NEW columns only (the 248 mirror fills the old ones) and selects ask for the new names (the helper emits the old ones).
+assert.ok(/patch\.phase_id = phase\.value/.test(read("src/lib/mcp/tools/update-task.ts")), "update_task writes tasks.phase_id");
+assert.ok(/phase_id: readPhaseId\(args\)\.value/.test(read("src/lib/mcp/tools/create-task.ts")), "create_task inserts tasks.phase_id");
+assert.ok(/patch\.phase_id = phase\.value/.test(read("src/lib/ai/ops-chat-tools.ts")) && /phase_id: readPhaseId\(/.test(read("src/lib/ai/ops-chat-tools.ts")), "ops-chat writes tasks.phase_id");
+for (const f of ["src/lib/mcp/tools/create-task.ts", "src/lib/mcp/tools/update-task.ts", "src/lib/ai/ops-chat-tools.ts"]) {
+  assert.ok(!/\.select\("[^"]*milestone_id/.test(read(f)), `${f}: selects the new column names only`);
+}
+for (const [f, needle] of [
+  ["src/app/api/v2/projects/[projectId]/tasks/route.ts", "phase_id: milestoneId,"],
+  ["src/app/api/v2/projects/[projectId]/tasks/route.ts", "deliverable_id: deliverable.value,"],
+  ["src/app/api/v2/tasks/[taskId]/subtasks/route.ts", "deliverable_id: deliverable.value || parent.deliverable_id"],
+  ["src/app/api/v2/tasks/[taskId]/route.ts", "patch.phase_id = phase.value"],
+  ["src/app/api/v2/tasklists/[tasklistId]/route.ts", 'update({ phase_id: milestoneId }).eq("deliverable_id", tasklistId)'],
+  ["src/app/api/v2/tasks/[taskId]/move/route.ts", "task.deliverable_id"],
+] as const) assert.ok(read(f).includes(needle), `${f}: ${needle}`);
+// The programme routes take the phase through the helper as well.
+for (const f of ["generic-deliverables", "generic-phase"]) assert.ok(read(`src/app/api/projects/[projectId]/programme/${f}/route.ts`).includes("readPhaseId(body)"), `programme/${f} accepts phase_id`);
 const docs = read("_docs/central-hub-mcp-tools.md");
 assert.ok(docs.includes("`phase_id`") && docs.includes("`milestone_id`") && docs.includes("task 430"), "MCP doc documents both names");
+
+// C1: rows that only carry the NEW names (code selects only those; also the state after 249) get the old names back.
+assert.deepEqual(withTaskAliases({ id: "t", phase_id: P1, deliverable_id: P2 }), { id: "t", phase_id: P1, deliverable_id: P2, milestone_id: P1, tasklist_id: P2 }, "new-only row: old names emitted");
+assert.deepEqual(withTaskAliases({ id: "t", phase_id: null }), { id: "t", phase_id: null, milestone_id: null }, "null phase under both names");
+assert.deepEqual(withTaskAliases({ id: "t", milestone_id: P1, phase_id: P2 }), { id: "t", milestone_id: P1, phase_id: P2 }, "a row with both keys is left alone");
+assert.deepEqual(withTaskAliases([{ phase_id: P1 }, { phase_id: null }]).map((r) => r.milestone_id), [P1, null], "arrays of new-only rows");
 
 console.log("430 alias layer: all checks passed");

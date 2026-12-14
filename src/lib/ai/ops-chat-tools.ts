@@ -172,11 +172,11 @@ export function buildOpsChatTools(ctx: {
             assignees: assignees ?? null,
             due_date: due_date ?? null,
             labels: labels ?? null,
-            milestone_id: readPhaseId({ milestone_id, phase_id }).value,
+            phase_id: readPhaseId({ milestone_id, phase_id }).value,
             position: Date.now(),
             created_by: userId,
           })
-          .select("id,title,status,priority,project_id,assignees,due_date,milestone_id")
+          .select("id,title,status,priority,project_id,assignees,due_date,phase_id")
           .single();
         if (error) return { error: error.message };
         return { created: withTaskAliases(data) };
@@ -229,13 +229,13 @@ export function buildOpsChatTools(ctx: {
         if (priority !== undefined) patch.priority = priority;
         if (labels !== undefined) patch.labels = labels.length > 0 ? labels : null;
         const phase = readPhaseId({ milestone_id, phase_id });
-        if (phase.has) patch.milestone_id = phase.value;
+        if (phase.has) patch.phase_id = phase.value;
 
         // Use supabase (RLS session client) — developers are constrained to their own assignees rows
         let q = supabase.from("tasks").update(patch).eq("id", task_id);
         if (role === "developer") q = q.contains("assignees", [userId]);
         const { data, error } = await q
-          .select("id,title,priority,status,due_date,labels,milestone_id")
+          .select("id,title,priority,status,due_date,labels,phase_id")
           .single();
         if (error) return { error: error.message };
         if (!data) return { error: "Task not found or access denied" };

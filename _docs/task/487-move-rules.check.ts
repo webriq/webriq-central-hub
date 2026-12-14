@@ -11,8 +11,8 @@ import { phaseNumber } from "../../src/app/(hub)/projects/_shared/_tasks/_tree-c
 
 const ms = (id: string, position: number | null) => ({ id, name: id, position, start_date: null, status: "active", due_date: null });
 const tl = (id: string, milestone_id: string | null, position: number | null, name = id) => ({ id, name, position, milestone_id, created_at: `2026-01-0${position ?? 9}` });
-const tk = (id: string, tasklist_id: string | null, parent: string | null, depth: number, position: number, status = "open"): TreeTask =>
-  ({ id, tasklist_id, parent_task_id: parent, depth, position, status });
+const tk = (id: string, deliverable_id: string | null, parent: string | null, depth: number, position: number, status = "open"): TreeTask =>
+  ({ id, deliverable_id, parent_task_id: parent, depth, position, status });
 
 // Phases P1, P2 (P2 sorts first by position). Lists: A,B in P1; C in P2; G (General) no phase.
 const milestones = [ms("P1", 2), ms("P2", 1)];

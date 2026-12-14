@@ -31,8 +31,8 @@ export type ChecklistTaskTarget = { projectId: string; phaseId: string; delivera
 export function checklistTaskRow(item: InternalDeliverableConfig, target: ChecklistTaskTarget, status: ChecklistStatus, now: string): TaskInsert {
   return {
     project_id: target.projectId,
-    milestone_id: target.phaseId,
-    tasklist_id: target.deliverableId,
+    phase_id: target.phaseId,
+    deliverable_id: target.deliverableId,
     title: item.name,
     description: item.description,
     position: target.position,

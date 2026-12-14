@@ -87,8 +87,8 @@ const TICKET_SORT_OPTIONS: { value: TicketSortValue; label: string; key: TicketS
 export type TaskDefaults = {
   status?: TaskStatus;
   // Task 487 — group "+ Add task" preselects its task list.
-  tasklist_id?: string;
-  milestone_id?: string | null;
+  deliverable_id?: string;
+  phase_id?: string | null;
   due_date?: string | null;
 };
 
@@ -321,7 +321,7 @@ export default function ProjectDetail({
 
   const removeMilestone = useCallback((id: string) => {
     setMilestones((prev) => prev.filter((m) => m.id !== id));
-    setTasks((prev) => prev.map((t) => (t.milestone_id === id ? { ...t, milestone_id: null } : t)));
+    setTasks((prev) => prev.map((t) => (t.phase_id === id ? { ...t, phase_id: null } : t)));
   }, []);
 
   // Task 209 — timer start/pause/resume/stop now goes through the hub-wide TimerContext
@@ -416,7 +416,7 @@ export default function ProjectDetail({
                   onUpdate={updateTask}
                   onBulkDelete={bulkDeleteTasks}
                   onAddSubtask={(t) => setSubtaskParent(t)}
-                  onAddTask={(tasklist_id) => setCreateDefaults({ tasklist_id, milestone_id: tasklists.find((l) => l.id === tasklist_id)?.milestone_id ?? null })}
+                  onAddTask={(tasklist_id) => setCreateDefaults({ deliverable_id: tasklist_id, phase_id: tasklists.find((l) => l.id === tasklist_id)?.milestone_id ?? null })}
                   expandRequest={expandRequest}
                   currentUserId={currentUserId}
                   currentUserRole={currentUserRole}

@@ -83,7 +83,7 @@ export function CreateTaskModal({
   const [description, setDescription] = useState(defaultDescription ?? "");
   const [status, setStatus] = useState<TaskStatus>(defaults.status ?? "open");
   const [priority, setPriority] = useState<TaskPriority>(parent?.priority ?? "normal");
-  const parentMilestoneId = parent?.milestone_id ?? defaults.milestone_id ?? "";
+  const parentMilestoneId = parent?.phase_id ?? defaults.phase_id ?? "";
   const maxDate = parent?.due_date ?? null;
   const [assignMilestone, setAssignMilestone] = useState<boolean>(!!parentMilestoneId);
   const [milestoneId, setMilestoneId] = useState<string>(parentMilestoneId);
@@ -93,7 +93,7 @@ export function CreateTaskModal({
   });
   const [dueValue, setDueValue] = useState<string>(() =>
     parent?.due_date ? `${parent.due_date}T${(parent.due_time ?? "19:00").slice(0, 5)}` : dueDefaultValue(defaults.due_date));
-  const [tasklistId, setTasklistId] = useState<string>(() => parent?.tasklist_id ?? defaults.tasklist_id ?? tasklists.find((tl) => tl.is_default)?.id ?? "");
+  const [tasklistId, setTasklistId] = useState<string>(() => parent?.deliverable_id ?? defaults.deliverable_id ?? tasklists.find((tl) => tl.is_default)?.id ?? "");
   const [creatingTasklist, setCreatingTasklist] = useState(false);
   const [newTasklistName, setNewTasklistName] = useState("");
   const [assignees, setAssignees] = useState<string[]>([]);
@@ -157,7 +157,7 @@ export function CreateTaskModal({
       if (dupe) errs.title = "A subtask with this title already exists under this parent task.";
     } else {
       const dupe = tasks.some(
-        (t) => (t.tasklist_id ?? "") === (tasklistId || "") && t.title.trim().toLowerCase() === trimmedTitle.toLowerCase()
+        (t) => (t.deliverable_id ?? "") === (tasklistId || "") && t.title.trim().toLowerCase() === trimmedTitle.toLowerCase()
       );
       if (dupe) errs.title = "A task with this title already exists in this task list.";
     }
@@ -221,8 +221,8 @@ export function CreateTaskModal({
         description: description.trim() || undefined,
         status,
         priority,
-        milestone_id: milestoneId || undefined,
-        tasklist_id: finalTasklistId || undefined,
+        phase_id: milestoneId || undefined,
+        deliverable_id: finalTasklistId || undefined,
         start_date: startDate,
         due_date: dueDate,
         start_time: startTime,

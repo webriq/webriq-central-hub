@@ -57,8 +57,8 @@ export function buildTaskCounts(tasks: Task[]) {
   };
   for (const t of tasks) {
     const done = t.status === "closed";
-    if (t.milestone_id) bump(milestoneCounts, t.milestone_id, done);
-    if (t.tasklist_id) bump(tasklistCounts, t.tasklist_id, done);
+    if (t.phase_id) bump(milestoneCounts, t.phase_id, done);
+    if (t.deliverable_id) bump(tasklistCounts, t.deliverable_id, done);
   }
   return { milestoneCounts, tasklistCounts };
 }

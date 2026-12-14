@@ -98,7 +98,7 @@ export default function GenericSwimlaneLane({
         {onDeliverableAdded && (
           <AddDeliverableButton<Tasklist>
             endpoint={`/api/projects/${projectId}/programme/generic-deliverables`}
-            target={{ milestone_id: milestone.id }}
+            target={{ phase_id: milestone.id }}
             phaseName={milestone.name}
             phaseChipClass={cn(visual.bg, visual.text)}
             phaseDayStart={milestone.day_start}

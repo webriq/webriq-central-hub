@@ -1,6 +1,7 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { readPhaseId } from "@/lib/tasks/work-breakdown-names";
 import { loadPermissions } from "@/lib/permissions/load";
 import { can } from "@/lib/permissions/can";
 import { adminClient } from "@/lib/supabase/admin";
@@ -29,9 +30,10 @@ export async function POST(
     }
 
     const body = await request.json().catch(() => ({}));
-    const milestoneId = typeof body?.milestone_id === "string" ? body.milestone_id : null;
+    const phaseArg = readPhaseId(body); // task 430: phase_id (wins) or its old name milestone_id
+    const milestoneId = typeof phaseArg.raw === "string" ? phaseArg.raw : null;
     const name = typeof body?.name === "string" ? body.name.trim() : "";
-    if (!milestoneId) return NextResponse.json({ error: "milestone_id is required" }, { status: 400 });
+    if (!milestoneId) return NextResponse.json({ error: "phase_id (or milestone_id) is required" }, { status: 400 });
     if (!name) return NextResponse.json({ error: "name is required" }, { status: 400 });
     if (name.length > MAX_DELIVERABLE_NAME_LENGTH) {
       return NextResponse.json({ error: `name must be ${MAX_DELIVERABLE_NAME_LENGTH} characters or fewer` }, { status: 400 });

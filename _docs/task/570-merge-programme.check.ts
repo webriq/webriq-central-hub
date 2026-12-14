@@ -10,7 +10,7 @@ const idx = (prefix: string, phases: number[], extra: { del: [number, string][] 
   deliverables: extra.del.map(([n, key]) => ({ id: `${prefix}D${n}${key}`, phase_id: `${prefix}P${n}`, deliverable_key: key, name: `Deliverable ${key}` })),
 });
 const empty = { tasks: [], tasklists: [], milestones: [], tickets: [], folders: [], files: [], logs: [], memberIds: [], noteCount: 0, runningTimers: [] };
-const t = (id: string, title: string, o: Partial<TaskRow> = {}): TaskRow => ({ id, title, status: "todo", parent_task_id: null, tasklist_id: null, milestone_id: null, kind: "task", checklist_key: null, ...o });
+const t = (id: string, title: string, o: Partial<TaskRow> = {}): TaskRow => ({ id, title, status: "todo", parent_task_id: null, deliverable_id: null, phase_id: null, kind: "task", checklist_key: null, ...o });
 
 // ── identity maps ──
 const sp = idx("s", [1, 2, 3, 6], { del: [[2, "a"], [2, "b"], [3, "a"], [6, "x"]] });
@@ -38,8 +38,8 @@ assert.equal(buildPlan(proj("S"), proj("T")).headsUp.length, 0, "neither: no war
 assert.equal(buildPlan(proj("S", sp), proj("T", tp)).blocked, false, "a programme never blocks a merge");
 
 // ── plan: programme deliverable names still key task-duplicate matching (they are not containers any more) ──
-const dupS: ProjectData = { ...proj("S", idx("s", [2], { del: [[2, "a"]] })), tasks: [t("s1", "Write copy", { tasklist_id: "sD2a" })] };
-const dupT: ProjectData = { ...proj("T", idx("t", [2], { del: [[2, "a"]] })), tasks: [t("t1", "Write copy", { tasklist_id: "tD2a" }), t("t2", "Write copy")] };
+const dupS: ProjectData = { ...proj("S", idx("s", [2], { del: [[2, "a"]] })), tasks: [t("s1", "Write copy", { deliverable_id: "sD2a" })] };
+const dupT: ProjectData = { ...proj("T", idx("t", [2], { del: [[2, "a"]] })), tasks: [t("t1", "Write copy", { deliverable_id: "tD2a" }), t("t2", "Write copy")] };
 const dupPlan = buildPlan(dupS, dupT);
 assert.equal(dupPlan.findings.find((f) => f.id === "task:s1")?.matchId, "t1", "matches the task in the same-named programme list, not the unlisted one");
 assert.ok(!dupPlan.findings.some((f) => f.entity === "tasklist" || f.entity === "milestone"), "programme rows never appear as tasklist/milestone findings");
@@ -62,12 +62,12 @@ async function run(src: ProjectData, tgt: ProjectData, decisions: Record<string,
 async function main() {
 const S: ProjectData = { ...proj("S", sp), milestones: [{ id: "sM", name: "Launch", status: "open" }], tasklists: [{ id: "sL", name: "Backlog" }],
   tasks: [
-    t("a", "linked ok", { tasklist_id: "sD2a", milestone_id: "sP2" }),
-    t("b", "no target deliverable", { tasklist_id: "sD2b", milestone_id: "sP2" }),
-    t("c", "phase missing on target", { tasklist_id: "sD6x", milestone_id: "sP6" }),
-    t("d", "plain", { tasklist_id: "sL", milestone_id: "sM" }),
-    t("e", "checklist, target has key", { kind: "checklist", checklist_key: "k1", milestone_id: "sP1" }),
-    t("f", "checklist, target lacks key", { kind: "checklist", checklist_key: "k2", milestone_id: "sP1" }),
+    t("a", "linked ok", { deliverable_id: "sD2a", phase_id: "sP2" }),
+    t("b", "no target deliverable", { deliverable_id: "sD2b", phase_id: "sP2" }),
+    t("c", "phase missing on target", { deliverable_id: "sD6x", phase_id: "sP6" }),
+    t("d", "plain", { deliverable_id: "sL", phase_id: "sM" }),
+    t("e", "checklist, target has key", { kind: "checklist", checklist_key: "k1", phase_id: "sP1" }),
+    t("f", "checklist, target lacks key", { kind: "checklist", checklist_key: "k2", phase_id: "sP1" }),
   ] };
 const T: ProjectData = { ...proj("T", tp), tasks: [t("tc", "chk", { kind: "checklist", checklist_key: "k1" })] };
 const { calls, ctx } = await run(S, T);
@@ -76,10 +76,10 @@ assert.ok(calls.every((c) => !c.vals.some((v) => programmeIds.has(v)) || c.table
 assert.ok(calls.filter((c) => c.table === "milestones" || c.table === "tasklists").every((c) => !c.vals.some((v) => programmeIds.has(v))));
 assert.ok(calls.every((c) => !Object.values(c.patch).some((v) => typeof v === "string" && /^s[PD]/.test(v))), "no moved task keeps a source programme container id");
 const upd = (id: string) => calls.find((c) => c.table === "tasks" && c.vals.includes(id))?.patch;
-assert.deepEqual(upd("a"), { project_id: "T", tasklist_id: "tD2a", milestone_id: "tP2" }, "a: re-pointed at the matching target phase + deliverable");
-assert.deepEqual(upd("b"), { project_id: "T", tasklist_id: null, milestone_id: "tP2" }, "b: deliverable unlinked, phase re-pointed");
-assert.deepEqual(upd("c"), { project_id: "T", tasklist_id: null, milestone_id: null }, "c: both unlinked");
-assert.deepEqual(upd("d"), { project_id: "T", tasklist_id: "sL", milestone_id: "sM" }, "d: ordinary containers move with their task (and are moved themselves)");
+assert.deepEqual(upd("a"), { project_id: "T", deliverable_id: "tD2a", phase_id: "tP2" }, "a: re-pointed at the matching target phase + deliverable");
+assert.deepEqual(upd("b"), { project_id: "T", deliverable_id: null, phase_id: "tP2" }, "b: deliverable unlinked, phase re-pointed");
+assert.deepEqual(upd("c"), { project_id: "T", deliverable_id: null, phase_id: null }, "c: both unlinked");
+assert.deepEqual(upd("d"), { project_id: "T", deliverable_id: "sL", phase_id: "sM" }, "d: ordinary containers move with their task (and are moved themselves)");
 assert.equal(upd("e"), undefined, "e: checklist stays on the source (target has the key)");
 assert.equal(upd("f"), undefined, "f: checklist stays on the source (target lacks the key) — never a dangling reference");
 assert.ok(ctx.tasksLeft.has("e") && ctx.tasksLeft.has("f"));

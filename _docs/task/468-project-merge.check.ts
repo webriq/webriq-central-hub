@@ -28,7 +28,7 @@ assert.equal(paths.get("2"), ":design/logos");
 
 // plan
 const empty = { tasks: [], tasklists: [], milestones: [], tickets: [], folders: [], files: [], logs: [], memberIds: [], noteCount: 0, runningTimers: [], hasProgramme: false };
-const t = (id: string, title: string, status = "todo", list: string | null = null) => ({ id, title, status, parent_task_id: null, tasklist_id: list, milestone_id: null, kind: "task", checklist_key: null });
+const t = (id: string, title: string, status = "todo", list: string | null = null) => ({ id, title, status, parent_task_id: null, deliverable_id: list, phase_id: null, kind: "task", checklist_key: null });
 const src: ProjectData = { ...empty, id: "S", name: "Src", customerId: "C1",
   tasks: [t("s1", "Fix login"), t("s2", "Unique"), { ...t("s3", "chk"), kind: "checklist", checklist_key: "k" }],
   tasklists: [{ id: "sl", name: "Sprint 1" }],

@@ -34,8 +34,8 @@ export async function runTasks(ctx: Ctx, listMap: Map<string, string | null>, ms
     fate.set(t.id, t.id);
     ctx.sum.moved++;
     // task 570: containers are never programme rows, so a programme container is re-pointed by identity (or unlinked), never left dangling
-    const tl = !t.tasklist_id ? null : listMap.has(t.tasklist_id) ? listMap.get(t.tasklist_id)! : programme.deliverable.has(t.tasklist_id) ? programme.deliverable.get(t.tasklist_id)! : t.tasklist_id;
-    const ms = !t.milestone_id ? null : msMap.has(t.milestone_id) ? msMap.get(t.milestone_id)! : programme.phase.has(t.milestone_id) ? programme.phase.get(t.milestone_id)! : t.milestone_id;
+    const tl = !t.deliverable_id ? null : listMap.has(t.deliverable_id) ? listMap.get(t.deliverable_id)! : programme.deliverable.has(t.deliverable_id) ? programme.deliverable.get(t.deliverable_id)! : t.deliverable_id;
+    const ms = !t.phase_id ? null : msMap.has(t.phase_id) ? msMap.get(t.phase_id)! : programme.phase.has(t.phase_id) ? programme.phase.get(t.phase_id)! : t.phase_id;
     const g = groups.get(`${tl}|${ms}`) ?? { tl, ms, ids: [] };
     g.ids.push(t.id);
     groups.set(`${tl}|${ms}`, g);
