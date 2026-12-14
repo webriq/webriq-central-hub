@@ -9,6 +9,7 @@ import { loadPermissions } from "@/lib/permissions/load";
 import { milestoneForTasklist } from "@/lib/tasks/phase-tasklist";
 import { loadTaskHours } from "@/lib/tasks/hours-totals";
 import { adminClient } from "@/lib/supabase/admin";
+import { readDeliverableId, readPhaseId, withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 
 // GET /api/v2/tasks/[taskId]/subtasks  — children of a task
 export async function GET(
@@ -157,16 +158,19 @@ export async function POST(
     .maybeSingle();
 
   // Task 547 — a subtask placed in a different list than its parent's takes that list's phase, not the parent's.
-  const milestoneId = body.milestone_id
-    || (body.tasklist_id && body.tasklist_id !== parent.tasklist_id
-      ? await milestoneForTasklist(supabase, parent.project_id, body.tasklist_id)
+  // Task 430 PR A: phase_id / deliverable_id are accepted next to milestone_id / tasklist_id (the new names win).
+  const phase = readPhaseId(body);
+  const deliverable = readDeliverableId(body);
+  const milestoneId = phase.value
+    || (deliverable.value && deliverable.value !== parent.tasklist_id
+      ? await milestoneForTasklist(supabase, parent.project_id, deliverable.value)
       : parent.milestone_id);
 
   const row = {
     project_id: parent.project_id,
     parent_task_id: taskId,
     milestone_id: milestoneId,
-    tasklist_id: body.tasklist_id || parent.tasklist_id,
+    tasklist_id: deliverable.value || parent.tasklist_id,
     title: body.title.trim(),
     description: body.description?.trim() || null,
     notes: body.notes?.trim() || null,
@@ -193,5 +197,5 @@ export async function POST(
   await Promise.all(assignees.map((id) => addProjectMember(parent.project_id, id, user.id)))
     .catch((err) => console.error("[api/v2/tasks/[id]/subtasks] project_members sync failed:", err));
   touchProject(parent.project_id);
-  return NextResponse.json(data, { status: 201 });
+  return NextResponse.json(withTaskAliases(data as NonNullable<typeof data>), { status: 201 });
 }

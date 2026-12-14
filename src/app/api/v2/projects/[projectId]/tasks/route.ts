@@ -4,6 +4,7 @@ import { addProjectMember } from "@/lib/programme/phase-membership";
 import { touchProject } from "@/lib/projects/touch-project";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
 import { milestoneForNewTask } from "@/lib/tasks/phase-tasklist";
+import { readDeliverableId, readPhaseId, withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_PRIORITY = ["low", "normal", "high", "critical"] as const;
@@ -41,7 +42,7 @@ export async function GET(
     all.push(...(data ?? []));
     if (!data || data.length < 1000) break;
   }
-  return NextResponse.json(all);
+  return NextResponse.json(withTaskAliases(all));
 }
 
 // POST /api/v2/projects/[projectId]/tasks  — create a task (PM/Admin via RLS)
@@ -76,8 +77,11 @@ export async function POST(
     return NextResponse.json({ error: "invalid priority" }, { status: 400 });
   }
 
-  // Task 547 — a list in a phase puts the task in that phase; an explicit milestone_id still wins.
-  const milestoneId = await milestoneForNewTask(supabase, project.id, body.milestone_id, body.tasklist_id);
+  // Task 547 — a list in a phase puts the task in that phase; an explicit phase (phase_id, or its old name milestone_id) still wins.
+  // Task 430 PR A: the new names (phase_id / deliverable_id) win over the old ones; the columns are still milestone_id / tasklist_id.
+  const phase = readPhaseId(body);
+  const deliverable = readDeliverableId(body);
+  const milestoneId = await milestoneForNewTask(supabase, project.id, phase.value, deliverable.value);
 
   const { data, error } = await supabase
     .from("tasks")
@@ -88,7 +92,7 @@ export async function POST(
       status: body.status || "backlog",
       priority: body.priority || "normal",
       milestone_id: milestoneId,
-      tasklist_id: body.tasklist_id || null,
+      tasklist_id: deliverable.value,
       start_date: body.start_date,
       due_date: body.due_date,
       start_time: body.start_time || null,
@@ -116,5 +120,5 @@ export async function POST(
   }
 
   touchProject(project.id);
-  return NextResponse.json(data, { status: 201 });
+  return NextResponse.json(withTaskAliases(data), { status: 201 });
 }

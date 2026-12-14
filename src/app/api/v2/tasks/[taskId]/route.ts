@@ -10,6 +10,7 @@ import { parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
 import { FOR_CLIENT_APPROVAL, parseAcceptance } from "@/lib/scorecard/acceptance";
 import { applyStatus } from "@/lib/scorecard/acceptance-rpc";
+import { readPhaseId, withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_PRIORITY = ["low", "normal", "high", "critical"] as const;
@@ -74,7 +75,8 @@ export async function PATCH(
   if (perm.canEditDetails) {
     if (typeof body.title === "string") patch.title = body.title.trim();
     if ("description" in body) patch.description = body.description?.trim?.() || null;
-    if ("milestone_id" in body) patch.milestone_id = body.milestone_id || null;
+    const phase = readPhaseId(body); // Task 430 PR A: phase_id (wins) or milestone_id
+    if (phase.has) patch.milestone_id = phase.value;
     // Task 338 — `start_date` and `estimate_hours` were already being sent by the Task Detail
     // page (`_task-detail.tsx`) but were silently dropped here (never mapped into `patch`),
     // so those edits no-op'd. Also surface `start_time` / `due_time` / `notes` (task 274's
@@ -149,7 +151,7 @@ export async function PATCH(
   }
   // Task 417 — a position-only PATCH is cosmetic board reordering, not work on the project.
   if (Object.keys(body).some((k) => k !== "position")) touchProject(existingTask.project_id);
-  return NextResponse.json(dueDateSaved ? { ...data, committed_date: await loadCommittedDate(supabase, "task", taskId) } : data);
+  return NextResponse.json(withTaskAliases(dueDateSaved ? { ...data, committed_date: await loadCommittedDate(supabase, "task", taskId) } : data));
 }
 
 // DELETE /api/v2/tasks/[taskId]  — delete (cascades subtasks). Task 509d: `tasks.delete` (defaults: pm all, developer

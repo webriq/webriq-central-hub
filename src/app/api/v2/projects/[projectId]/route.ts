@@ -4,6 +4,7 @@ import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
+import { withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 import type { Database } from "@/types/database";
 
 const VALID_STATUS = ["active", "on_hold", "completed", "archived"] as const;
@@ -52,7 +53,7 @@ export async function GET(
   return NextResponse.json({
     project: projectRes.data,
     milestones: milestonesRes.data ?? [],
-    tasks: tasksRes.data ?? [],
+    tasks: withTaskAliases(tasksRes.data ?? []),
   });
 }
 

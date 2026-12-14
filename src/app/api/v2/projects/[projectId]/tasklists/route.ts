@@ -3,6 +3,7 @@ import { hasPermission } from "@/lib/permissions/can";
 import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { withDeliverableAliases } from "@/lib/tasks/work-breakdown-names";
 
 // GET /api/v2/projects/[projectId]/tasklists — list a project's task lists (task 333's
 // "Create Task from a ticket thread" flow needs them for the New Task modal's Task List
@@ -26,7 +27,7 @@ export async function GET(
     .order("position", { ascending: true, nullsFirst: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json(data ?? []);
+  return NextResponse.json(withDeliverableAliases(data ?? []));
 }
 
 // POST /api/v2/projects/[projectId]/tasklists — create a tasklist (task 205's New Task modal
@@ -68,5 +69,5 @@ export async function POST(
     console.error("[api/v2/projects/[id]/tasklists] create failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
-  return NextResponse.json(data, { status: 201 });
+  return NextResponse.json(withDeliverableAliases(data), { status: 201 });
 }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import { runScopedTool } from "@/lib/mcp/run-tool";
+import { readPhaseId, withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 
 const TASK_STATUS = [
   "open",
@@ -24,7 +25,8 @@ export const createTaskInputSchema = {
   assignees: z.array(z.string().uuid()).optional().describe("Array of user IDs to assign"),
   due_date: z.string().optional().describe("Due date in YYYY-MM-DD format"),
   labels: z.array(z.string()).optional().describe("Labels/tags for the task"),
-  milestone_id: z.string().uuid().optional().describe("Optional milestone UUID"),
+  milestone_id: z.string().uuid().optional().describe("Optional phase UUID (old name of phase_id; phase_id wins if both are sent)"),
+  phase_id: z.string().uuid().optional().describe("Optional phase UUID"),
 };
 
 export async function createTask(
@@ -38,6 +40,7 @@ export async function createTask(
     due_date?: string;
     labels?: string[];
     milestone_id?: string;
+    phase_id?: string;
   },
   authInfo: AuthInfo | undefined
 ) {
@@ -53,16 +56,16 @@ export async function createTask(
         assignees: args.assignees ?? null,
         due_date: args.due_date ?? null,
         labels: args.labels ?? null,
-        milestone_id: args.milestone_id ?? null,
+        milestone_id: readPhaseId(args).value,
         position: Date.now(),
         created_by: userId,
       })
-      .select("id,title,status,priority,project_id,assignees,due_date")
+      .select("id,title,status,priority,project_id,assignees,due_date,milestone_id")
       .single();
     if (error) throw new Error(error.message);
 
     return {
-      content: [{ type: "text" as const, text: JSON.stringify({ created: data }, null, 2) }],
+      content: [{ type: "text" as const, text: JSON.stringify({ created: withTaskAliases(data) }, null, 2) }],
     };
   });
 }

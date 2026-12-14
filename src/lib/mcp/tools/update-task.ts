@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import type { Database } from "@/types/database";
 import { runScopedTool } from "@/lib/mcp/run-tool";
+import { readPhaseId, withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 import { DATE_CHANGE_REASONS, parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
 
@@ -16,7 +17,8 @@ export const updateTaskInputSchema = {
   date_change_reason: z.enum(DATE_CHANGE_REASONS).optional().describe("Why the due date moves: scope_change, client_delay or internal. Required (error date_change_required) when a later or cleared due date on a task with a baseline has no reason, once the Hub enforces it"),
   date_change_note: z.string().optional().describe("Optional note for the date change"),
   labels: z.array(z.string()).optional().describe("Replace labels array (pass [] to clear)"),
-  milestone_id: z.string().uuid().optional().describe("New milestone UUID (pass empty string to clear)"),
+  milestone_id: z.string().uuid().optional().describe("New phase UUID, old name of phase_id (phase_id wins if both are sent; pass empty string to clear)"),
+  phase_id: z.string().uuid().optional().describe("New phase UUID (pass empty string to clear)"),
 };
 
 export async function updateTask(
@@ -30,6 +32,7 @@ export async function updateTask(
     date_change_note?: string;
     labels?: string[];
     milestone_id?: string;
+    phase_id?: string;
   },
   authInfo: AuthInfo | undefined
 ) {
@@ -55,7 +58,8 @@ export async function updateTask(
     if (args.description !== undefined) patch.description = args.description.trim() || null;
     if (args.priority !== undefined) patch.priority = args.priority;
     if (args.labels !== undefined) patch.labels = args.labels.length > 0 ? args.labels : null;
-    if (args.milestone_id !== undefined) patch.milestone_id = args.milestone_id || null;
+    const phase = readPhaseId(args);
+    if (phase.has) patch.milestone_id = phase.value;
 
     const { data, error } = await client
       .from("tasks")
@@ -67,7 +71,7 @@ export async function updateTask(
     if (!data) throw new Error("Task not found or access denied");
 
     return {
-      content: [{ type: "text" as const, text: JSON.stringify({ updated: data, ...(committedDate !== undefined ? { committed_date: committedDate } : {}) }, null, 2) }],
+      content: [{ type: "text" as const, text: JSON.stringify({ updated: withTaskAliases(data), ...(committedDate !== undefined ? { committed_date: committedDate } : {}) }, null, 2) }],
     };
   });
 }

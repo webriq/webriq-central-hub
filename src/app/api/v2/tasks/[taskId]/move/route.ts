@@ -8,6 +8,7 @@ import { resolvePhaseTasklist } from "@/lib/tasks/phase-tasklist";
 import { hasPermission } from "@/lib/permissions/can";
 import type { Database } from "@/types/database";
 import { loadPermissions } from "@/lib/permissions/load";
+import { readDeliverableId, readPhaseId, withDeliverableAliases, withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 
 type Tasklist = Database["public"]["Tables"]["tasklists"]["Row"];
 
@@ -18,7 +19,7 @@ const idOrNull = (v: unknown): string | null | undefined =>
   v === null || v === undefined ? null : typeof v === "string" && UUID.test(v) ? v : undefined;
 
 // POST /api/v2/tasks/[taskId]/move — task 487. Moves a task and its subtree to another list / parent / slot.
-// Body: { tasklist_id, parent_task_id, before_id, after_id } (before/after = siblings right before/after the slot).
+// Body: { tasklist_id (or deliverable_id, task 430 PR A; the new name wins), parent_task_id, before_id, after_id } (before/after = siblings right before/after the slot).
 // Task 509d: `tasks.move` (getTaskEditPermission.canMove; defaults = the old edit tier) may move anywhere;
 // status-only assignees (tasks.assignee_status) may only reorder among siblings. The write runs through move_task (migration 184) with adminClient — a documented exception:
 // it rewrites a whole subtree the caller may not hold RLS update rights on, and the RPC is service-role-only.
@@ -31,14 +32,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tas
   const body = await req.json().catch(() => ({}));
   // Task 502 — `{ milestone_id }` instead of `tasklist_id` moves the task to the end of that phase's list
   // (created on demand) as a top-level task; null = the General list.
-  const byPhase = "milestone_id" in body && !("tasklist_id" in body);
-  const milestoneId = byPhase ? idOrNull(body.milestone_id) : null;
-  let tasklistId = byPhase ? null : idOrNull(body.tasklist_id);
+  // Task 430 PR A: `phase_id` / `deliverable_id` are accepted next to `milestone_id` / `tasklist_id` (the new names win).
+  const phaseArg = readPhaseId(body);
+  const deliverableArg = readDeliverableId(body);
+  const byPhase = phaseArg.has && !deliverableArg.has;
+  const milestoneId = byPhase ? idOrNull(phaseArg.raw) : null;
+  let tasklistId = byPhase ? null : idOrNull(deliverableArg.raw);
   const parentId = byPhase ? null : idOrNull(body.parent_task_id);
   const beforeId = byPhase ? null : idOrNull(body.before_id);
   const afterId = byPhase ? null : idOrNull(body.after_id);
   if (byPhase ? milestoneId === undefined : !tasklistId || parentId === undefined || beforeId === undefined || afterId === undefined) {
-    return NextResponse.json({ error: "Send tasklist_id (with parent_task_id, before_id, after_id as ids or null) or milestone_id (id or null)" }, { status: 400 });
+    return NextResponse.json({ error: "Send tasklist_id / deliverable_id (with parent_task_id, before_id, after_id as ids or null) or milestone_id / phase_id (id or null)" }, { status: 400 });
   }
 
   // Session read on purpose: a task the caller can't see (RLS, test data) 404s before any service-role write.
@@ -84,5 +88,5 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tas
   // Task 417 — a reorder is cosmetic; a new list/parent is real work on the project.
   if (!sameSlot) touchProject(task.project_id);
   // Phase moves answer with the created list too, so the client can add it to the tree.
-  return NextResponse.json(byPhase ? { tasks: data ?? [], tasklist: createdList } : data ?? []);
+  return NextResponse.json(byPhase ? { tasks: withTaskAliases(data ?? []), tasklist: createdList ? withDeliverableAliases(createdList) : null } : withTaskAliases(data ?? []));
 }
