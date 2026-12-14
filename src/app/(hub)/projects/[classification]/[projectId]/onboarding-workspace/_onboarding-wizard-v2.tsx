@@ -17,10 +17,11 @@ import { FilesTab } from "./_files-tab";
 import { AccessTab } from "./_access-tab";
 import { ChecklistTab } from "./_checklist-tab";
 import { buildWorkspaceQueryString, resolveFolderPath, folderNamePath } from "./_workspace-url-params";
+import { usePermissions } from "@/components/permissions-provider";
+import { can } from "@/lib/permissions/can";
 import { useProjectsBase } from "@/app/(hub)/projects/[classification]/[projectId]/_use-projects-base";
 
 const WIZARD_ROLES = ["admin", "super_admin", "marketing", "pm"];
-const WRITE_ROLES = ["admin", "super_admin", "marketing"];
 const PHASE1 = getPhaseByNumber(1);
 // Task 204 — same Phase 1 deliverable config the Checklist tab renders (_checklist-tab.tsx:9),
 // used here to gate the "Proceed to Phase 2" button on every deliverable being done.
@@ -143,11 +144,12 @@ export default function OnboardingWizardV2({
     window.history.replaceState(null, "", `${window.location.pathname}?${qs}`);
   }, [tab, openFolderId, folders, loading]);
 
-  const isPM = role === "pm";
-  const isWriteRole = !!role && WRITE_ROLES.includes(role);
-  const canEditFiles = (isWriteRole || isPM) && isPhaseActive;
-  const canEditBusinessInfo = isWriteRole && isPhaseActive;
-  const canEditChecklist = isWriteRole && isPhaseActive;
+  // Task 509e PR 2a: configurable keys (defaults = the old WRITE_ROLES / pm lists). Files follow the customer-assets key the files API enforces.
+  const perms = usePermissions(role);
+  const canEditFiles = can(perms, "customers.manage_assets") === "all" && isPhaseActive;
+  const canEditBusinessInfo = can(perms, "programme.edit_wizard_data") === "all" && isPhaseActive;
+  const canEditChecklist = can(perms, "programme.update_deliverables") === "all" && isPhaseActive;
+  const canCompletePhase = can(perms, "programme.complete_phase") === "all";
   // Task 204 — mirrors the Checklist tab's own status source: a deliverable's status is
   // auto-derived server-side from its internal checklist items (internal-deliverables/
   // [deliverableKey]/route.ts), so "every deliverable done" is exactly "checklist all checked".
@@ -389,7 +391,7 @@ export default function OnboardingWizardV2({
   const filesCount = assets.filter((a) => a.type === "file").length;
   const accessCount = assets.filter((a) => a.type === "credential" || a.type === "link").length;
 
-  const cta = allDeliverablesDone && isWriteRole && isPhaseActive && (
+  const cta = allDeliverablesDone && canCompletePhase && isPhaseActive && (
     <div className="flex flex-col items-end gap-1.5 shrink-0">
       <button
         type="button"

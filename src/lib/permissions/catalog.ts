@@ -155,6 +155,18 @@ export const PERMISSIONS = [
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
   { key: "programme.jump_phase", area: "Programme", label: "Jump a running programme to another phase (Timeline)",
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+  // Task 509e PR 2a — the programme write routes (src/app/api/projects/[projectId]/programme/**) and their Timeline / Wizard UI.
+  // Hub pages and API only: the database (RLS) still allows the old roles, so these are narrow-only (no ceiling, no rlsGated).
+  { key: "programme.add_deliverables", area: "Programme", label: "Add deliverables to a phase from the Timeline (Hub pages and API only)",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+  { key: "programme.update_deliverables", area: "Programme", label: "Update deliverable status, including the Wizard checklist (Hub pages and API only)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }) },
+  { key: "programme.reschedule", area: "Programme", label: "Move or resize deliverable dates on the Timeline (Hub pages and API only)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }) },
+  { key: "programme.complete_phase", area: "Programme", label: "Complete a programme phase from the Onboarding Wizard (Hub pages and API only)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }) },
+  { key: "programme.edit_wizard_data", area: "Programme", label: "Edit the Onboarding Wizard fields (kickoff contacts, business info, outcome) (Hub pages and API only)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }) },
 
   // ── MCP connector scopes (src/lib/mcp/scopes.ts) ──
   { key: "mcp.projects_read", area: "MCP connector", label: "View projects", scopes: ["all", "none"], defaults: only(MCP_DEV) },

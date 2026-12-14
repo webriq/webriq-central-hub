@@ -1,11 +1,11 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 import { adminClient } from "@/lib/supabase/admin";
 import { getProgrammePhase, upsertPhaseState } from "@/lib/programme/store";
 import { upsertPrimaryContact } from "@/lib/customers/primary-contact";
-
-const WRITE_ROLES = ["admin", "super_admin", "marketing"];
 
 // Debounced autosave for the onboarding wizard's Kickoff / Storage-KB free-text fields, keyed by
 // sub-phase (e.g. `{ kickoff: {...}, "storage-kb": {...} }`) and merged into the Phase 1 row's
@@ -23,7 +23,7 @@ export async function PATCH(
     const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
 
     const profile = await asTestRole(profileRow, user.id, { projectId: (await params).projectId }); // task 476
-    if (!profile?.role || !WRITE_ROLES.includes(profile.role)) {
+    if (!profile?.role || can(await loadPermissions(profile.role), "programme.edit_wizard_data") !== "all") {
       return NextResponse.json({ error: "Not permitted to update wizard data" }, { status: 403 });
     }
 
@@ -58,8 +58,8 @@ export async function PATCH(
 
     // Sync the Kickoff step's first (primary) contact into contacts.is_primary on every save
     // (task 129, retargeted to contacts by task 151) — non-fatal, the wizard-data save itself
-    // must not fail because of it. Uses adminClient: marketing (a valid WRITE_ROLES value
-    // above) isn't covered by contacts_pm_write RLS (admin|super_admin|pm only, migration 056).
+    // must not fail because of it. Uses adminClient: marketing (allowed by programme.edit_wizard_data
+    // by default) isn't covered by contacts_pm_write RLS (admin|super_admin|pm only, migration 056).
     if (subPhaseKey === "kickoff") {
       const primaryContact = (mergedSubPhase.contacts as { fullName?: string; email?: string; phone?: string }[] | undefined)?.[0];
       if (primaryContact?.email) {

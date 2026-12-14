@@ -21,6 +21,8 @@ import { marked } from "marked";
 import * as XLSX from "xlsx";
 import mammoth from "mammoth";
 import { cn } from "@/lib/utils";
+import { usePermissions } from "@/components/permissions-provider";
+import { can } from "@/lib/permissions/can";
 import { uploaderByLabel } from "@/lib/uploads/uploader-label";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { stepKeyToWizardParams } from "./_wizard-step-params";
@@ -775,9 +777,15 @@ export default function OnboardingWizard({
   // own) or complete Phase 1 — that stays marketing/admin/super_admin-only.
   // Task 160: the PM storage-kb carve-out only applies while Phase 1 is still the DB's active
   // phase — once jumped past, every step (including storage-kb) is read-only for every role.
-  const isPM = role === "pm";
-  const isStepReadOnly = (isPM && step.key !== "storage-kb") || !isPhaseActive;
-  const canEditChecklist = !isPM && isPhaseActive;
+  // Task 509e PR 2a: the role test is now three configurable keys (defaults: marketing only, so pm is read-only as before; hr, whom the
+  // API already refused, is now read-only here too). `isReadOnlyRole` = cannot fill the fields or the checklist.
+  const perms = usePermissions(role);
+  const canEditWizardData = can(perms, "programme.edit_wizard_data") === "all";
+  const canUpdateDeliverables = can(perms, "programme.update_deliverables") === "all";
+  const canCompletePhase = can(perms, "programme.complete_phase") === "all";
+  const isReadOnlyRole = !canEditWizardData || !canUpdateDeliverables;
+  const isStepReadOnly = (!canEditWizardData && step.key !== "storage-kb") || !isPhaseActive;
+  const canEditChecklist = canUpdateDeliverables && isPhaseActive;
 
   const doneCount = localDeliverables.filter((d) => d.status === "done").length;
 
@@ -1933,7 +1941,7 @@ export default function OnboardingWizard({
   const validateCurrentStepForAdvance = (): boolean => {
     // pm can't fill in any of these gated fields/checklists (read-only), so none of these
     // guards can ever be satisfied for that role — always clear to advance (task 146).
-    if (isPM) return true;
+    if (isReadOnlyRole) return true;
     let fieldMissing = false;
     if (step.key === "outcome-target" && !isOutcomeFilled) {
       setOutcomeFieldError(true);
@@ -2066,7 +2074,7 @@ export default function OnboardingWizard({
   // (read-only viewing, no data at risk) — never gated, can jump anywhere.
   const handleStepIndicatorClick = (i: number) => {
     if (i === stepIdx) return;
-    if (i < stepIdx || isPM) {
+    if (i < stepIdx || isReadOnlyRole) {
       setStepIdx(i);
       return;
     }
@@ -2858,7 +2866,7 @@ export default function OnboardingWizard({
           step panel above (they're not part of "Client call — sign-off", they're context about
           finishing the whole phase) and above the footer nav, as their own equal-width row
           instead of one long stacked banner. */}
-      {isLastStep && !isPM && isPhaseActive && (
+      {isLastStep && canCompletePhase && isPhaseActive && (
         <div className={cn("grid gap-4", doneCount < localDeliverables.length ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1")}>
           {doneCount < localDeliverables.length && (
             <div className={cn("rounded-2xl border p-4 flex flex-col gap-2", "border-[#FBE4B0] bg-[#FFFAF0]")}>
@@ -2886,7 +2894,7 @@ export default function OnboardingWizard({
       )}
 
       <div className={cn(cardCls, "p-4")}>
-        {isLastStep && !isPM && isPhaseActive && completeError && <p className="text-[12px] text-[#C0392B] mb-3">{completeError}</p>}
+        {isLastStep && canCompletePhase && isPhaseActive && completeError && <p className="text-[12px] text-[#C0392B] mb-3">{completeError}</p>}
         <div className="flex items-center justify-between">
           <button
             onClick={() => (stepIdx === 0 ? onBack() : setStepIdx((s) => s - 1))}
@@ -2903,13 +2911,13 @@ export default function OnboardingWizard({
             <button onClick={handleContinueClick} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-white bg-[#007BFF] rounded-full px-4 py-2 hover:bg-[#0063D6] transition-colors border-none cursor-pointer focus-visible:outline-2 focus-visible:outline-[#007BFF] focus-visible:outline-offset-2">
               Continue <ArrowRight size={14} />
             </button>
-          ) : isPM || !isPhaseActive ? (
+          ) : !canCompletePhase || !isPhaseActive ? (
             // pm can view every step but never completes Phase 1 — that's Marketing/Admin/
             // Super Admin's call, gated server-side too (complete-phase route, task 146).
             // Task 160: an inactive (jumped-past) phase can't be marked complete either, for
             // any role — there's nothing left to "complete" once the jump moved past it.
             <span className={cn("text-[12px]", textMuted)}>
-              {isPM ? "Only Marketing/Admin can complete Phase 1" : "Phase 1 is no longer active"}
+              {!canCompletePhase ? "Only Marketing/Admin can complete Phase 1" : "Phase 1 is no longer active"}
             </span>
           ) : (
             // CTA — v2.0 orange, one per screen (task 171, Requirement E). Flat fill, no

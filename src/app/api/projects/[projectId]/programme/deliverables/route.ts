@@ -1,6 +1,8 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 import { adminClient } from "@/lib/supabase/admin";
 import { asDisplayDay, displayDayToYmd } from "@/lib/programme/calendar";
 import { getProgrammePhase } from "@/lib/programme/store";
@@ -10,8 +12,7 @@ import {
 
 // Task 433 — add a deliverable to a phase of an already-started programme. pm is allowed here, but project_deliverables' RLS only lets
 // admin/super_admin/marketing write `source = 'programme'` rows (migration 160), so after the session + role check the insert goes
-// through adminClient (insert-only; the existing status/schedule PATCH routes keep their narrower role list on purpose).
-const WRITE_ROLES = ["admin", "super_admin", "marketing", "pm"];
+// through adminClient (insert-only; the existing status/schedule PATCH routes keep their narrower keys (update_deliverables, reschedule) on purpose).
 
 export async function POST(
   request: NextRequest,
@@ -25,7 +26,7 @@ export async function POST(
     const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
 
     const profile = await asTestRole(profileRow, user.id, { projectId: (await params).projectId }); // task 476
-    if (!profile?.role || !WRITE_ROLES.includes(profile.role)) {
+    if (!profile?.role || can(await loadPermissions(profile.role), "programme.add_deliverables") !== "all") {
       return NextResponse.json({ error: "Not permitted to add programme deliverables" }, { status: 403 });
     }
 
