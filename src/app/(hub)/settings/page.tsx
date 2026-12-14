@@ -16,6 +16,8 @@ import { RolePermissions, type GridValues, type HistoryEntry } from "./_role-per
 import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/lib/permissions/load";
 import type { Scope } from "@/lib/permissions/catalog";
 import { DeskTriage } from "./_desk-triage";
+import { TicketCheckSettings } from "./_ticket-check";
+import { parseSettingsRow as parseTicketCheck, SETTINGS_COLS as TICKET_CHECK_COLS, type TicketCheckSettings as TicketCheckValue } from "@/lib/desk/ticket-check";
 import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseThreshold, type TriageMode } from "@/lib/desk/triage";
 import { resolveSection, SECTION_DESCRIPTION, visibleSections, type SectionKey } from "./_sections";
 import { SettingsNav } from "./_settings-nav";
@@ -85,6 +87,10 @@ async function ActiveSection({ section, isAdmin, migrated }: { section: SectionK
     case "desk-triage": {
       const triage = await loadDeskTriage();
       return <DeskTriage initial={triage.settings} migrated={triage.migrated} missingText="Migration 235 (email triage) is not applied yet." />;
+    }
+    case "ticket-check": {
+      const check = await loadTicketCheck();
+      return <TicketCheckSettings initial={check.settings} people={check.people} migrated={check.migrated} missingText="Needs migration 245 (ticket check)." />;
     }
     case "stackshift":
       return <StackShiftTools />;
@@ -233,4 +239,28 @@ async function loadDeskTriage(): Promise<{ settings: { mode: TriageMode; thresho
     return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD }, migrated: false };
   }
   return { settings: { mode: parseMode(data?.mode), threshold: parseThreshold(data?.nonticket_threshold) }, migrated: true };
+}
+
+// Task 625 — Ticket check settings (admins only). Session client: ticket_check_settings is readable by admins (migration 245 RLS). Before 245 the
+// section shows "Needs migration 245" with every control disabled. People for the Share Picker: every non-client profile (adminClient: profiles RLS
+// limits other staff's rows; id, name, role, avatar only), with PMs and admins carrying this section's own role values.
+const TICKET_CHECK_ROLE: Record<string, { role: string; label: string }> = {
+  pm: { role: "all_pm", label: "PM" }, developer: { role: "developer", label: "Developer" }, admin: { role: "admins", label: "Admin" },
+  super_admin: { role: "admins", label: "Super Admin" }, hr: { role: "hr", label: "HR" }, marketing: { role: "marketing", label: "Marketing" },
+};
+async function loadTicketCheck(): Promise<{ settings: TicketCheckValue; people: SharePerson[]; migrated: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("ticket_check_settings").select(TICKET_CHECK_COLS).maybeSingle();
+  if (error) {
+    if (!["42P01", "42703", "PGRST205", "PGRST204"].includes(error.code)) console.warn("[settings] ticket check read failed:", error.message);
+    return { settings: parseTicketCheck(null), people: [], migrated: false };
+  }
+  const { data: profiles } = await adminClient.from("profiles").select("id, full_name, role, avatar_url").neq("role", "client").order("full_name");
+  return {
+    settings: parseTicketCheck(data as Record<string, unknown> | null),
+    migrated: true,
+    people: (profiles ?? []).map((p) => ({
+      id: p.id, name: p.full_name ?? "Unnamed user", role: TICKET_CHECK_ROLE[p.role]?.role ?? p.role, roleLabel: TICKET_CHECK_ROLE[p.role]?.label ?? p.role, avatarUrl: p.avatar_url,
+    })),
+  };
 }

@@ -168,6 +168,7 @@ assert.ok(!listView.includes("ARRANGERS") && listView.includes('"projects.manage
 assert.ok(/canArrange\.group : canArrange\.phase/.test(read("src/app/(hub)/projects/_shared/_tasks/_use-list-dnd.ts")), "drag validity uses the per-kind key");
 const settings = read("src/app/(hub)/settings/_role-permissions.tsx");
 assert.ok(settings.includes("214 tasks and time logs"), "Settings note names migration 214");
-assert.ok(read("src/app/(hub)/settings/page.tsx").includes("tasks: false"), "Settings page default probe includes tasks");
+// Task 616 moved the Settings probe: page.tsx no longer holds a `tasks: false` default, the role-permissions section calls rlsConvertedAreas() (which includes tasks, asserted on load.ts).
+assert.ok(read("src/app/(hub)/settings/page.tsx").includes("rlsConvertedAreas()"), "Settings role-permissions section probes the RLS areas via rlsConvertedAreas()");
 
 console.log(`509d tasks permissions: all checks passed (${cells} equivalence cells, ${seeded.length} seed rows)`);

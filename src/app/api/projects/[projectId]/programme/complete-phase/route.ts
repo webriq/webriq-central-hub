@@ -1,6 +1,8 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 import { adminClient } from "@/lib/supabase/admin";
 import { sendCliqNotification } from "@/lib/zoho";
 import { notifyProjectMembers } from "@/lib/notifications";
@@ -9,7 +11,6 @@ import { toWire } from "@/lib/programme/view-model";
 import { inProgrammeOrder, isPermanentlySkipped } from "@/lib/programme/programme-status";
 import { projectResolverHref } from "@/app/(hub)/projects/_classification-tabs";
 
-const WRITE_ROLES = ["admin", "super_admin", "marketing"];
 
 // Explicit "Complete Phase N & notify [next owner]" action — e.g. the onboarding wizard's
 // Sign-off step. On Phase 1 completion this also sets `projects.onboarding_visible_at`,
@@ -27,7 +28,7 @@ export async function POST(
     const { data: profileRow } = await supabase.from("profiles").select("role, full_name").eq("id", user.id).maybeSingle()
 
     const profile = await asTestRole(profileRow, user.id, { projectId: (await params).projectId }); // task 476
-    if (!profile?.role || !WRITE_ROLES.includes(profile.role)) {
+    if (!profile?.role || can(await loadPermissions(profile.role), "programme.complete_phase") !== "all") {
       return NextResponse.json({ error: "Not permitted to complete a programme phase" }, { status: 403 });
     }
     const actorName = profile.full_name ?? "Someone";

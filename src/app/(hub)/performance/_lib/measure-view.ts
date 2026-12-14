@@ -18,8 +18,6 @@ export type MeasureResponse = {
   can_override?: boolean;
 };
 
-export const TYPE_LABEL: Record<MeasureItemRow["type"], string> = { task: "Task", deliverable: "Deliverable", ticket: "Ticket" };
-
 export type PillTone = "good" | "bad" | "neutral";
 export type Pill = { text: string; tone: PillTone; excusedBy: number | null };
 

@@ -10,6 +10,7 @@ import { DATE_CHANGE_REASONS, parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate } from "@/lib/scorecard/set-due-date";
 import { ACCEPTANCE_OUTCOMES, FOR_CLIENT_APPROVAL, RETURN_REASONS, parseAcceptance } from "@/lib/scorecard/acceptance";
 import { applyStatus } from "@/lib/scorecard/acceptance-rpc";
+import { readPhaseId, withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -104,7 +105,7 @@ export function buildOpsChatTools(ctx: {
         const { data, error } = await q.select("id,title,status").single();
         if (error) return { error: error.message };
         if (!data) return { error: "Task not found or access denied" };
-        return { updated: data };
+        return { updated: withTaskAliases(data) };
       },
     }),
 
@@ -153,9 +154,10 @@ export function buildOpsChatTools(ctx: {
         assignees: z.array(z.string().uuid()).optional().describe("Array of user IDs to assign"),
         due_date: z.string().optional().describe("Due date in YYYY-MM-DD format"),
         labels: z.array(z.string()).optional().describe("Labels/tags for the task"),
-        milestone_id: z.string().uuid().optional().describe("Optional milestone UUID"),
+        milestone_id: z.string().uuid().optional().describe("Optional phase UUID (old name of phase_id; phase_id wins if both are sent)"),
+        phase_id: z.string().uuid().optional().describe("Optional phase UUID"),
       }),
-      execute: async ({ project_id, title, description, status, priority, assignees, due_date, labels, milestone_id }) => {
+      execute: async ({ project_id, title, description, status, priority, assignees, due_date, labels, milestone_id, phase_id }) => {
         if (!staff) {
           return { error: "Access denied — task creation is restricted to staff roles" };
         }
@@ -170,20 +172,20 @@ export function buildOpsChatTools(ctx: {
             assignees: assignees ?? null,
             due_date: due_date ?? null,
             labels: labels ?? null,
-            milestone_id: milestone_id ?? null,
+            milestone_id: readPhaseId({ milestone_id, phase_id }).value,
             position: Date.now(),
             created_by: userId,
           })
-          .select("id,title,status,priority,project_id,assignees,due_date")
+          .select("id,title,status,priority,project_id,assignees,due_date,milestone_id")
           .single();
         if (error) return { error: error.message };
-        return { created: data };
+        return { created: withTaskAliases(data) };
       },
     }),
 
     update_task: tool({
       description:
-        "Update task details — title, description, priority, labels, due date, or milestone. " +
+        "Update task details — title, description, priority, labels, due date, or phase (milestone_id or phase_id). " +
         "Does NOT change status (use update_task_status for that). " +
         "Developers can only update tasks assigned to them; staff can update any task.",
       inputSchema: z.object({
@@ -198,9 +200,10 @@ export function buildOpsChatTools(ctx: {
         date_change_reason: z.enum(DATE_CHANGE_REASONS).optional().describe("Why the due date moves: scope_change, client_delay or internal (ask the user when a baselined task's date moves later or is cleared)"),
         date_change_note: z.string().optional().describe("Optional note for the date change"),
         labels: z.array(z.string()).optional().describe("Replace labels array (pass [] to clear)"),
-        milestone_id: z.string().uuid().optional().describe("New milestone UUID (pass empty string to clear)"),
+        milestone_id: z.string().uuid().optional().describe("New phase UUID, old name of phase_id (phase_id wins if both are sent; pass empty string to clear)"),
+        phase_id: z.string().uuid().optional().describe("New phase UUID (pass empty string to clear)"),
       }),
-      execute: async ({ task_id, title, description, priority, due_date, date_change_reason, date_change_note, labels, milestone_id }) => {
+      execute: async ({ task_id, title, description, priority, due_date, date_change_reason, date_change_note, labels, milestone_id, phase_id }) => {
         // Task 512 — the due date goes through set_due_date() (date + reason in one transaction, logged in deadline_changes).
         if (due_date !== undefined) {
           if (role === "developer") {
@@ -225,7 +228,8 @@ export function buildOpsChatTools(ctx: {
         if (description !== undefined) patch.description = description.trim() || null;
         if (priority !== undefined) patch.priority = priority;
         if (labels !== undefined) patch.labels = labels.length > 0 ? labels : null;
-        if (milestone_id !== undefined) patch.milestone_id = milestone_id || null;
+        const phase = readPhaseId({ milestone_id, phase_id });
+        if (phase.has) patch.milestone_id = phase.value;
 
         // Use supabase (RLS session client) — developers are constrained to their own assignees rows
         let q = supabase.from("tasks").update(patch).eq("id", task_id);

@@ -5,9 +5,10 @@ import { hasPermission } from "@/lib/permissions/can";
 import { loadPermissions } from "@/lib/permissions/load";
 import { touchProject } from "@/lib/projects/touch-project";
 import { adminClient } from "@/lib/supabase/admin";
+import { readPhaseId, withDeliverableAliases } from "@/lib/tasks/work-breakdown-names";
 
 // PATCH /api/v2/tasklists/[tasklistId] — task 487: reorder a task list and/or move it to another phase.
-// Body: { position?: number, milestone_id?: string | null }. `projects.manage_tasklists` (RLS: project_deliverables_write).
+// Body: { position?: number, milestone_id?: string | null } (task 430 PR A: `phase_id` is accepted too and wins). `projects.manage_tasklists` (RLS: project_deliverables_write).
 // A phase change also moves the list's tasks' milestone_id, keeping the "task inherits its list's phase" invariant.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ tasklistId: string }> }) {
   const { tasklistId } = await params;
@@ -17,10 +18,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
 
   const body = await req.json().catch(() => ({}));
   const hasPosition = typeof body.position === "number" && Number.isFinite(body.position);
-  const hasMilestone = "milestone_id" in body;
-  if (!hasPosition && !hasMilestone) return NextResponse.json({ error: "position or milestone_id is required" }, { status: 400 });
-  if (hasMilestone && body.milestone_id !== null && typeof body.milestone_id !== "string") {
-    return NextResponse.json({ error: "milestone_id must be an id or null" }, { status: 400 });
+  const phaseArg = readPhaseId(body);
+  const hasMilestone = phaseArg.has;
+  if (!hasPosition && !hasMilestone) return NextResponse.json({ error: "position or milestone_id (phase_id) is required" }, { status: 400 });
+  if (hasMilestone && phaseArg.raw !== null && typeof phaseArg.raw !== "string") {
+    return NextResponse.json({ error: "milestone_id (phase_id) must be an id or null" }, { status: 400 });
   }
 
   const [{ data: list }, { data: profileRow }] = await Promise.all([
@@ -33,7 +35,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
     return NextResponse.json({ error: "Not permitted to rearrange task lists" }, { status: 403 });
   }
 
-  const milestoneId: string | null = hasMilestone ? body.milestone_id : list.milestone_id;
+  const milestoneId: string | null = hasMilestone ? (phaseArg.raw as string | null) : list.milestone_id;
   if (hasMilestone && milestoneId) {
     const { data: m } = await supabase.from("milestones").select("project_id").eq("id", milestoneId).maybeSingle();
     if (m?.project_id !== list.project_id) return NextResponse.json({ error: "Phase is not in this project" }, { status: 400 });
@@ -59,5 +61,5 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
     if (taskErr) console.error("[api/v2/tasklists/[id]] task phase sync failed:", taskErr.message);
     touchProject(list.project_id);
   }
-  return NextResponse.json(data);
+  return NextResponse.json(withDeliverableAliases(data));
 }

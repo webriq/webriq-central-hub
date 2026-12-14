@@ -1,12 +1,13 @@
 import { asTestRole } from "@/lib/test-data";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { loadPermissions } from "@/lib/permissions/load";
+import { can } from "@/lib/permissions/can";
 import { asDisplayDay, displayDayToYmd } from "@/lib/programme/calendar";
 import { getProgrammeDeliverable, getProgrammePhase, saveDeliverableSchedule } from "@/lib/programme/store";
 import { parseDateChange } from "@/lib/scorecard/deadline";
 import { loadCommittedDate } from "@/lib/scorecard/set-due-date";
 
-const WRITE_ROLES = ["admin", "super_admin", "marketing"];
 
 export async function PATCH(
   request: NextRequest,
@@ -20,7 +21,7 @@ export async function PATCH(
     const { data: profileRow } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
 
     const profile = await asTestRole(profileRow, user.id, { projectId: (await params).projectId }); // task 476
-    if (!profile?.role || !WRITE_ROLES.includes(profile.role)) {
+    if (!profile?.role || can(await loadPermissions(profile.role), "programme.reschedule") !== "all") {
       return NextResponse.json({ error: "Not permitted to update programme deliverables" }, { status: 403 });
     }
 

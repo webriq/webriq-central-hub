@@ -228,11 +228,10 @@ export default function OnboardingDetail({
   const canStartProgramme = can(perms, "programme.start") === "all";
   const canJumpToPhase = can(perms, "programme.jump_phase") === "all";
   const canOpenWizard = role !== "developer";
-  // Task 148: schedule drag-resize/move follows customer_deliverables' own write RLS
-  // (migration 070/071) — admin/super_admin/marketing only, independent of the programme.start / programme.jump_phase permissions.
-  const canEditSchedule = role === "admin" || role === "super_admin" || role === "marketing";
-  // Task 433: adding a programme deliverable also allows pm (the API inserts with adminClient — see its route comment).
-  const canAddDeliverable = canEditSchedule || role === "pm";
+  // Task 509e PR 2a: schedule drag-resize/move (`programme.reschedule`, default admin/super_admin/marketing) and adding a deliverable
+  // (`programme.add_deliverables`, default + pm; the API inserts with adminClient) are configurable keys, independent of programme.start / jump_phase.
+  const canEditSchedule = can(perms, "programme.reschedule") === "all";
+  const canAddDeliverable = can(perms, "programme.add_deliverables") === "all";
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

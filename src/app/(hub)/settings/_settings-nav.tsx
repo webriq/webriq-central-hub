@@ -1,12 +1,12 @@
 // Task 616 — the Settings sidebar (md and up: a sticky list; phones: a scrollable row of pills). Links only, so the URL holds the section
 // and back/forward and reload keep it. Server Component (no state).
 import Link from "next/link";
-import { FlaskConical, KeyRound, BellRing, FolderCheck, Sparkles, Cable, type LucideIcon } from "lucide-react";
+import { FlaskConical, KeyRound, BellRing, FolderCheck, Sparkles, ClipboardCheck, Cable, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { sectionHref, type SectionKey, type SettingsSection } from "./_sections";
 
 const ICON: Record<SectionKey, LucideIcon> = {
-  "test-data": FlaskConical, permissions: KeyRound, escalation: BellRing, projects: FolderCheck, "desk-triage": Sparkles, stackshift: Cable,
+  "test-data": FlaskConical, permissions: KeyRound, escalation: BellRing, projects: FolderCheck, "desk-triage": Sparkles, "ticket-check": ClipboardCheck, stackshift: Cable,
 };
 
 export function SettingsNav({ sections, active }: { sections: readonly SettingsSection[]; active: SectionKey }) {

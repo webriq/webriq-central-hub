@@ -5014,6 +5014,22 @@ export interface Database {
         Update: { id?: boolean; mode?: "off" | "dry_run" | "live"; nonticket_threshold?: number; updated_by?: string | null; updated_at?: string; last_digest_at?: string | null };
         Relationships: [];
       };
+      // Task 625 (migration 245): the Desk › Tickets daily check settings (singleton).
+      ticket_check_settings: {
+        Row: {
+          id: boolean; enabled: boolean; run_days: "weekdays" | "daily"; stale_days: number; on_hold_days: number; checks: Json; ai_suggestions: boolean;
+          recipient_roles: string[]; recipient_profile_ids: string[]; last_run_at: string | null; updated_by: string | null; updated_at: string;
+        };
+        Insert: {
+          id?: boolean; enabled?: boolean; run_days?: "weekdays" | "daily"; stale_days?: number; on_hold_days?: number; checks?: Json; ai_suggestions?: boolean;
+          recipient_roles?: string[]; recipient_profile_ids?: string[]; last_run_at?: string | null; updated_by?: string | null; updated_at?: string;
+        };
+        Update: {
+          id?: boolean; enabled?: boolean; run_days?: "weekdays" | "daily"; stale_days?: number; on_hold_days?: number; checks?: Json; ai_suggestions?: boolean;
+          recipient_roles?: string[]; recipient_profile_ids?: string[]; last_run_at?: string | null; updated_by?: string | null; updated_at?: string;
+        };
+        Relationships: [];
+      };
       inbox_triage: {
         Row: {
           inbox_id: string; ticket: "TICKET" | "NON_TICKET"; reason: string | null; severity: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;

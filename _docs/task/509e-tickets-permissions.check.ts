@@ -123,7 +123,8 @@ const page = read("src/app/(hub)/desk/tickets/page.tsx");
 assert.ok(page.includes("loadTicketHours(") && !/from\("time_logs"\)/.test(page), "desk/tickets page totals go through loadTicketHours");
 const load = read("src/lib/permissions/load.ts");
 assert.ok(load.includes('rlsConverted("tickets"') && load.includes("tickets: 0"), "load.ts probes tickets");
-assert.ok(read("src/app/(hub)/settings/page.tsx").includes("tickets: false"), "settings default probe has tickets");
+// Task 616 moved the Settings probe: page.tsx no longer holds a `tickets: false` default, the role-permissions section calls rlsConvertedAreas() (which includes tickets, asserted on load.ts).
+assert.ok(read("src/app/(hub)/settings/page.tsx").includes("rlsConvertedAreas()"), "Settings role-permissions section probes the RLS areas via rlsConvertedAreas()");
 assert.ok(read("src/lib/permissions/catalog.ts").includes('"projects" | "customers" | "desk" | "tasks" | "tickets"'), "RlsArea includes tickets");
 
 console.log(`509e tickets permissions: all checks passed (${cells} equivalence cells, ${seeded.length} seed rows)`);

@@ -16,8 +16,8 @@ export type Scope = (typeof SCOPES)[number];
 export type PermissionParams = { statuses: string[] };
 
 /** Areas whose RLS moved onto `my_permission()`, each with a marker function (`<area>_rls_converted()`) and its migration. */
-export type RlsArea = "projects" | "customers" | "desk" | "tasks" | "tickets";
-export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 211, tasks: 214, tickets: 216 };
+export type RlsArea = "projects" | "customers" | "desk" | "tasks" | "tickets" | "programme";
+export const RLS_MIGRATION: Record<RlsArea, number> = { projects: 201, customers: 203, desk: 211, tasks: 214, tickets: 216, programme: 251 };
 
 export type PermissionDef = {
   key: string;
@@ -155,6 +155,20 @@ export const PERMISSIONS = [
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
   { key: "programme.jump_phase", area: "Programme", label: "Jump a running programme to another phase (Timeline)",
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+  // Task 509e PR 2a/2b — the programme write routes (src/app/api/projects/[projectId]/programme/**) and their Timeline / Wizard UI.
+  // add_deliverables is Hub pages and API only (its routes write with adminClient; no RLS follows it). The other four are also enforced by
+  // the database (migration 251: policies + column guards) once 251 is applied; until then the old role list still applies there.
+  // No ceilings: every key is narrow-only until a ceiling is chosen (the column guards in 251 make a ceiling safe to add later).
+  { key: "programme.add_deliverables", area: "Programme", label: "Add deliverables to a phase from the Timeline (Hub pages and API only)",
+    scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }) },
+  { key: "programme.update_deliverables", area: "Programme", label: "Update deliverable status, including the Wizard checklist (database enforced once migration 251 is applied)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }), rlsGated: "programme" },
+  { key: "programme.reschedule", area: "Programme", label: "Move or resize deliverable dates on the Timeline (database enforced once migration 251 is applied)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }), rlsGated: "programme" },
+  { key: "programme.complete_phase", area: "Programme", label: "Complete a programme phase from the Onboarding Wizard (database enforced once migration 251 is applied)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }), rlsGated: "programme" },
+  { key: "programme.edit_wizard_data", area: "Programme", label: "Edit the Onboarding Wizard fields (kickoff contacts, business info, outcome) (database enforced once migration 251 is applied)",
+    scopes: ["all", "none"], defaults: only({ marketing: "all" }), rlsGated: "programme" },
 
   // ── MCP connector scopes (src/lib/mcp/scopes.ts) ──
   { key: "mcp.projects_read", area: "MCP connector", label: "View projects", scopes: ["all", "none"], defaults: only(MCP_DEV) },
