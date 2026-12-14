@@ -82,7 +82,7 @@ export function ProductsChips({ activeTab, totals, risk }: Props) {
   const pathname = usePathname();
   const onStatusReport = pathname.endsWith("/status-report");
   return (
-    <nav aria-label="Product classifications" className="flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
+    <nav aria-label="Product classifications" className="relative flex gap-2 overflow-x-auto px-4 pt-3 pb-1">
       {CLASSIFICATION_TABS.map((tab) => {
         const href = onStatusReport ? classificationStatusReportHref(tab.id) : classificationTabHref(tab.id);
         return (
