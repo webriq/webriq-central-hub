@@ -5,6 +5,7 @@ import { readPhaseId } from "@/lib/tasks/work-breakdown-names";
 import { adminClient } from "@/lib/supabase/admin";
 import { loadPermissions } from "@/lib/permissions/load";
 import { can } from "@/lib/permissions/can";
+import { MILESTONE_COLS, visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 // Task 252 — generic-engine (Access/Access Plus/FlowForge/StackShift II without the
 // customer_phases opt-in) counterpart to StackShift I's PATCH .../programme/phase: "Jump to
@@ -58,10 +59,10 @@ export async function PATCH(
       return NextResponse.json({ error: "This project uses the StackShift I programme engine — use the phase route instead" }, { status: 400 });
     }
 
-    const { data: milestones, error: milestonesError } = await supabase
-      .from("milestones")
+    const { data: milestones, error: milestonesError } = await visiblePhases(supabase
+      .from("project_phases")
       .select("id, position, day_start")
-      .eq("project_id", projectId);
+      .eq("project_id", projectId));
     if (milestonesError || !milestones) {
       console.error("PATCH /api/projects/[projectId]/programme/generic-phase milestones fetch error:", milestonesError);
       return NextResponse.json({ error: "Failed to load milestones" }, { status: 500 });
@@ -99,7 +100,8 @@ export async function PATCH(
     const targetPosition = target.position ?? -Infinity;
     const updates = milestones.map((m) => {
       const status = m.id === milestoneId ? "active" : (m.position ?? Infinity) < targetPosition ? "completed" : "planned";
-      return adminClient.from("milestones").update({ status }).eq("id", m.id);
+      // Task 430 C2: the milestones view's WITH CHECK also applied to service-role writes; the explicit filter keeps a hidden Phase 1 untouched.
+      return visiblePhases(adminClient.from("project_phases").update({ status }).eq("id", m.id));
     });
     const results = await Promise.all(updates);
     const failed = results.find((r) => r.error);
@@ -109,7 +111,7 @@ export async function PATCH(
     }
 
     const [{ data: updatedMilestones }, { data: updatedProject }] = await Promise.all([
-      supabase.from("milestones").select("*").eq("project_id", projectId),
+      visiblePhases(supabase.from("project_phases").select(MILESTONE_COLS).eq("project_id", projectId)),
       supabase.from("projects").select("programme_started_at").eq("id", projectId).single(),
     ]);
     return NextResponse.json({ milestones: updatedMilestones ?? [], programme_started_at: updatedProject?.programme_started_at ?? null });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { MILESTONE_COLS, visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 const VALID_STATUS = ["planned", "active", "completed"] as const;
 const NAME_MAX = 200;
@@ -29,10 +30,10 @@ export async function GET(
   const project = await resolveProject(supabase, projectId);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
-  const { data, error } = await supabase
-    .from("milestones")
-    .select("*")
-    .eq("project_id", project.id)
+  const { data, error } = await visiblePhases(supabase
+    .from("project_phases")
+    .select(MILESTONE_COLS)
+    .eq("project_id", project.id))
     .order("position", { ascending: true, nullsFirst: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
@@ -70,8 +71,9 @@ export async function POST(
     return NextResponse.json({ error: "start date must be on or before due date" }, { status: 400 });
   }
 
+  // Task 430 C2: written to project_phases directly; `source` is left out, so it takes the table default 'manual' exactly as the view insert did.
   const { data, error } = await supabase
-    .from("milestones")
+    .from("project_phases")
     .insert({
       project_id: project.id,
       name,
@@ -82,7 +84,7 @@ export async function POST(
       position: typeof body.position === "number" ? body.position : Date.now(),
       created_by: user.id,
     })
-    .select()
+    .select(MILESTONE_COLS)
     .single();
 
   if (error) {

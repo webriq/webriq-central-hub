@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { getZohoAccessToken } from "@/lib/zoho";
 import { retiredGuard } from "@/lib/migrate/retired-routes";
+import { visiblePhases, upsertVisibleDeliverables } from "@/lib/projects/work-breakdown-visibility";
 
 const BASE = `https://projectsapi.zoho.com/api/v3/portal/${process.env.ZOHO_PORTAL_ID}`;
 const CHUNK_SIZE = 50;
@@ -71,7 +72,7 @@ export async function POST(req: Request) {
   if (projectsError) return NextResponse.json({ error: projectsError.message }, { status: 500 });
 
   // Pre-build milestone lookup map
-  const { data: milestoneRows } = await adminClient.from("milestones").select("id, external_id");
+  const { data: milestoneRows } = await visiblePhases(adminClient.from("project_phases").select("id, external_id"));
   const milestoneMap = new Map((milestoneRows ?? []).map((m) => [String(m.external_id), m.id]));
 
   let synced = 0;
@@ -127,7 +128,7 @@ export async function POST(req: Request) {
     // Batch upsert in chunks
     for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
       const chunk = rows.slice(i, i + CHUNK_SIZE);
-      const { error } = await adminClient.from("tasklists").upsert(chunk, { onConflict: "external_id" });
+      const { error } = await upsertVisibleDeliverables(adminClient, chunk);
       if (error) {
         errors.push(`project ${zohoProjectId} chunk ${i}: ${error.message}`);
       } else {

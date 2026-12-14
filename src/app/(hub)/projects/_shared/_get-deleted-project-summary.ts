@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isProjectVisibleToCurrentUser } from "@/app/(hub)/projects-old/_project-access";
 import { splitDeletedName } from "@/lib/projects/deleted-name";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
+import { visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 // Task 415 — what the deleted-project landing view shows. Built only for a soft-deleted project
 // (status = 'deleted') the current user could previously have viewed; anything else is null so the
@@ -41,7 +42,7 @@ export async function getDeletedProjectSummary(project: DeletedProjectRow): Prom
       return exclude ? q.eq("kind", "task") : q;
     }),
     supabase.from("tickets").select("id", head).eq("project_id", project.id),
-    supabase.from("milestones").select("id", head).eq("project_id", project.id),
+    visiblePhases(supabase.from("project_phases").select("id", head).eq("project_id", project.id)),
   ]);
 
   const { baseName, deletedOn } = splitDeletedName(project.name);

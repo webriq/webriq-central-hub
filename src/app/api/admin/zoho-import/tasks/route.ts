@@ -6,6 +6,7 @@ import path from "path";
 import fs from "fs";
 import { createClient } from "@/lib/supabase/server";
 import { mapPriority, mapTaskStatus, adminClient } from "@/lib/migrate/zoho-import";
+import { visiblePhases, visibleDeliverables, hiddenPhaseIdsAll } from "@/lib/projects/work-breakdown-visibility";
 
 type ZohoTaskRaw = {
   id?: string;
@@ -125,10 +126,11 @@ export async function POST() {
         const { data: projectRows } = await adminClient.from("projects").select("id, external_project_id");
         const projectMap = new Map((projectRows ?? []).map((p) => [String(p.external_project_id), p.id as string]));
 
-        const { data: tasklistRows } = await adminClient.from("tasklists").select("id, external_id");
+        const hiddenPhases = await hiddenPhaseIdsAll(adminClient);
+        const { data: tasklistRows } = await visibleDeliverables(adminClient.from("project_deliverables").select("id, external_id"), hiddenPhases);
         const tasklistMap = new Map((tasklistRows ?? []).map((t) => [String(t.external_id), t.id as string]));
 
-        const { data: milestoneRows } = await adminClient.from("milestones").select("id, external_id");
+        const { data: milestoneRows } = await visiblePhases(adminClient.from("project_phases").select("id, external_id"));
         const milestoneMap = new Map((milestoneRows ?? []).map((m) => [String(m.external_id), m.id as string]));
 
         const { data: hubUserRows } = await adminClient.from("hub_users").select("id, email");

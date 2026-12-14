@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { retiredGuard } from "@/lib/migrate/retired-routes";
 import { createClient } from "@/lib/supabase/server";
 import { readFromZoho, resolveProjectId, adminClient, ImportResult } from "@/lib/migrate/zoho-import";
+import { upsertVisiblePhase } from "@/lib/projects/work-breakdown-visibility";
 
 type ZohoMilestoneRaw = {
   id?: string;
@@ -69,7 +70,7 @@ export async function POST() {
       continue;
     }
 
-    const { error } = await adminClient.from("milestones").upsert(
+    const { error } = await upsertVisiblePhase(adminClient,
       {
         external_id: externalId,
         project_id: projectId,

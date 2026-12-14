@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
 import { withTaskAliases } from "@/lib/tasks/work-breakdown-names";
 import type { Database } from "@/types/database";
+import { MILESTONE_COLS, visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 const VALID_STATUS = ["active", "on_hold", "completed", "archived"] as const;
 type ProjectUpdate = Database["public"]["Tables"]["projects"]["Update"];
@@ -38,7 +39,7 @@ export async function GET(
   }
 
   const [milestonesRes, tasksRes] = await Promise.all([
-    supabase.from("milestones").select("*").eq("project_id", projectRes.data.id).order("position", { ascending: true, nullsFirst: false }),
+    visiblePhases(supabase.from("project_phases").select(MILESTONE_COLS).eq("project_id", projectRes.data.id)).order("position", { ascending: true, nullsFirst: false }),
     excludingChecklist((exclude) => {
       const q = supabase
         .from("tasks")

@@ -4,6 +4,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { isProjectVisibleToCurrentUser } from "../_project-access";
 import type { Project, Milestone, Tasklist, Task, Ticket } from "../_pm-shared";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
+import { asMilestones, asTasklists, MILESTONE_COLS, TASKLIST_COLS, visiblePhases, visibleDeliverables, hiddenPhaseIds } from "@/lib/projects/work-breakdown-visibility";
 
 export type ProjectDetailData = {
   project: Project;
@@ -37,16 +38,17 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
   const { data: claimsData } = await supabase.auth.getClaims();
   const currentUserId = (claimsData?.claims?.sub as string | undefined) ?? "";
 
+  const hiddenIds = await hiddenPhaseIds(supabase, project.id); // task 430 C2: explicit Phase 1 filter instead of the views
   const [milestonesRes, tasklistsRes, tasksRes, issuesRes, customerRes, profilesRes] = await Promise.all([
-    supabase
-      .from("milestones")
-      .select("*")
-      .eq("project_id", project.id)
+    visiblePhases(supabase
+      .from("project_phases")
+      .select(MILESTONE_COLS)
+      .eq("project_id", project.id))
       .order("position", { ascending: true, nullsFirst: false }),
-    supabase
-      .from("tasklists")
-      .select("*")
-      .eq("project_id", project.id)
+    visibleDeliverables(supabase
+      .from("project_deliverables")
+      .select(TASKLIST_COLS)
+      .eq("project_id", project.id), hiddenIds)
       .order("created_at", { ascending: true }),
     excludingChecklist((exclude) => {
       const q = supabase.from("tasks").select("*").eq("project_id", project.id).order("position", { ascending: true, nullsFirst: false });
@@ -78,8 +80,8 @@ export async function getProjectDetailData(projectId: string): Promise<ProjectDe
   return {
     project,
     companyName: customerRes.data?.company_name ?? project.customer_id,
-    initialMilestones: milestonesRes.data ?? [],
-    initialTasklists: tasklistsRes.data ?? [],
+    initialMilestones: asMilestones(milestonesRes.data),
+    initialTasklists: asTasklists(tasklistsRes.data),
     initialTasks: tasksRes.data ?? [],
     initialIssues: issuesRes.data ?? [],
     currentUserId,

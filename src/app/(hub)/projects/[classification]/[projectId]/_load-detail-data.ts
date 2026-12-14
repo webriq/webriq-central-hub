@@ -5,6 +5,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { V2_ROUTES } from "@/config/constants";
 import type { Database } from "@/types/database";
 import { normalizeClassification, type CustomPhaseSeed } from "@/config/customer-phases";
+import { asMilestones, asTasklists, MILESTONE_COLS, TASKLIST_COLS, visiblePhases, visibleDeliverables, hiddenPhaseIds } from "@/lib/projects/work-breakdown-visibility";
 
 // pm/developer can view the Timeline (task 146) — Wizard access within it is further split
 // by role inside OnboardingDetail/OnboardingWizard, not here.
@@ -55,13 +56,14 @@ export async function loadOnboardingDetailData(projectId: string) {
   let tasklists: Database["public"]["Tables"]["tasklists"]["Row"][] = [];
   let genericTasks: Database["public"]["Tables"]["tasks"]["Row"][] = [];
   if (!project.uses_customer_phases_engine) {
+    const hiddenIds = await hiddenPhaseIds(supabase, project.id); // task 430 C2: explicit Phase 1 filter instead of the views
     const [milestonesRes, tasklistsRes, tasksRes] = await Promise.all([
-      supabase.from("milestones").select("*").eq("project_id", project.id).order("position", { ascending: true, nullsFirst: false }),
-      supabase.from("tasklists").select("*").eq("project_id", project.id),
+      visiblePhases(supabase.from("project_phases").select(MILESTONE_COLS).eq("project_id", project.id)).order("position", { ascending: true, nullsFirst: false }),
+      visibleDeliverables(supabase.from("project_deliverables").select(TASKLIST_COLS).eq("project_id", project.id), hiddenIds),
       supabase.from("tasks").select("*").eq("project_id", project.id),
     ]);
-    milestones = milestonesRes.data ?? [];
-    tasklists = tasklistsRes.data ?? [];
+    milestones = asMilestones(milestonesRes.data);
+    tasklists = asTasklists(tasklistsRes.data);
     genericTasks = tasksRes.data ?? [];
   }
 

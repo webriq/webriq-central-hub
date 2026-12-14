@@ -3,10 +3,11 @@ import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 import { parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
+import { MILESTONE_COLS, visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 const VALID_STATUS = ["planned", "active", "completed"] as const;
 const NAME_MAX = 200;
-type MilestoneUpdate = Database["public"]["Tables"]["milestones"]["Update"];
+type MilestoneUpdate = Database["public"]["Tables"]["project_phases"]["Update"];
 
 // PATCH /api/v2/milestones/[milestoneId]  — update (PM/Admin via RLS)
 export async function PATCH(
@@ -50,10 +51,10 @@ export async function PATCH(
 
   // Task 412 — date-order check against the merged row when either date is patched.
   if ("start_date" in patch || dueDate !== undefined) {
-    const { data: current } = await supabase
-      .from("milestones")
+    const { data: current } = await visiblePhases(supabase
+      .from("project_phases")
       .select("start_date, due_date")
-      .eq("id", milestoneId)
+      .eq("id", milestoneId))
       .maybeSingle();
     if (!current) return NextResponse.json({ error: "Milestone not found" }, { status: 404 });
     const start = "start_date" in patch ? patch.start_date : current.start_date;
@@ -76,11 +77,11 @@ export async function PATCH(
     }
   }
 
-  const { data, error } = await supabase
-    .from("milestones")
+  const { data, error } = await visiblePhases(supabase
+    .from("project_phases")
     .update(patch)
-    .eq("id", milestoneId)
-    .select()
+    .eq("id", milestoneId))
+    .select(MILESTONE_COLS)
     .single();
 
   if (error) {
@@ -104,7 +105,7 @@ export async function DELETE(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { error } = await supabase.from("milestones").delete().eq("id", milestoneId);
+  const { error } = await visiblePhases(supabase.from("project_phases").delete().eq("id", milestoneId));
   if (error) {
     console.error("[api/v2/milestones/[id]] delete failed:", error.message);
     return NextResponse.json({ error: error.message }, { status: 400 });

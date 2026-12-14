@@ -101,7 +101,7 @@ SQL
 
 # the JSON a loadProject() would build for both projects (view-based = OLD, table-based + programme index = NEW), as the session role
 LOADQ="select json_build_object('id', p.id, 'name', p.name, 'customerId', p.customer_id,
-  'tasks', coalesce((select json_agg(json_build_object('id',t.id,'title',t.title,'status',t.status,'parent_task_id',t.parent_task_id,'tasklist_id',t.tasklist_id,'milestone_id',t.milestone_id,'kind',t.kind,'checklist_key',t.checklist_key)) from tasks t where t.project_id=p.id),'[]'),
+  'tasks', coalesce((select json_agg(json_build_object('id',t.id,'title',t.title,'status',t.status,'parent_task_id',t.parent_task_id,'tasklist_id',t.tasklist_id,'milestone_id',t.milestone_id,'deliverable_id',t.deliverable_id,'phase_id',t.phase_id,'kind',t.kind,'checklist_key',t.checklist_key)) from tasks t where t.project_id=p.id),'[]'),
   'viewTasklists', coalesce((select json_agg(json_build_object('id',l.id,'name',l.name)) from tasklists l where l.project_id=p.id),'[]'),
   'viewMilestones', coalesce((select json_agg(json_build_object('id',m.id,'name',m.name,'status',m.status)) from milestones m where m.project_id=p.id),'[]'),
   'tasklists', coalesce((select json_agg(json_build_object('id',d.id,'name',d.name)) from project_deliverables d where d.project_id=p.id and d.source<>'programme'),'[]'),

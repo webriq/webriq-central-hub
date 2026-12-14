@@ -16,6 +16,7 @@ import { planBackfill, type CustomerDeliverableIn, type CustomerPhaseIn } from "
 import { buildChecklistRows } from "@/lib/programme/checklist-tasks";
 import { insertChecklistTasks } from "@/lib/programme/checklist-store";
 import type { Database } from "@/types/database";
+import { visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 type ProjectPhaseInsert = Database["public"]["Tables"]["project_phases"]["Insert"];
 type ProjectDeliverableInsert = Database["public"]["Tables"]["project_deliverables"]["Insert"];
@@ -195,7 +196,7 @@ export async function seedPhase2to5Links(project: { id: string }): Promise<void>
   for (const phase of PROGRAMME_PHASES.filter((p) => p.number !== 1)) {
     const milestoneExternalId = `programme-phase-${project.id}-${phase.number}`;
     const { data: upsertedRows, error: milestoneError } = await adminClient
-      .from("milestones")
+      .from("project_phases") // task 430 C2: base table; source omitted = default 'manual' (what the view upsert wrote), same onConflict + ignoreDuplicates
       .upsert(
         { project_id: project.id, external_id: milestoneExternalId, name: phase.name, status: "planned" },
         { onConflict: "external_id", ignoreDuplicates: true }
@@ -210,10 +211,10 @@ export async function seedPhase2to5Links(project: { id: string }): Promise<void>
     // as a failure.
     let milestoneId: string | undefined = upsertedRows?.[0]?.id;
     if (!milestoneId) {
-      const { data: existing } = await adminClient
-        .from("milestones")
+      const { data: existing } = await visiblePhases(adminClient
+        .from("project_phases")
         .select("id")
-        .eq("external_id", milestoneExternalId)
+        .eq("external_id", milestoneExternalId))
         .maybeSingle();
       milestoneId = existing?.id;
     }
@@ -223,13 +224,13 @@ export async function seedPhase2to5Links(project: { id: string }): Promise<void>
     }
     const tasklistRows = phase.deliverables.map((d, i) => ({
       project_id: project.id,
-      milestone_id: milestoneId,
+      phase_id: milestoneId,
       external_id: `programme-deliverable-${project.id}-${phase.number}-${d.key}`,
       name: d.name,
       position: i,
     }));
     const { error: tasklistError } = await adminClient
-      .from("tasklists")
+      .from("project_deliverables")
       .upsert(tasklistRows, { onConflict: "external_id", ignoreDuplicates: true });
     if (tasklistError) console.error("seedPhase2to5Links: Phase 2-5 tasklist upsert error:", tasklistError);
   }

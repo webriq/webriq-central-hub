@@ -155,18 +155,24 @@ const ADMIN_ADD_WRITERS = [ // the 2 add routes: adminClient after can(...add_de
   `${P}/generic-deliverables/route.ts | adminClient | project_deliverables | insert`,
 ];
 const OTHER_WRITERS = [ // admin-client / compat-view writers outside the five keys (unchanged by 251)
-  "admin/zoho-import/milestones/route.ts | adminClient | milestones | upsert", "admin/zoho-import/tasklists/route.ts | adminClient | tasklists | upsert", "admin/zoho-sync/tasklists/route.ts | adminClient | tasklists | upsert",
-  `${P}/generic-phase/route.ts | adminClient | milestones | update`, `${P}/phase/route.ts | adminClient | phase_programme_state | upsert`, `${P}/phase/route.ts | adminClient | project_phases | update`,
+  // task 430 C2: the Zoho import/sync upserts moved onto the base tables through the helpers (client = adminClient, asserted below)
+  "../lib/projects/work-breakdown-visibility.ts | client | project_phases | upsert", "../lib/projects/work-breakdown-visibility.ts | client | project_deliverables | upsert",
+  `${P}/generic-phase/route.ts | adminClient | project_phases | update`, `${P}/phase/route.ts | adminClient | phase_programme_state | upsert`, `${P}/phase/route.ts | adminClient | project_phases | update`,
   `${P}/phases/[phaseNumber]/note/route.ts | adminClient | phase_programme_state | upsert`,
-  "v2/milestones/[milestoneId]/route.ts | supabase | milestones | delete", "v2/milestones/[milestoneId]/route.ts | supabase | milestones | update", "v2/projects/[projectId]/milestones/route.ts | supabase | milestones | insert",
-  "v2/projects/[projectId]/tasklists/route.ts | supabase | tasklists | insert", "v2/tasklists/[tasklistId]/route.ts | supabase | tasklists | update",
-  "../lib/programme/seed-custom-phases.ts | adminClient | milestones | insert", "../lib/programme/seed-custom-phases.ts | adminClient | tasklists | insert",
-  "../lib/programme/seed.ts | adminClient | milestones | upsert", "../lib/programme/seed.ts | adminClient | onboarding_internal_deliverables | insert", "../lib/programme/seed.ts | adminClient | phase_programme_state | insert",
-  "../lib/programme/seed.ts | adminClient | project_deliverables | insert", "../lib/programme/seed.ts | adminClient | project_phases | insert", "../lib/programme/seed.ts | adminClient | tasklists | upsert",
-  "../lib/tasks/phase-tasklist.ts | supabase | tasklists | insert",
+  "v2/milestones/[milestoneId]/route.ts | supabase | project_phases | delete", "v2/milestones/[milestoneId]/route.ts | supabase | project_phases | update", "v2/projects/[projectId]/milestones/route.ts | supabase | project_phases | insert",
+  "v2/projects/[projectId]/tasklists/route.ts | supabase | project_deliverables | insert", "v2/tasklists/[tasklistId]/route.ts | supabase | project_deliverables | update",
+  "../lib/programme/seed-custom-phases.ts | adminClient | project_phases | insert", "../lib/programme/seed-custom-phases.ts | adminClient | project_deliverables | insert",
+  "../lib/programme/seed.ts | adminClient | project_phases | upsert", "../lib/programme/seed.ts | adminClient | onboarding_internal_deliverables | insert", "../lib/programme/seed.ts | adminClient | phase_programme_state | insert",
+  "../lib/programme/seed.ts | adminClient | project_deliverables | insert", "../lib/programme/seed.ts | adminClient | project_phases | insert", "../lib/programme/seed.ts | adminClient | project_deliverables | upsert",
+  "../lib/tasks/phase-tasklist.ts | supabase | project_deliverables | insert",
 ];
 const foundNorm = [...found].map((x) => x.replace(/^src\/lib\//, "../lib/").replace(/^src\/app\/api\//, "")).sort();
 assert.deepEqual(foundNorm, [...SESSION_WRITERS, ...ADMIN_ADD_WRITERS, ...OTHER_WRITERS].sort(), "writer set changed: a route moved between session client and adminClient, or a new writer appeared; update 251's policies / this list");
+// task 430 C2: the compat views are no longer written by anything (WATCH still lists them, so a regression shows up above), and the two shared upsert helpers
+// are only ever handed the adminClient (the Zoho import/sync routes), so their writes stay outside RLS exactly as before
+for (const f of files.filter((x) => /upsertVisiblePhase\(|upsertVisibleDeliverables\(/.test(read(x)) && !x.endsWith("work-breakdown-visibility.ts"))) {
+  assert.ok(/upsertVisible(Phase|Deliverables)\(\s*adminClient\b/.test(read(f)), `${f}: the work-breakdown upsert helpers get adminClient`);
+}
 // upsertPhaseState has one caller and passes the session client
 const callers = files.filter((f) => /upsertPhaseState\(/.test(read(f)) && !f.endsWith("lib/programme/store.ts"));
 assert.deepEqual(callers, ["src/app/api/projects/[projectId]/programme/wizard-data/route.ts"], "upsertPhaseState has one caller (wizard-data)");

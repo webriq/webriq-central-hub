@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 // Lightweight, title-only queries for generateMetadata — shared by both the legacy and v2
 // project route trees since both query the same `projects`/`tasks`/`tickets`/`milestones`
@@ -69,11 +70,11 @@ export async function getMilestoneMetadataInfo(
 
   // Milestones are keyed by UUID `id` in the route (see milestones/[milestoneId]/page.tsx),
   // not a display_id like tasks/tickets, and the table column is `name`, not `title`.
-  const { data: milestone } = await supabase
-    .from("milestones")
+  const { data: milestone } = await visiblePhases(supabase
+    .from("project_phases")
     .select("name")
     .eq("id", milestoneId)
-    .eq("project_id", project.id)
+    .eq("project_id", project.id))
     .maybeSingle();
   if (!milestone) return null;
 
