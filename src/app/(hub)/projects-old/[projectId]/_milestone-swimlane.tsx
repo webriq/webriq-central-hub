@@ -45,17 +45,17 @@ export default function MilestoneSwimlane({
     const milestoneCounts = new Map<string, { total: number; done: number }>();
     const tasklistCounts = new Map<string, { total: number; done: number }>();
     for (const t of tasks) {
-      if (t.milestone_id) {
-        const entry = milestoneCounts.get(t.milestone_id) ?? { total: 0, done: 0 };
+      if (t.phase_id) {
+        const entry = milestoneCounts.get(t.phase_id) ?? { total: 0, done: 0 };
         entry.total++;
         if (t.status === "closed") entry.done++;
-        milestoneCounts.set(t.milestone_id, entry);
+        milestoneCounts.set(t.phase_id, entry);
       }
-      if (t.tasklist_id) {
-        const entry = tasklistCounts.get(t.tasklist_id) ?? { total: 0, done: 0 };
+      if (t.deliverable_id) {
+        const entry = tasklistCounts.get(t.deliverable_id) ?? { total: 0, done: 0 };
         entry.total++;
         if (t.status === "closed") entry.done++;
-        tasklistCounts.set(t.tasklist_id, entry);
+        tasklistCounts.set(t.deliverable_id, entry);
       }
     }
     return { milestoneCounts, tasklistCounts };

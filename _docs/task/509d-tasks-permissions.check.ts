@@ -162,7 +162,7 @@ for (const f of ["src/app/(hub)/projects/_shared/_get-project-detail-data.ts", "
 const subtasks = read("src/app/api/v2/tasks/[taskId]/subtasks/route.ts");
 assert.ok(/adminClient\s*\.from\("tasks"\)\s*\.update\(\{ assignees/.test(subtasks) && subtasks.includes("canAddSubtask"), "subtask-created assignee append on the parent runs as service role after canAddSubtask");
 const tasklists = read("src/app/api/v2/tasklists/[tasklistId]/route.ts");
-assert.ok(/adminClient\.from\("tasks"\)\.update\(\{ milestone_id/.test(tasklists) && tasklists.includes('.eq("project_id", list.project_id)'), "list phase sync runs as service role, scoped to the list's project");
+assert.ok(/adminClient\.from\("tasks"\)\.update\(\{ phase_id/.test(tasklists) && tasklists.includes('.eq("project_id", list.project_id)'), "list phase sync runs as service role, scoped to the list's project");
 const listView = read("src/app/(hub)/projects/_shared/_list-view.tsx");
 assert.ok(!listView.includes("ARRANGERS") && listView.includes('"projects.manage_tasklists"') && listView.includes('"projects.manage_milestones"'), "ARRANGERS replaced by the manage_tasklists / manage_milestones keys");
 assert.ok(/canArrange\.group : canArrange\.phase/.test(read("src/app/(hub)/projects/_shared/_tasks/_use-list-dnd.ts")), "drag validity uses the per-kind key");

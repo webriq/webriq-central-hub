@@ -14,8 +14,8 @@ const insertStmt = (op: ChecklistOp): string => {
   return `insert into tasks (${cols.join(", ")}) values (${[lit(op.id), ...Object.values(op.row).map(lit)].join(", ")});`;
 };
 const updateStmt = (op: ChecklistOp): string => {
-  const { status, is_completed, completed_on, completion_percentage, milestone_id, tasklist_id } = op.row;
-  const set = Object.entries({ status, is_completed, completed_on, completion_percentage, milestone_id, tasklist_id }).map(([k, v]) => `${k} = ${lit(v)}`).join(", ");
+  const { status, is_completed, completed_on, completion_percentage, phase_id, deliverable_id } = op.row;
+  const set = Object.entries({ status, is_completed, completed_on, completion_percentage, phase_id, deliverable_id }).map(([k, v]) => `${k} = ${lit(v)}`).join(", ");
   return `update tasks set ${set}, updated_at = now() where id = ${lit(op.id)} and kind = 'checklist';`;
 };
 

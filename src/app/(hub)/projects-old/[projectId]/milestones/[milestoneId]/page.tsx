@@ -27,7 +27,7 @@ export default async function MilestoneDetailPage({
     supabase
       .from("tasks")
       .select("*")
-      .eq("milestone_id", milestoneId)
+      .eq("phase_id", milestoneId)
       .order("position", { ascending: true, nullsFirst: false }),
   ]);
 

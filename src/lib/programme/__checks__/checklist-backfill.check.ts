@@ -24,20 +24,20 @@ export const checks: Check[] = [
     const kickoff = plan.ops.find((o) => o.row.checklist_key === "kickoff-meeting-held")!;
     assert.equal(kickoff.row.status, "closed");
     assert.equal(kickoff.row.is_completed, true);
-    assert.equal(kickoff.row.milestone_id, "ph1");
-    assert.equal(kickoff.row.tasklist_id, "d-kickoff");
+    assert.equal(kickoff.row.phase_id, "ph1");
+    assert.equal(kickoff.row.deliverable_id, "d-kickoff");
     assert.equal(plan.ops.find((o) => o.row.checklist_key === "dns-details")!.row.status, "open");
     assert.deepEqual([plan.skippedProjects, plan.skippedItems, plan.unknownLegacyKeys, plan.ambiguities], [[], [], [], []]);
   }],
   ["re-planning over its own output is a no-op (idempotent)", () => {
     const first = planChecklistBackfill(base());
-    const existing = first.ops.map((o) => ({ id: o.id, project_id: "p1", checklist_key: o.row.checklist_key as string, status: o.row.status as string, milestone_id: o.row.milestone_id as string, tasklist_id: o.row.tasklist_id as string }));
+    const existing = first.ops.map((o) => ({ id: o.id, project_id: "p1", checklist_key: o.row.checklist_key as string, status: o.row.status as string, phase_id: o.row.phase_id as string, deliverable_id: o.row.deliverable_id as string }));
     const second = planChecklistBackfill(base({ existing }));
     assert.ok(second.ops.every((o) => o.action === "unchanged"));
   }],
   ["a status change on an existing row becomes an update", () => {
     const first = planChecklistBackfill(base());
-    const existing = first.ops.map((o) => ({ id: o.id, project_id: "p1", checklist_key: o.row.checklist_key as string, status: "open", milestone_id: o.row.milestone_id as string, tasklist_id: o.row.tasklist_id as string }));
+    const existing = first.ops.map((o) => ({ id: o.id, project_id: "p1", checklist_key: o.row.checklist_key as string, status: "open", phase_id: o.row.phase_id as string, deliverable_id: o.row.deliverable_id as string }));
     const second = planChecklistBackfill(base({ existing }));
     assert.deepEqual(second.ops.filter((o) => o.action === "update").map((o) => o.row.checklist_key), ["kickoff-meeting-held"]);
   }],

@@ -12,7 +12,7 @@ export type ChecklistBackfillInput = {
   phases: { id: string; project_id: string; phase_number: number | null }[];
   deliverables: { id: string; project_id: string; phase_id: string | null; deliverable_key: string | null }[];
   legacy: { project_id: string; deliverable_key: string; status: string }[];
-  existing: { id: string; project_id: string; checklist_key: string | null; status: string; milestone_id: string | null; tasklist_id: string | null }[];
+  existing: { id: string; project_id: string; checklist_key: string | null; status: string; phase_id: string | null; deliverable_id: string | null }[];
   now: string;
   newId: () => string;
 };
@@ -65,7 +65,7 @@ export function planChecklistBackfill(input: ChecklistBackfillInput): ChecklistP
     for (const row of rows) {
       const ex = existingByKey.get(row.checklist_key as string);
       if (!ex) plan.ops.push({ action: "insert", id: input.newId(), row });
-      else if (ex.status === row.status && ex.milestone_id === row.milestone_id && ex.tasklist_id === row.tasklist_id) plan.ops.push({ action: "unchanged", id: ex.id, row });
+      else if (ex.status === row.status && ex.phase_id === row.phase_id && ex.deliverable_id === row.deliverable_id) plan.ops.push({ action: "unchanged", id: ex.id, row });
       else plan.ops.push({ action: "update", id: ex.id, row });
     }
   }

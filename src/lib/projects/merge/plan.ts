@@ -3,7 +3,7 @@ import { fileKey, folderPaths, logKey, norm, taskKey } from "./keys";
 import type { ProgrammeIndex } from "./programme";
 import type { Decisions, Entity, EntityCount, Finding, HeadsUp, MergePlan, Resolution } from "./types";
 
-export type TaskRow = { id: string; title: string; status: string; parent_task_id: string | null; tasklist_id: string | null; milestone_id: string | null; kind: string | null; checklist_key: string | null };
+export type TaskRow = { id: string; title: string; status: string; parent_task_id: string | null; deliverable_id: string | null; phase_id: string | null; kind: string | null; checklist_key: string | null };
 export type NamedRow = { id: string; name: string; status?: string | null };
 export type TicketRow = { id: string; title: string; status: string };
 export type FolderRow = { id: string; name: string; parent_folder_id: string | null; phase_number: number | null };
@@ -58,9 +58,9 @@ export function buildPlan(src: ProjectData, tgt: ProjectData): MergePlan {
   // tasks (checklist rows are never listed)
   const real = (t: TaskRow) => t.kind !== "checklist";
   const tgtTasks = new Map<string, TaskRow>();
-  for (const t of tgt.tasks.filter(real)) tgtTasks.set(taskKey(t.title, t.tasklist_id ? tgtListName.get(t.tasklist_id) ?? null : null), t);
+  for (const t of tgt.tasks.filter(real)) tgtTasks.set(taskKey(t.title, t.deliverable_id ? tgtListName.get(t.deliverable_id) ?? null : null), t);
   for (const t of src.tasks.filter(real)) {
-    const m = tgtTasks.get(taskKey(t.title, t.tasklist_id ? listName.get(t.tasklist_id) ?? null : null));
+    const m = tgtTasks.get(taskKey(t.title, t.deliverable_id ? listName.get(t.deliverable_id) ?? null : null));
     if (!m) continue;
     const same = m.status === t.status;
     const bothOpen = !["done", "cancelled"].includes(t.status) && !["done", "cancelled"].includes(m.status);

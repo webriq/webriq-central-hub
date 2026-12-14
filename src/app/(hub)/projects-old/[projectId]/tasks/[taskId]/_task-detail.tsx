@@ -107,7 +107,7 @@ export default function TaskDetailClient({
   // Sidebar fields — controlled for UI consistency
   const [status, setStatus] = useState<TaskStatus>(task.status as TaskStatus);
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
-  const [milestoneId, setMilestoneId] = useState(task.milestone_id ?? "");
+  const [milestoneId, setMilestoneId] = useState(task.phase_id ?? "");
   const [dueDate, setDueDate] = useState(task.due_date ?? "");
   const [startDate, setStartDate] = useState(task.start_date ?? "");
   const [estimateHours, setEstimateHours] = useState(
@@ -276,7 +276,7 @@ export default function TaskDetailClient({
                     onChange={(e) => {
                       const next = e.target.value;
                       setMilestoneId(next);
-                      void saveField({ milestone_id: next || null });
+                      void saveField({ phase_id: next || null });
                     }}
                     disabled={!perm.canEditDetails}
                     className={`${inputClass} bg-white cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}

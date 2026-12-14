@@ -2,7 +2,7 @@
 // No React / no client-module runtime imports, so `_docs/task/487-move-rules.check.ts` can run it under tsx.
 
 export type TreeTask = {
-  id: string; parent_task_id: string | null; tasklist_id: string | null;
+  id: string; parent_task_id: string | null; deliverable_id: string | null;
   depth: number; position: number | null; status: string;
 };
 export type TreeList = { id: string; name: string; position: number | null; milestone_id: string | null; created_at: string };
@@ -34,10 +34,10 @@ export function orderedTasklists<L extends TreeList>(lists: L[]): L[] {
 }
 
 /** Group id a task renders under (subtasks share their root's tasklist — subtask route invariant). */
-export function groupResolver(tasklists: TreeList[]): (t: { tasklist_id: string | null }) => string {
+export function groupResolver(tasklists: TreeList[]): (t: { deliverable_id: string | null }) => string {
   const ids = new Set(tasklists.map((l) => l.id));
   const fallback = generalTasklistId(tasklists) ?? NO_LIST;
-  return (t) => (t.tasklist_id && ids.has(t.tasklist_id) ? t.tasklist_id : fallback);
+  return (t) => (t.deliverable_id && ids.has(t.deliverable_id) ? t.deliverable_id : fallback);
 }
 
 export function childrenMap<T extends TreeTask>(tasks: T[]): Map<string, T[]> {

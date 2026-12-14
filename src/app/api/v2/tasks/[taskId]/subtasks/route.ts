@@ -81,7 +81,7 @@ export async function POST(
   const [{ data: parent, error: parentErr }, { data: profile }] = await Promise.all([
     supabase
       .from("tasks")
-      .select("project_id,milestone_id,tasklist_id,priority,depth,kind,assignees,due_date,created_by")
+      .select("project_id,phase_id,deliverable_id,priority,depth,kind,assignees,due_date,created_by")
       .eq("id", taskId)
       .single(),
     supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
@@ -162,15 +162,15 @@ export async function POST(
   const phase = readPhaseId(body);
   const deliverable = readDeliverableId(body);
   const milestoneId = phase.value
-    || (deliverable.value && deliverable.value !== parent.tasklist_id
+    || (deliverable.value && deliverable.value !== parent.deliverable_id
       ? await milestoneForTasklist(supabase, parent.project_id, deliverable.value)
-      : parent.milestone_id);
+      : parent.phase_id);
 
   const row = {
     project_id: parent.project_id,
     parent_task_id: taskId,
-    milestone_id: milestoneId,
-    tasklist_id: deliverable.value || parent.tasklist_id,
+    phase_id: milestoneId,
+    deliverable_id: deliverable.value || parent.deliverable_id,
     title: body.title.trim(),
     description: body.description?.trim() || null,
     notes: body.notes?.trim() || null,

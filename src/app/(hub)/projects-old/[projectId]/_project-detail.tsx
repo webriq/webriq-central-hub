@@ -94,7 +94,7 @@ const ISSUE_SORT_OPTIONS: { value: IssueSortValue; label: string; key: IssueSort
 
 export type TaskDefaults = {
   status?: TaskStatus;
-  milestone_id?: string | null;
+  phase_id?: string | null;
   due_date?: string | null;
 };
 
@@ -297,7 +297,7 @@ export default function ProjectDetail({
 
   const removeMilestone = useCallback((id: string) => {
     setMilestones((prev) => prev.filter((m) => m.id !== id));
-    setTasks((prev) => prev.map((t) => (t.milestone_id === id ? { ...t, milestone_id: null } : t)));
+    setTasks((prev) => prev.map((t) => (t.phase_id === id ? { ...t, phase_id: null } : t)));
   }, []);
 
   // Task 209 — timer start/pause/resume/stop now goes through the hub-wide TimerContext
@@ -332,7 +332,7 @@ export default function ProjectDetail({
       if (!statusSet.has(normalizeStatus(t.status))) return false;
       if (!prioritySet.has(t.priority)) return false;
       if (!q) return true;
-      const tlName = t.tasklist_id ? tasklistNameById.get(t.tasklist_id) : null;
+      const tlName = t.deliverable_id ? tasklistNameById.get(t.deliverable_id) : null;
       return t.title.toLowerCase().includes(q) || (tlName?.toLowerCase().includes(q) ?? false);
     }
 
@@ -420,7 +420,7 @@ export default function ProjectDetail({
     const ids = tasklists.map((tl) => tl.id);
     const tasklistIds = new Set(ids);
     const hasUnassigned = tasks.some(
-      (t) => !t.parent_task_id && t.depth === 0 && (!t.tasklist_id || !tasklistIds.has(t.tasklist_id))
+      (t) => !t.parent_task_id && t.depth === 0 && (!t.deliverable_id || !tasklistIds.has(t.deliverable_id))
     );
     return hasUnassigned ? [...ids, "__none"] : ids;
   }, [tasks, tasklists]);

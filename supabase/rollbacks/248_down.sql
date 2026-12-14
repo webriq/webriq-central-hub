@@ -21,7 +21,7 @@ create trigger tasks_default_general_tasklist
   before insert or update of tasklist_id, project_id on public.tasks
   for each row execute function tasks_default_general_tasklist();
 
--- Restore tasks_guard_update verbatim from 235.
+-- Restore tasks_guard_update verbatim from 243_guards_ignore_generated_ranks.
 create or replace function public.tasks_guard_update()
 returns trigger
 language plpgsql

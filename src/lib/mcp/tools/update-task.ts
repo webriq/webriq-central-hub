@@ -59,13 +59,13 @@ export async function updateTask(
     if (args.priority !== undefined) patch.priority = args.priority;
     if (args.labels !== undefined) patch.labels = args.labels.length > 0 ? args.labels : null;
     const phase = readPhaseId(args);
-    if (phase.has) patch.milestone_id = phase.value;
+    if (phase.has) patch.phase_id = phase.value;
 
     const { data, error } = await client
       .from("tasks")
       .update(patch)
       .eq("id", args.task_id)
-      .select("id,title,priority,status,due_date,labels,milestone_id")
+      .select("id,title,priority,status,due_date,labels,phase_id")
       .single();
     if (error) throw new Error(error.message);
     if (!data) throw new Error("Task not found or access denied");

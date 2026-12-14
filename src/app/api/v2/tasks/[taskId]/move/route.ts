@@ -47,7 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tas
 
   // Session read on purpose: a task the caller can't see (RLS, test data) 404s before any service-role write.
   const [{ data: task }, { data: profileRow }] = await Promise.all([
-    supabase.from("tasks").select("created_by, assignees, project_id, tasklist_id, parent_task_id").eq("id", taskId).maybeSingle(),
+    supabase.from("tasks").select("created_by, assignees, project_id, deliverable_id, parent_task_id").eq("id", taskId).maybeSingle(),
     supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
   ]);
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -64,12 +64,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tas
     const target = await resolvePhaseTasklist(supabase, task.project_id, milestoneId ?? null, canCreateList);
     if ("error" in target) return NextResponse.json({ error: target.error }, { status: target.status });
     // Already a top-level task in that list → nothing to do (don't shuffle it to the end).
-    if (target.tasklistId === task.tasklist_id && task.parent_task_id === null) return NextResponse.json({ tasks: [], tasklist: null });
+    if (target.tasklistId === task.deliverable_id && task.parent_task_id === null) return NextResponse.json({ tasks: [], tasklist: null });
     tasklistId = target.tasklistId;
     createdList = target.created;
   }
 
-  const sameSlot = tasklistId === task.tasklist_id && parentId === task.parent_task_id;
+  const sameSlot = tasklistId === task.deliverable_id && parentId === task.parent_task_id;
   if (!perm.canMove && !(perm.canChangeStatus && sameSlot)) {
     return NextResponse.json({ error: sameSlot ? "You don't have permission to move this task" : "You can only reorder this task within its list" }, { status: 403 });
   }

@@ -26,7 +26,7 @@ export function useTaskMoves({ tasks, setTasks, tasklists, setTasklists, milesto
     if (!active) return;
     const title = decodeHtmlEntities(active.title);
     const toastId = toast.loading(`Moving "${title}"…`);
-    const res = await fetch(`/api/v2/tasks/${m.taskId}/move`, { method: "POST", ...json({ milestone_id: m.milestoneId }) });
+    const res = await fetch(`/api/v2/tasks/${m.taskId}/move`, { method: "POST", ...json({ phase_id: m.milestoneId }) });
     if (!res.ok) {
       if (res.status === 503) setCrossDisabled(true);
       toast.error(`Couldn't move "${title}". ${await errorOf(res)}`, { id: toastId });
@@ -52,17 +52,17 @@ export function useTaskMoves({ tasks, setTasks, tasklists, setTasklists, milesto
     const sub = subtreeIds(m.taskId, childrenMap(tasks));
     const delta = m.depth - active.depth;
     setTasks((prev) => prev.map((t) =>
-      t.id === m.taskId ? { ...t, tasklist_id: m.tasklistId, milestone_id: milestoneId, parent_task_id: m.parentId, depth: m.depth, position }
-      : sub.has(t.id) ? { ...t, tasklist_id: m.tasklistId, milestone_id: milestoneId, depth: t.depth + delta }
+      t.id === m.taskId ? { ...t, deliverable_id: m.tasklistId, phase_id: milestoneId, parent_task_id: m.parentId, depth: m.depth, position }
+      : sub.has(t.id) ? { ...t, deliverable_id: m.tasklistId, phase_id: milestoneId, depth: t.depth + delta }
       : t));
 
-    const sameSlot = m.parentId === active.parent_task_id && m.tasklistId === active.tasklist_id;
+    const sameSlot = m.parentId === active.parent_task_id && m.tasklistId === active.deliverable_id;
     const patchPosition = () => fetch(`/api/v2/tasks/${m.taskId}`, { method: "PATCH", ...json({ position }) });
     let res = crossDisabled && sameSlot
       ? await patchPosition()
       : await fetch(`/api/v2/tasks/${m.taskId}/move`, {
           method: "POST",
-          ...json({ tasklist_id: m.tasklistId, parent_task_id: m.parentId, before_id: m.beforeId, after_id: m.afterId }),
+          ...json({ deliverable_id: m.tasklistId, parent_task_id: m.parentId, before_id: m.beforeId, after_id: m.afterId }),
         });
     if (res.status === 503) {
       setCrossDisabled(true);
@@ -95,11 +95,11 @@ export function useTaskMoves({ tasks, setTasks, tasklists, setTasklists, milesto
       const w = writes.find((x) => x.id === l.id);
       return { ...l, position: w?.position ?? l.position, milestone_id: l.id === g.groupId && phaseChanged ? newPhase : l.milestone_id };
     }));
-    if (phaseChanged) setTasks((prev) => prev.map((t) => (t.tasklist_id === g.groupId ? { ...t, milestone_id: newPhase } : t)));
+    if (phaseChanged) setTasks((prev) => prev.map((t) => (t.deliverable_id === g.groupId ? { ...t, phase_id: newPhase } : t)));
 
     const results = await Promise.all(writes.map((w) => fetch(`/api/v2/tasklists/${w.id}`, {
       method: "PATCH",
-      ...json({ position: w.position, ...(w.id === g.groupId && phaseChanged ? { milestone_id: newPhase } : {}) }),
+      ...json({ position: w.position, ...(w.id === g.groupId && phaseChanged ? { phase_id: newPhase } : {}) }),
     })));
     const failed = results.find((r) => !r.ok);
     if (failed) {

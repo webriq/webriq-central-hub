@@ -38,7 +38,7 @@ export function useTaskFilters(tasks: Task[], tasklists: Tasklist[], milestones:
       if (!prioritySet.has(t.priority)) return false;
       if (!taskMatchesAssigneeFilter(t, assigneeSet, assigneeAll)) return false;
       if (!q) return true;
-      const tlName = t.tasklist_id ? tasklistNameById.get(t.tasklist_id) : null;
+      const tlName = t.deliverable_id ? tasklistNameById.get(t.deliverable_id) : null;
       return t.title.toLowerCase().includes(q) || (tlName?.toLowerCase().includes(q) ?? false);
     }
     function collectSubtree(root: Task, out: Task[]) {
@@ -81,7 +81,7 @@ export function useTaskFilters(tasks: Task[], tasklists: Tasklist[], milestones:
     const tasklistIds = new Set(ids);
     // Task 486 — the orphan group only renders when there's no General list to fold orphans into.
     const hasUnassigned = !generalTasklistId(tasklists) && tasks.some(
-      (t) => !t.parent_task_id && t.depth === 0 && (!t.tasklist_id || !tasklistIds.has(t.tasklist_id))
+      (t) => !t.parent_task_id && t.depth === 0 && (!t.deliverable_id || !tasklistIds.has(t.deliverable_id))
     );
     const phases = [...milestones.map((m) => phaseKey(m.id)), phaseKey(NO_PHASE)];
     return [...phases, ...ids, ...(hasUnassigned ? [NO_LIST] : [])];

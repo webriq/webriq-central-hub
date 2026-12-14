@@ -66,8 +66,8 @@ do $$ begin
   if (select count(*) from phase_programme_state) < ${plan.phases.length} then raise exception 'RECONCILE: state rows'; end if;
   if exists (select 1 from project_phases where source = 'programme' and (phase_number is null or external_id is null)) then raise exception 'RECONCILE: programme phase without number/external_id'; end if;
   if exists (select 1 from project_deliverables d where d.source = 'programme' and (d.deliverable_key is null or d.phase_id is null)) then raise exception 'RECONCILE: programme deliverable without key/phase'; end if;
-  if (select count(*) from tasks where milestone_id is not null and milestone_id not in (select id from project_phases)) <> 0 then raise exception 'RECONCILE: a task lost its phase link'; end if;
-  if (select count(*) from tasks where tasklist_id is not null and tasklist_id not in (select id from project_deliverables)) <> 0 then raise exception 'RECONCILE: a task lost its deliverable link'; end if;
+  if (select count(*) from tasks where phase_id is not null and phase_id not in (select id from project_phases)) <> 0 then raise exception 'RECONCILE: a task lost its phase link'; end if;
+  if (select count(*) from tasks where deliverable_id is not null and deliverable_id not in (select id from project_deliverables)) <> 0 then raise exception 'RECONCILE: a task lost its deliverable link'; end if;
 end $$;
 commit;`);
   return out.join("\n") + "\n";

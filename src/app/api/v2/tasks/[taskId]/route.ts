@@ -77,7 +77,7 @@ export async function PATCH(
     if (typeof body.title === "string") patch.title = body.title.trim();
     if ("description" in body) patch.description = body.description?.trim?.() || null;
     const phase = readPhaseId(body); // Task 430 PR A: phase_id (wins) or milestone_id
-    if (phase.has) patch.milestone_id = phase.value;
+    if (phase.has) patch.phase_id = phase.value;
     // Task 338 — `start_date` and `estimate_hours` were already being sent by the Task Detail
     // page (`_task-detail.tsx`) but were silently dropped here (never mapped into `patch`),
     // so those edits no-op'd. Also surface `start_time` / `due_time` / `notes` (task 274's

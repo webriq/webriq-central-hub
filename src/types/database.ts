@@ -2468,6 +2468,8 @@ export interface Database {
           parent_task_id: string | null;
           milestone_id: string | null;
           tasklist_id: string | null;
+          phase_id: string | null;
+          deliverable_id: string | null;
           external_id: string | null;
           title: string;
           description: string | null;
@@ -2511,6 +2513,8 @@ export interface Database {
           parent_task_id?: string | null;
           milestone_id?: string | null;
           tasklist_id?: string | null;
+          phase_id?: string | null;
+          deliverable_id?: string | null;
           external_id?: string | null;
           title: string;
           description?: string | null;
@@ -2553,6 +2557,8 @@ export interface Database {
           parent_task_id?: string | null;
           milestone_id?: string | null;
           tasklist_id?: string | null;
+          phase_id?: string | null;
+          deliverable_id?: string | null;
           external_id?: string | null;
           title?: string;
           description?: string | null;
@@ -2614,6 +2620,20 @@ export interface Database {
             columns: ["tasklist_id"];
             isOneToOne: false;
             referencedRelation: "tasklists";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "tasks_phase_id_fkey";
+            columns: ["phase_id"];
+            isOneToOne: false;
+            referencedRelation: "project_phases";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "tasks_deliverable_id_fkey";
+            columns: ["deliverable_id"];
+            isOneToOne: false;
+            referencedRelation: "project_deliverables";
             referencedColumns: ["id"];
           }
         ];

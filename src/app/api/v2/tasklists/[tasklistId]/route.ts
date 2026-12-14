@@ -9,7 +9,7 @@ import { readPhaseId, withDeliverableAliases } from "@/lib/tasks/work-breakdown-
 
 // PATCH /api/v2/tasklists/[tasklistId] — task 487: reorder a task list and/or move it to another phase.
 // Body: { position?: number, milestone_id?: string | null } (task 430 PR A: `phase_id` is accepted too and wins). `projects.manage_tasklists` (RLS: project_deliverables_write).
-// A phase change also moves the list's tasks' milestone_id, keeping the "task inherits its list's phase" invariant.
+// A phase change also moves the list's tasks' phase_id, keeping the "task inherits its list's phase" invariant.
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ tasklistId: string }> }) {
   const { tasklistId } = await params;
   const supabase = await createClient();
@@ -57,7 +57,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
     // Task 509d — service role: the caller already passed projects.manage_tasklists on the list above (RLS); the
     // phase sync is a consequence of that, not a task edit (tasks_guard_update, migration 214, would refuse it for a role
     // that manages lists but has no tasks.edit / tasks.move on every task in the list).
-    const { error: taskErr } = await adminClient.from("tasks").update({ milestone_id: milestoneId }).eq("tasklist_id", tasklistId).eq("project_id", list.project_id);
+    const { error: taskErr } = await adminClient.from("tasks").update({ phase_id: milestoneId }).eq("deliverable_id", tasklistId).eq("project_id", list.project_id);
     if (taskErr) console.error("[api/v2/tasklists/[id]] task phase sync failed:", taskErr.message);
     touchProject(list.project_id);
   }

@@ -350,10 +350,10 @@ export default function ListView({
     const unassigned: Task[] = [];
 
     for (const t of tasks.filter((t) => !t.parent_task_id && t.depth === 0)) {
-      if (t.tasklist_id && tasklistIds.has(t.tasklist_id)) {
-        const bucket = buckets.get(t.tasklist_id) ?? [];
+      if (t.deliverable_id && tasklistIds.has(t.deliverable_id)) {
+        const bucket = buckets.get(t.deliverable_id) ?? [];
         bucket.push(t);
-        buckets.set(t.tasklist_id, bucket);
+        buckets.set(t.deliverable_id, bucket);
       } else {
         unassigned.push(t);
       }

@@ -146,7 +146,7 @@ export default function GenericPhaseView({
       const res = await fetch(`/api/projects/${project.id}/programme/generic-phase`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ milestone_id: milestoneId }),
+        body: JSON.stringify({ phase_id: milestoneId }),
       });
       if (!res.ok) throw new Error();
       const data = await res.json();

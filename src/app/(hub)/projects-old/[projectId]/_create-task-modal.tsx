@@ -79,8 +79,8 @@ export function CreateTaskModal({
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<TaskStatus>(defaults.status ?? "open");
   const [priority, setPriority] = useState<TaskPriority>("normal");
-  const [assignMilestone, setAssignMilestone] = useState<boolean>(!!defaults.milestone_id);
-  const [milestoneId, setMilestoneId] = useState<string>(defaults.milestone_id ?? "");
+  const [assignMilestone, setAssignMilestone] = useState<boolean>(!!defaults.phase_id);
+  const [milestoneId, setMilestoneId] = useState<string>(defaults.phase_id ?? "");
   const [startValue, setStartValue] = useState<string>(() => nowDateTimeValue());
   const [dueValue, setDueValue] = useState<string>(() => dueDefaultValue(defaults.due_date));
   const [tasklistId, setTasklistId] = useState<string>(() => tasklists.find((tl) => tl.is_default)?.id ?? "");
@@ -158,8 +158,8 @@ export function CreateTaskModal({
         description: description.trim() || undefined,
         status,
         priority,
-        milestone_id: milestoneId || undefined,
-        tasklist_id: finalTasklistId || undefined,
+        phase_id: milestoneId || undefined,
+        deliverable_id: finalTasklistId || undefined,
         start_date: startDate,
         due_date: dueDate,
         start_time: startTime,

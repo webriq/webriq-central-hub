@@ -45,11 +45,11 @@ export default function MilestonePanel({
   const countMap = useMemo(() => {
     const map = new Map<string, { total: number; done: number }>();
     for (const t of tasks) {
-      if (!t.milestone_id) continue;
-      const entry = map.get(t.milestone_id) ?? { total: 0, done: 0 };
+      if (!t.phase_id) continue;
+      const entry = map.get(t.phase_id) ?? { total: 0, done: 0 };
       entry.total++;
       if (t.status === "closed") entry.done++;
-      map.set(t.milestone_id, entry);
+      map.set(t.phase_id, entry);
     }
     return map;
   }, [tasks]);

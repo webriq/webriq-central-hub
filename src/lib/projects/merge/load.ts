@@ -1,12 +1,12 @@
 // Task 468 — read both projects into plain ProjectData snapshots. Reads use the caller's session client (RLS).
-// Task 430 renames tasks.milestone_id/tasklist_id → phase_id/deliverable_id: change COLS.* in one place.
+// Task 430 C1: tasks.milestone_id/tasklist_id → phase_id/deliverable_id (migration 248); the column names live in COLS.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ProjectData, TaskRow } from "./plan";
 import type { ProgrammeIndex } from "./programme";
 
 export type Db = SupabaseClient;
 
-export const COLS = { milestone: "milestone_id", tasklist: "tasklist_id" } as const;
+export const COLS = { milestone: "phase_id", tasklist: "deliverable_id" } as const;
 
 type PageQuery = (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
 
@@ -35,7 +35,7 @@ async function loadTasks(db: Db, id: string): Promise<TaskRow[]> {
   }
   return rows.map((r) => ({
     id: r.id as string, title: (r.title as string) ?? "", status: r.status as string, parent_task_id: (r.parent_task_id as string) ?? null,
-    tasklist_id: (r[COLS.tasklist] as string) ?? null, milestone_id: (r[COLS.milestone] as string) ?? null,
+    deliverable_id: (r[COLS.tasklist] as string) ?? null, phase_id: (r[COLS.milestone] as string) ?? null,
     kind: (r.kind as string) ?? "task", checklist_key: (r.checklist_key as string) ?? null,
   }));
 }
