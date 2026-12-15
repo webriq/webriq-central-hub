@@ -145,6 +145,11 @@ export function DateTimeFieldPicker({
 
   const parsed = parseValue(value);
 
+  function close() {
+    restoreFocusToTrigger(panelRef.current, triggerRef.current);
+    setOpen(false);
+  }
+
   useEffect(() => {
     if (!open) return;
     function handleOutside(e: MouseEvent) {
@@ -162,11 +167,6 @@ export function DateTimeFieldPicker({
       document.removeEventListener("keydown", handleKey);
     };
   }, [open]);
-
-  function close() {
-    restoreFocusToTrigger(panelRef.current, triggerRef.current);
-    setOpen(false);
-  }
 
   function toggleOpen() {
     if (disabled) return;
