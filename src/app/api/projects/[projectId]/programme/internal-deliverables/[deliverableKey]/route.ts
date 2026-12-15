@@ -45,6 +45,8 @@ export async function PATCH(
     // in INTERNAL_DELIVERABLES (i.e. its backfill migration hasn't run yet, or hasn't run at
     // all) would otherwise have 0 matching rows here, and .single() throws PGRST116 on an
     // empty result instead of creating the row on first toggle.
+    // Task 509e N5: never send an explicit created_at here. The onboarding_internal_deliverables guard (migration 251) refuses any
+    // created_at other than now() on INSERT for key holders, and an upsert can take the INSERT path.
     const { data, error } = await supabase
       .from("onboarding_internal_deliverables")
       .upsert(
