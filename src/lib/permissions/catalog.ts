@@ -40,6 +40,9 @@ export type PermissionDef = {
 
 const NONE: Record<ConfigRole, Scope> = { pm: "none", developer: "none", marketing: "none", hr: "none", client: "none" };
 const only = (grants: Partial<Record<ConfigRole, Scope>>): Record<ConfigRole, Scope> => ({ ...NONE, ...grants });
+// Task 629 — who may reply on the Desk by default / at most; "Suggest reply" (desk.suggest_reply) reuses both so the two stay in step.
+const DESK_REPLY_DEFAULTS = only({ pm: "all" });
+const DESK_REPLY_CEILING = only({ pm: "all", developer: "all" });
 const upTo = (scope: Scope, except: Partial<Record<ConfigRole, Scope>> = {}): Record<ConfigRole, Scope> =>
   ({ pm: scope, developer: scope, marketing: scope, hr: scope, client: scope, ...except });
 const allBut = (...denied: ConfigRole[]): Record<ConfigRole, Scope> =>
@@ -128,7 +131,12 @@ export const PERMISSIONS = [
   { key: "desk.view_inbox", area: "Desk", label: "View the Desk Inbox, ticket threads, contacts and accounts",
     scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
   { key: "desk.reply", area: "Desk", label: "Reply to a customer and resend the notification",
-    scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
+    scopes: ["all", "none"], defaults: DESK_REPLY_DEFAULTS, ceiling: DESK_REPLY_CEILING, rlsGated: "desk" },
+  // Task 629 — "Suggest reply" (AI draft in the Reply composer). App-only (the route reads tickets with the caller's session, so RLS already
+  // decides what it can see); it also requires desk.reply. Default and ceiling follow desk.reply's (one place: DESK_REPLY_*), so changing the
+  // default for "who can reply" is a one-liner there. Seed: migration 254 (same values; the catalog default is used until it is applied).
+  { key: "desk.suggest_reply", area: "Desk", label: "Use \"Suggest reply\" (AI drafts a reply in the composer; staff still send it)",
+    scopes: ["all", "none"], defaults: DESK_REPLY_DEFAULTS, ceiling: DESK_REPLY_CEILING },
   { key: "desk.set_status", area: "Desk", label: "Change a Desk ticket's status",
     scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: only({ pm: "all", developer: "all" }), rlsGated: "desk" },
   { key: "desk.add_note", area: "Desk", label: "Add internal notes to a Desk ticket",

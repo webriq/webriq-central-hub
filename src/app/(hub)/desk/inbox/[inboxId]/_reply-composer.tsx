@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Clock, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Clock, Loader2, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
 import { RichTextEditor } from "./_rich-text-editor";
 import { SchedulePopover } from "./_schedule-popover";
 
@@ -127,6 +127,119 @@ function CcBccToggles({ showCc, showBcc, onShowCc, onShowBcc }: { showCc: boolea
   );
 }
 
+// Task 629 — "Suggest reply" (Reply composer only). The AI draft is fetched from POST /suggest-reply and handed to the parent through `onApply`
+// (it remounts the editor with the new HTML, like opening a scheduled message). Nothing is ever sent from here; an empty editor is filled at once,
+// existing text is only replaced after "Replace", and Undo restores the text from before the last applied draft. Errors stay inline and never touch the editor.
+export type SuggestConfig = {
+  ticketId: string;
+  /** Viewer has desk.suggest_reply; the parent doesn't pass `suggest` at all otherwise. */
+  disabledReason?: string | null;
+  currentHtml: string;
+  empty: boolean;
+  onApply: (html: string) => void;
+};
+
+const suggestBtn = "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full border border-[#E2E7F2] bg-white text-[#3A4565] text-[12px] font-medium hover:bg-[#F4F6FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40";
+
+function SuggestBar({ suggest, saving }: { suggest: SuggestConfig; saving: boolean }) {
+  const [instruction, setInstruction] = useState("");
+  const [showInstruction, setShowInstruction] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null); // a draft waiting for "Replace"
+  const [applied, setApplied] = useState<{ html: string; previous: string } | null>(null);
+  const live = useRef(suggest);
+  useEffect(() => { live.current = suggest; }); // the async handlers read the latest props through the ref
+  const blocked = !!suggest.disabledReason;
+
+  function apply(html: string) {
+    const previous = live.current.empty ? "" : live.current.currentHtml;
+    live.current.onApply(html);
+    setApplied({ html, previous });
+    setPending(null);
+  }
+
+  async function run(regenerate: boolean) {
+    if (loading || blocked) return;
+    setLoading(true);
+    setError(null);
+    setPending(null);
+    try {
+      const res = await fetch(`/api/desk/tickets/${suggest.ticketId}/suggest-reply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction: instruction.trim(), regenerate }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(
+          data.error === "not_migrated" ? "Suggest reply needs migration 254 (not applied yet)."
+            : data.error === "llm_excluded" ? "AI drafting is turned off for this customer."
+            : data.error === "customer_unavailable" ? "Couldn't check this customer's AI setting, so no draft was made."
+            : data.error ?? `Couldn't draft a reply (HTTP ${res.status}).`,
+        );
+        return;
+      }
+      const html = String(data.draftHtml ?? "");
+      if (!html) { setError("The model returned an empty draft."); return; }
+      const cur = live.current;
+      // empty editor, or the text is still exactly the last suggestion (a regenerate): replace at once; otherwise ask first
+      if (cur.empty || (applied && cur.currentHtml === applied.html)) apply(html);
+      else setPending(html);
+    } catch {
+      setError("Couldn't reach the server. Your text is untouched.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 rounded-[10px] border border-[#E2E7F2] bg-[#FAFBFE] px-3 py-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => run(false)} disabled={loading || saving || blocked} className={suggestBtn} aria-busy={loading}>
+          {loading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
+          {loading ? "Drafting…" : "Suggest reply"}
+        </button>
+        {!blocked && (
+          <button type="button" onClick={() => setShowInstruction((v) => !v)} aria-expanded={showInstruction}
+            className="inline-flex items-center px-2 py-1 max-md:min-h-11 text-[12px] font-medium text-[#007BFF] hover:underline rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40">
+            {showInstruction ? "Hide instruction" : "Add instruction"}
+          </button>
+        )}
+        {applied && !loading && (
+          <>
+            <button type="button" onClick={() => run(true)} disabled={saving || blocked} className={suggestBtn}>
+              <RotateCcw size={13} aria-hidden="true" /> Regenerate
+            </button>
+            <button type="button" onClick={() => { live.current.onApply(applied.previous); setApplied(null); setPending(null); }} disabled={saving} className={suggestBtn}>
+              <Undo2 size={13} aria-hidden="true" /> Undo
+            </button>
+          </>
+        )}
+      </div>
+      {blocked && <p className="text-[11px] text-[#5F6A88]">{suggest.disabledReason}</p>}
+      {showInstruction && !blocked && (
+        <input
+          value={instruction}
+          onChange={(e) => setInstruction(e.target.value)}
+          maxLength={300}
+          placeholder="Optional: e.g. decline politely, ask for login details"
+          aria-label="Instruction for the suggested reply"
+          className="w-full px-3 py-2 max-md:min-h-11 rounded-[10px] border border-[#E2E7F2] bg-white text-[13px] text-[#3A4565] outline-none focus:border-[#007BFF] focus:ring-[3px] focus:ring-[#007BFF]/[0.14]"
+        />
+      )}
+      {pending && (
+        <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-[#F2D58A] bg-[#FFF8E6] px-3 py-2 text-[12px] text-[#6B5200]" role="alert">
+          <span className="min-w-0 flex-1 max-md:basis-full">Replace your text with the suggestion?</span>
+          <button type="button" onClick={() => apply(pending)} className={suggestBtn}>Replace</button>
+          <button type="button" onClick={() => setPending(null)} className={suggestBtn}>Keep mine</button>
+        </div>
+      )}
+      {error && <p className="text-[11px] text-[#C0392B]" role="alert">{error}</p>}
+    </div>
+  );
+}
+
 // Reply composer (task 320; simplified in task 324) — rich-text composer with From and
 // editable To/Cc/Bcc rows. To is pre-filled with the resolved ticket contact; POST /reply
 // sends exactly what's in these rows. Direct StackShift tickets reply through the outbox, not
@@ -153,6 +266,7 @@ export default function ReplyComposer({
   scheduleLabel = "Schedule",
   hideSend = false,
   initialHtml,
+  suggest,
 }: {
   fromAddress: string | null;
   recipients: ReplyRecipients;
@@ -177,6 +291,8 @@ export default function ReplyComposer({
   scheduleLabel?: string;
   hideSend?: boolean;
   initialHtml?: string;
+  // Task 629 — AI "Suggest reply"; only the Reply composer passes it (Forward does not).
+  suggest?: SuggestConfig;
 }) {
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [showCc, setShowCc] = useState(recipients.cc.length > 0);
@@ -252,6 +368,7 @@ export default function ReplyComposer({
         disabled={editorDisabled}
         initialHtml={initialHtml}
       />
+      {suggest && <SuggestBar suggest={suggest} saving={saving} />}
 
       <div className="flex items-center justify-between mt-2 gap-3 max-md:flex-col max-md:items-stretch">
         {error ? (
