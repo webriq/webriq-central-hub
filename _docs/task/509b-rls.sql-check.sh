@@ -7,10 +7,9 @@
 #   203 without 202; idempotency; marker; rollback block restores the old matrix.
 # Usage: bash _docs/task/509b-rls.sql-check.sh <scratch-dir>   (needs Postgres 17 at /opt/homebrew/opt/postgresql@17)
 set -uo pipefail
-S=${1:?scratch dir}; B=/opt/homebrew/opt/postgresql@17/bin; M="$(cd "$(dirname "$0")/../.." && pwd)/supabase/migrations"
+S=${1:?scratch dir}; S="$S/run509b-$(date +%s)-$$"; mkdir -p "$S"; B=/opt/homebrew/opt/postgresql@17/bin; M="$(cd "$(dirname "$0")/../.." && pwd)/supabase/migrations"
 PORT=54512; FAIL=0
 trap '$B/pg_ctl -D "$S/pg509b3" -m fast stop >/dev/null 2>&1 || true' EXIT
-rm -rf "${S:?}/pg509b3"
 $B/initdb -D "$S/pg509b3" -U "$(whoami)" >/dev/null
 $B/pg_ctl -D "$S/pg509b3" -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" -l "$S/pg509b3.log" -w start >/dev/null
 P() { $B/psql -h 127.0.0.1 -p $PORT -d postgres -v ON_ERROR_STOP=1 -qAt "$@"; }

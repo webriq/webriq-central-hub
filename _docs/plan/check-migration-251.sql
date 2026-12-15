@@ -54,6 +54,9 @@ checks(n, name, ok, detail) as (
          (select count(*) = 4 and bool_and(pg_get_functiondef(p.oid) like '%current_user not in (''authenticated'', ''anon'')%') from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('project_phases_guard_update','project_deliverables_guard_update','phase_programme_state_guard_write','onboarding_internal_deliverables_guard_write'))
          and (select count(*) = 2 and bool_and(pg_get_functiondef(p.oid) like '%old.source is distinct from ''programme''%' and pg_get_functiondef(p.oid) like '%get_my_is_test_user() and is_test_project(old.project_id) and is_test_project(new.project_id)%')
                 from pg_proc p where p.pronamespace='public'::regnamespace and p.proname in ('project_phases_guard_update','project_deliverables_guard_update')), null
+  union all select 18, 'oi guard body: INSERT refuses a created_at other than now() (no back-dating)',
+         (select count(*) = 1 and bool_and(pg_get_functiondef(p.oid) like '%tg_op = ''INSERT''%' and pg_get_functiondef(p.oid) like '%new.created_at is distinct from now()%' and pg_get_functiondef(p.oid) like '%array[''created_at'']%')
+            from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='onboarding_internal_deliverables_guard_write'), null
   union all select 13, 'apply_programme_dates: NULL-safe, follows programme.reschedule, SECURITY DEFINER',
          (select p.prosecdef and pg_get_functiondef(p.oid) like '%not coalesce(public.programme_effective_role(p_project_id) in (''admin'', ''super_admin'')%' and pg_get_functiondef(p.oid) like '%my_permission(''programme.reschedule'')%'
           from pg_proc p where p.pronamespace='public'::regnamespace and p.proname='apply_programme_dates'), null

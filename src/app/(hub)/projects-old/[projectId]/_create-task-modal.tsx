@@ -10,6 +10,7 @@ import { TaskAttachmentPicker } from "./_task-attachment-picker";
 import { useUploadQueue, UploadQueuePanel, uploadFileWithProgress } from "./_attachment-dropzone";
 import { SearchableSelect } from "./_searchable-select";
 import { DateTimeFieldPicker } from "./_datetime-field-picker";
+import { nowDateTimeValue, taskDueDefaultValue } from "../../projects/_shared/_datetime-helpers";
 import { STATUS_OPTS, PRIORITY_OPTS, type TaskDefaults, type MemberOptionWithRole } from "./_project-detail";
 
 // New Task modal (task 274) — extracted out of `_project-detail.tsx` (which was 1376 lines,
@@ -34,24 +35,7 @@ import { STATUS_OPTS, PRIORITY_OPTS, type TaskDefaults, type MemberOptionWithRol
 // completely unreachable through normal scrolling. `min-h-0` lets the flex child shrink to the
 // space actually available, which is what makes `overflow-y-auto` engage at all.
 
-function pad2(n: number): string {
-  return n.toString().padStart(2, "0");
-}
-
-// Local "YYYY-MM-DDTHH:mm" (not UTC) — matches `DateTimeFieldPicker`'s value shape so splitting
-// into date/time halves at submit time never round-trips through a timezone conversion.
-function nowDateTimeValue(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-// Due defaults to the current date (or `defaults.due_date` when the modal was opened from a
-// context that pre-fills one, e.g. Calendar view's "add on day") with time fixed to 7:00 PM,
-// per the request's explicit "only the time will be default to 7:00 PM" instruction.
-function dueDefaultValue(dueDate?: string | null): string {
-  const datePart = dueDate || nowDateTimeValue().slice(0, 10);
-  return `${datePart}T19:00`;
-}
+// Date helpers are shared with the v2 modal (task 430 N1: the default due rolls to tomorrow from 19:00).
 
 const inputClass = "w-full px-3 py-2 rounded-[10px] border text-[13px] outline-none transition-colors border-[#E2E7F2] bg-[#F4F6FB] text-[#3A4565] focus:border-[#007BFF] focus:bg-white focus:ring-[3px] focus:ring-[#007BFF]/[0.14]";
 const labelClass = "text-[11px] font-semibold text-[#0B1533]";
@@ -82,7 +66,7 @@ export function CreateTaskModal({
   const [assignMilestone, setAssignMilestone] = useState<boolean>(!!defaults.phase_id);
   const [milestoneId, setMilestoneId] = useState<string>(defaults.phase_id ?? "");
   const [startValue, setStartValue] = useState<string>(() => nowDateTimeValue());
-  const [dueValue, setDueValue] = useState<string>(() => dueDefaultValue(defaults.due_date));
+  const [dueValue, setDueValue] = useState<string>(() => taskDueDefaultValue(defaults.due_date));
   const [tasklistId, setTasklistId] = useState<string>(() => tasklists.find((tl) => tl.is_default)?.id ?? "");
   const [creatingTasklist, setCreatingTasklist] = useState(false);
   const [newTasklistName, setNewTasklistName] = useState("");

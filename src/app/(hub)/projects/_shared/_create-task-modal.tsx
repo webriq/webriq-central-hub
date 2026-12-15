@@ -14,7 +14,7 @@ import { shouldCloseOnEscape, dialogHasOpenPopup } from "./_modal-escape";
 import { SearchableSelect } from "./_searchable-select";
 import { AssigneeMultiSelect } from "./_assignee-multi-select";
 import { DateTimeFieldPicker } from "./_datetime-field-picker";
-import { nowDateTimeValue, dueDefaultValue, splitDateTimeValue } from "./_datetime-helpers";
+import { nowDateTimeValue, taskDueDefaultValue, splitDateTimeValue } from "./_datetime-helpers";
 import { STATUS_OPTS, PRIORITY_OPTS, type TaskDefaults, type MemberOptionWithRole } from "./_project-detail";
 
 // New Task modal (task 274) — extracted out of `_project-detail.tsx` (which was 1376 lines,
@@ -92,7 +92,7 @@ export function CreateTaskModal({
     return maxDate && now.slice(0, 10) > maxDate ? `${maxDate}T00:00` : now; // never start after the parent's due date
   });
   const [dueValue, setDueValue] = useState<string>(() =>
-    parent?.due_date ? `${parent.due_date}T${(parent.due_time ?? "19:00").slice(0, 5)}` : dueDefaultValue(defaults.due_date));
+    parent?.due_date ? `${parent.due_date}T${(parent.due_time ?? "19:00").slice(0, 5)}` : taskDueDefaultValue(defaults.due_date));
   const [tasklistId, setTasklistId] = useState<string>(() => parent?.deliverable_id ?? defaults.deliverable_id ?? tasklists.find((tl) => tl.is_default)?.id ?? "");
   const [creatingTasklist, setCreatingTasklist] = useState(false);
   const [newTasklistName, setNewTasklistName] = useState("");
