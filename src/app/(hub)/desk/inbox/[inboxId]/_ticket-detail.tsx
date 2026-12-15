@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { RichTextEditor } from "./_rich-text-editor";
 import type { MessageItem } from "./_conversation-thread";
 import type { ReplyRecipients } from "./_reply-composer";
+import type { ScheduledItem } from "./_scheduled-replies";
 import { useAttachmentDeepLink } from "@/app/(hub)/projects/_shared/_use-attachment-deeplink";
 import { duplicateQualifier, type DuplicateOf } from "../_duplicate";
 import { HOLD_REASON_CHIP, HOLD_REASON_LABEL, type HoldReason } from "@/lib/desk/hold";
@@ -40,6 +41,8 @@ const ReplyComposer = dynamic(() => import("./_reply-composer"), {
 });
 
 const AttachmentsTab = dynamic(() => import("./_attachments-tab"), { ssr: false });
+// Task 628 — scheduled Reply/Forward cards (fetched client-side; renders nothing without desk.reply or before migration 250).
+const ScheduledReplies = dynamic(() => import("./_scheduled-replies"), { ssr: false });
 
 // Friendly label for `ticket.channel` — a raw capitalize() on "api" would render "Api", and
 // more importantly a ticket ingested via task 388's StackShift Desk poll needs to read as
@@ -305,6 +308,13 @@ export default function TicketDetail({
   const [forwardSaving, setForwardSaving] = useState(false);
   const [forwardError, setForwardError] = useState<string | null>(null);
   const [forwardEditorKey, setForwardEditorKey] = useState(0);
+  // Task 628 — Schedule: the cards refetch when `scheduledRefresh` changes; `editingScheduled` is set while a scheduled message is reopened in the
+  // composer (Edit, author only); the initial HTML seeds the editor with the stored body.
+  const [scheduledRefresh, setScheduledRefresh] = useState(0);
+  const [scheduleAvailable, setScheduleAvailable] = useState(false); // set by the card list: true once GET /scheduled succeeded
+  const [editingScheduled, setEditingScheduled] = useState<ScheduledItem | null>(null);
+  const [replyInitialHtml, setReplyInitialHtml] = useState("");
+  const [forwardInitialHtml, setForwardInitialHtml] = useState("");
   const threadCount = messages.filter((m) => m.kind === "thread").length;
   const forwardMessage = forwardMessageId ? messages.find((m) => m.id === forwardMessageId) : undefined;
 
@@ -508,7 +518,78 @@ export default function TicketDetail({
     }
   }
 
+  // Task 628 — Schedule (POST) or, while editing, update (PATCH) the scheduled message. Returns an error for the popover, or null.
+  async function submitScheduled(payload: Record<string, unknown>, sendAtIso: string): Promise<string | null> {
+    const base = `/api/desk/tickets/${ticket.inboxId}/scheduled`;
+    try {
+      const res = await fetch(editingScheduled ? `${base}/${editingScheduled.id}` : base, {
+        method: editingScheduled ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, send_at: sendAtIso }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        if (data.error === "not_migrated") return "Scheduling needs migration 250 (not applied yet).";
+        return data.error ?? `HTTP ${res.status}`;
+      }
+      const when = new Date(sendAtIso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+      toast.success(editingScheduled ? `Updated: sends ${when}` : `Scheduled for ${when}`);
+      setEditingScheduled(null);
+      setScheduledRefresh((k) => k + 1);
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : "Failed to schedule";
+    }
+  }
+
+  async function handleScheduleReply(sendAtIso: string): Promise<string | null> {
+    if (replyEmpty) return "Write a message first";
+    if (recipientsEditable && replyRecipients.to.length === 0) return "Add at least one To recipient";
+    const err = await submitScheduled({ mode: "reply", body: replyBody, ...(recipientsEditable ? replyRecipients : {}) }, sendAtIso);
+    if (err) return err;
+    setReplyBody("");
+    setReplyEmpty(true);
+    setReplyInitialHtml("");
+    setReplyEditorKey((k) => k + 1);
+    setReplyRecipients(defaultRecipients());
+    setComposerMode("none");
+    return null;
+  }
+
+  async function handleScheduleForward(sendAtIso: string): Promise<string | null> {
+    if (forwardRecipients.to.length === 0) return "Add at least one To recipient";
+    const err = await submitScheduled({ mode: "forward", body: forwardNote, messageId: forwardMessageId, ...forwardRecipients }, sendAtIso);
+    if (err) return err;
+    resetForward();
+    setForwardInitialHtml("");
+    setComposerMode("none");
+    return null;
+  }
+
+  function editScheduled(it: ScheduledItem) {
+    setEditingScheduled(it);
+    if (it.mode === "reply") {
+      setReplyBody(it.bodyHtml);
+      setReplyEmpty(false);
+      setReplyInitialHtml(it.bodyHtml);
+      setReplyEditorKey((k) => k + 1);
+      setReplyRecipients(recipientsEditable ? { to: it.to, cc: it.cc, bcc: it.bcc } : defaultRecipients());
+      setReplyError(null);
+      setComposerMode("reply");
+    } else {
+      setForwardNote(it.bodyHtml);
+      setForwardInitialHtml(it.bodyHtml);
+      setForwardEditorKey((k) => k + 1);
+      setForwardRecipients({ to: it.to, cc: it.cc, bcc: it.bcc });
+      setForwardMessageId(it.forwardMessageId);
+      setForwardError(null);
+      setComposerMode("forward");
+    }
+  }
+
   function handleCancelReply() {
+    setEditingScheduled(null);
+    setReplyInitialHtml("");
     setReplyBody("");
     setReplyEmpty(true);
     setReplyError(null);
@@ -796,6 +877,10 @@ export default function TicketDetail({
                 )}
               </div>
 
+              {ticket.abilities.reply && (
+                <ScheduledReplies inboxId={ticket.inboxId} refreshKey={scheduledRefresh} onEdit={editScheduled} onSent={() => router.refresh()} onAvailable={setScheduleAvailable} />
+              )}
+
               {attachmentsOpen ? (
                 <AttachmentsTab
                   inboxId={ticket.inboxId}
@@ -824,6 +909,10 @@ export default function TicketDetail({
                       handleCancelReply();
                       setComposerMode("none");
                     }}
+                    onSchedule={scheduleAvailable ? handleScheduleReply : undefined}
+                    scheduleInitialIso={editingScheduled?.mode === "reply" ? editingScheduled.sendAt : null}
+                    hideSend={editingScheduled?.mode === "reply"}
+                    initialHtml={replyInitialHtml}
                   />
                 </div>
               ) : composerMode === "forward" ? (
@@ -866,8 +955,14 @@ export default function TicketDetail({
                     onSend={handleSendForward}
                     onCancel={() => {
                       resetForward();
+                      setEditingScheduled(null);
+                      setForwardInitialHtml("");
                       setComposerMode("none");
                     }}
+                    onSchedule={scheduleAvailable ? handleScheduleForward : undefined}
+                    scheduleInitialIso={editingScheduled?.mode === "forward" ? editingScheduled.sendAt : null}
+                    hideSend={editingScheduled?.mode === "forward"}
+                    initialHtml={forwardInitialHtml}
                     placeholder="Add a note (optional)…"
                     hint="Sent as a new email with the original attachments. A private note records who it went to."
                     sendLabel="Forward"

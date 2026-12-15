@@ -5050,6 +5050,28 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Task 628 (migration 250): a Desk Reply/Forward scheduled to send later. WRITTEN, NOT APPLIED: code degrades on 42P01.
+      desk_scheduled_replies: {
+        Row: {
+          id: string; inbox_id: string; created_by: string; mode: "reply" | "forward"; body_html: string;
+          to_emails: string[]; cc_emails: string[]; bcc_emails: string[]; forward_message_id: string | null; expected_attachments: number | null;
+          send_at: string; version: number; status: "scheduled" | "sending" | "sent" | "cancelled" | "failed"; error: string | null;
+          sent_message_id: string | null; qstash_message_id: string | null; claimed_at: string | null; created_at: string; updated_at: string;
+        };
+        Insert: {
+          id?: string; inbox_id: string; created_by: string; mode: "reply" | "forward"; body_html: string;
+          to_emails?: string[]; cc_emails?: string[]; bcc_emails?: string[]; forward_message_id?: string | null; expected_attachments?: number | null;
+          send_at: string; version?: number; status?: "scheduled" | "sending" | "sent" | "cancelled" | "failed"; error?: string | null;
+          sent_message_id?: string | null; qstash_message_id?: string | null; claimed_at?: string | null; created_at?: string; updated_at?: string;
+        };
+        Update: {
+          id?: string; inbox_id?: string; created_by?: string; mode?: "reply" | "forward"; body_html?: string;
+          to_emails?: string[]; cc_emails?: string[]; bcc_emails?: string[]; forward_message_id?: string | null; expected_attachments?: number | null;
+          send_at?: string; version?: number; status?: "scheduled" | "sending" | "sent" | "cancelled" | "failed"; error?: string | null;
+          sent_message_id?: string | null; qstash_message_id?: string | null; claimed_at?: string | null; created_at?: string; updated_at?: string;
+        };
+        Relationships: [];
+      };
       inbox_triage: {
         Row: {
           inbox_id: string; ticket: "TICKET" | "NON_TICKET"; reason: string | null; severity: "CRITICAL" | "HIGH" | "NORMAL" | "LOW" | null;
