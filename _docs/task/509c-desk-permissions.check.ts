@@ -20,8 +20,8 @@ const OLD: Record<string, string[]> = {
 const KEYS = Object.keys(OLD);
 const ROLES: (string | null)[] = ["admin", "super_admin", "pm", "developer", "marketing", "hr", "client", null, "intern"];
 
-// ── Catalog: exactly these five keys under desk, area "Desk" ──
-assert.deepEqual(PERMISSIONS.filter((p) => p.key.startsWith("desk.")).map((p) => p.key).sort(), [...KEYS].sort());
+// ── Catalog: these five keys (migration 211) plus desk.suggest_reply (task 629, seeded by migration 254) under desk, area "Desk" ──
+assert.deepEqual(PERMISSIONS.filter((p) => p.key.startsWith("desk.")).map((p) => p.key).sort(), [...KEYS, "desk.suggest_reply"].sort());
 for (const p of PERMISSIONS.filter((x) => x.key.startsWith("desk."))) assert.equal(p.area, "Desk");
 
 // ── Equivalence matrix: role × key (45 cells) ──

@@ -41,7 +41,7 @@ type TicketDetailRow = {
   first_response_at: string | null;
   sla_due_at: string | null;
   customer_id: string | null;
-  customers: { company_name: string } | null;
+  customers: { company_name: string; llm_excluded: boolean } | null;
 };
 
 type MessageRow = {
@@ -110,7 +110,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const { data: ticketData, error } = await supabase
     .from("inbox")
     .select(
-      "id, ticket_number, ticket_id, subject, status, priority, channel, requester_email, external_contact_id, source_meta, created_at, resolved_at, first_response_at, sla_due_at, customer_id, customers(company_name)"
+      "id, ticket_number, ticket_id, subject, status, priority, channel, requester_email, external_contact_id, source_meta, created_at, resolved_at, first_response_at, sla_due_at, customer_id, customers(company_name, llm_excluded)"
     )
     .eq("id", inboxId)
     .maybeSingle();
@@ -311,6 +311,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
       ? { reason: holdRow.hold_reason, note: holdRow.hold_note ?? null, since: holdRow.hold_since ?? null }
       : null,
     abilities,
+    // Task 629 — AI drafting is off for an llm_excluded customer: the button stays, disabled with this reason
+    suggestReplyBlocked: t.customers?.llm_excluded ? "AI drafting is turned off for this customer." : null,
     ticketKind: parseKind((kindRow as { not_a_ticket_kind?: string | null } | null)?.not_a_ticket_kind ?? null) ?? null,
     kindSupported,
     triage: triageError ? null : toTriageView(triageRow as Parameters<typeof toTriageView>[0]),

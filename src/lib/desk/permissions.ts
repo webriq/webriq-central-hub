@@ -9,7 +9,7 @@ export async function deskCan(role: string | null | undefined, key: PermissionKe
 }
 
 /** What a role may do on a Desk ticket, as plain booleans a Server Component can hand to Client Components. */
-export type DeskAbilities = { reply: boolean; setStatus: boolean; addNote: boolean; deleteRestore: boolean };
+export type DeskAbilities = { reply: boolean; setStatus: boolean; addNote: boolean; deleteRestore: boolean; suggestReply: boolean };
 
 export async function loadDeskAbilities(role: string | null | undefined): Promise<DeskAbilities> {
   const perms = await loadPermissions(role);
@@ -18,5 +18,7 @@ export async function loadDeskAbilities(role: string | null | undefined): Promis
     setStatus: hasPermission(perms, "desk.set_status"),
     addNote: hasPermission(perms, "desk.add_note"),
     deleteRestore: hasPermission(perms, "desk.delete_restore"),
+    // Task 629 — Suggest reply needs its own key AND desk.reply (a role that cannot reply has nothing to draft for)
+    suggestReply: hasPermission(perms, "desk.suggest_reply") && hasPermission(perms, "desk.reply"),
   };
 }

@@ -81,7 +81,9 @@ export type TicketDetailData = {
   // Task 497 — per-message soft delete; false until migration 190 is applied (Delete is hidden then).
   messageDeleteSupported: boolean;
   // Task 509c — what this viewer's role may do (`desk.*` keys); the API enforces them, the UI stops offering the control.
-  abilities: { reply: boolean; setStatus: boolean; addNote: boolean; deleteRestore: boolean };
+  abilities: { reply: boolean; setStatus: boolean; addNote: boolean; deleteRestore: boolean; suggestReply: boolean };
+  // Task 629 — why "Suggest reply" is disabled (llm_excluded customer); null = available.
+  suggestReplyBlocked: string | null;
   // Task 594 — the non-ticket tag (null = a Request); kindSupported is false until migration 233 is applied.
   ticketKind: TicketKind | null;
   kindSupported: boolean;
@@ -587,6 +589,16 @@ export default function TicketDetail({
     }
   }
 
+  // Task 629 — the Suggest reply bar hands the new body here (a draft, an Undo, or empty); the editor is remounted with it like a scheduled message.
+  function applySuggestion(html: string) {
+    const empty = html.replace(/<[^>]*>/g, "").trim().length === 0;
+    setReplyInitialHtml(empty ? "" : html);
+    setReplyBody(empty ? "" : html);
+    setReplyEmpty(empty);
+    setReplyError(null);
+    setReplyEditorKey((k) => k + 1);
+  }
+
   function handleCancelReply() {
     setEditingScheduled(null);
     setReplyInitialHtml("");
@@ -913,6 +925,9 @@ export default function TicketDetail({
                     scheduleInitialIso={editingScheduled?.mode === "reply" ? editingScheduled.sendAt : null}
                     hideSend={editingScheduled?.mode === "reply"}
                     initialHtml={replyInitialHtml}
+                    suggest={ticket.abilities.suggestReply && editingScheduled?.mode !== "reply" ? {
+                      ticketId: ticket.inboxId, disabledReason: ticket.suggestReplyBlocked, currentHtml: replyBody, empty: replyEmpty, onApply: applySuggestion,
+                    } : undefined}
                   />
                 </div>
               ) : composerMode === "forward" ? (
