@@ -51,3 +51,29 @@ export async function cancelProjectAutostart(messageId: string): Promise<void> {
     console.error("cancelProjectAutostart: QStash cancel error:", err);
   }
 }
+
+// Task 628 — a one-shot delivery of an arbitrary JSON body to a path of this app at an exact instant (the scheduled Desk reply). Returns
+// null (not an error) when QStash isn't configured: the cron poll (every 5 min) then delivers it, same as the onboarding autostart.
+export async function publishAt(path: string, body: Record<string, unknown>, at: Date): Promise<string | null> {
+  const client = getClient();
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL;
+  if (!client || !appUrl) return null;
+  try {
+    const result = await client.publishJSON({ url: `${appUrl}${path}`, body, notBefore: Math.floor(at.getTime() / 1000) });
+    return result.messageId;
+  } catch (err) {
+    console.error("publishAt: QStash publish error:", err);
+    return null;
+  }
+}
+
+/** Best-effort cancel of a pending QStash message. A failure is harmless: the callback checks the row's status and version first. */
+export async function cancelMessage(messageId: string | null | undefined): Promise<void> {
+  const client = getClient();
+  if (!client || !messageId) return;
+  try {
+    await client.messages.cancel(messageId);
+  } catch (err) {
+    console.error("cancelMessage: QStash cancel error:", err);
+  }
+}

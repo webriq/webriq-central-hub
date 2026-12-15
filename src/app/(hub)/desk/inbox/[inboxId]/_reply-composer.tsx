@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Clock, X } from "lucide-react";
 import { RichTextEditor } from "./_rich-text-editor";
+import { SchedulePopover } from "./_schedule-popover";
 
 export type ReplyRecipients = { to: string[]; cc: string[]; bcc: string[] };
 
@@ -147,6 +148,11 @@ export default function ReplyComposer({
   placeholder = "Write a reply to send to the customer…",
   hint = "Threads onto the latest message — the customer receives it as a reply.",
   sendLabel = "Send",
+  onSchedule,
+  scheduleInitialIso,
+  scheduleLabel = "Schedule",
+  hideSend = false,
+  initialHtml,
 }: {
   fromAddress: string | null;
   recipients: ReplyRecipients;
@@ -164,7 +170,15 @@ export default function ReplyComposer({
   placeholder?: string;
   hint?: React.ReactNode;
   sendLabel?: string;
+  // Task 628 — Schedule next to Send (Reply and Forward). Resolves to an error message, or null when scheduled. `hideSend` is for editing a
+  // scheduled message (the primary action is then the popover's "Update"); `initialHtml` is the stored body.
+  onSchedule?: (sendAtIso: string) => Promise<string | null>;
+  scheduleInitialIso?: string | null;
+  scheduleLabel?: string;
+  hideSend?: boolean;
+  initialHtml?: string;
 }) {
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [showCc, setShowCc] = useState(recipients.cc.length > 0);
   const [showBcc, setShowBcc] = useState(recipients.bcc.length > 0);
 
@@ -236,6 +250,7 @@ export default function ReplyComposer({
         onEmptyChange={onEmptyChange}
         placeholder={placeholder}
         disabled={editorDisabled}
+        initialHtml={initialHtml}
       />
 
       <div className="flex items-center justify-between mt-2 gap-3 max-md:flex-col max-md:items-stretch">
@@ -254,13 +269,41 @@ export default function ReplyComposer({
           >
             Cancel
           </button>
-          <button
-            onClick={onSend}
-            disabled={sendDisabled}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full bg-[#007BFF] text-white text-[12px] font-medium hover:bg-[#0066D6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          >
-            {saving ? "Sending…" : sendLabel}
-          </button>
+          {onSchedule && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setScheduleOpen((o) => !o)}
+                disabled={sendDisabled}
+                aria-label={hideSend ? "Update the scheduled time" : "Schedule send"}
+                aria-expanded={scheduleOpen}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full border border-[#E2E7F2] bg-white text-[#3A4565] text-[12px] font-medium hover:border-[#A8C6F5] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              >
+                <Clock size={13} aria-hidden="true" /> {scheduleLabel}
+              </button>
+              {scheduleOpen && (
+                <SchedulePopover
+                  initialIso={scheduleInitialIso}
+                  confirmLabel={hideSend ? "Update" : "Schedule"}
+                  onClose={() => setScheduleOpen(false)}
+                  onConfirm={async (iso) => {
+                    const err = await onSchedule(iso);
+                    if (!err) setScheduleOpen(false);
+                    return err;
+                  }}
+                />
+              )}
+            </div>
+          )}
+          {!hideSend && (
+            <button
+              onClick={onSend}
+              disabled={sendDisabled}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full bg-[#007BFF] text-white text-[12px] font-medium hover:bg-[#0066D6] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              {saving ? "Sending…" : sendLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>

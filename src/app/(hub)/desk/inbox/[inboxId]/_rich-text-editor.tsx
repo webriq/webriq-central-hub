@@ -18,18 +18,21 @@ export function RichTextEditor({
   onEmptyChange,
   placeholder,
   disabled = false,
+  initialHtml = "",
 }: {
   onChange: (html: string) => void;
   onEmptyChange: (isEmpty: boolean) => void;
   placeholder?: string;
   disabled?: boolean;
+  /** Task 628: the stored body when a scheduled message is reopened for editing (remount with a new key to change it). */
+  initialHtml?: string;
 }) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ link: { openOnClick: false } }),
       Placeholder.configure({ placeholder: placeholder ?? "" }),
     ],
-    content: "",
+    content: initialHtml,
     immediatelyRender: false,
     editable: !disabled,
     editorProps: {
