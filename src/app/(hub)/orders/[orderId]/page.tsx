@@ -7,6 +7,7 @@ import { matchCustomer } from "@/lib/stackshift-orders/match-customer";
 import { PROGRAMME_PHASES } from "@/config/customer-phases";
 import OrderReview, { type LinkedProject, type OrderDetail } from "./_components/order-review";
 import { projectResolverHref } from "@/app/(hub)/projects/_classification-tabs";
+import { visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Order" };
@@ -77,7 +78,7 @@ export default async function OrderDetailPage({
       .maybeSingle();
     if (pr) {
       const [{ count: milestoneCount }, { data: phaseRows }] = await Promise.all([
-        supabase.from("milestones").select("id", { count: "exact", head: true }).eq("project_id", pr.id),
+        visiblePhases(supabase.from("project_phases").select("id", { count: "exact", head: true }).eq("project_id", pr.id)),
         pr.uses_customer_phases_engine
           ? supabase
               .from("project_phases")

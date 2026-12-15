@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isProjectVisibleToCurrentUser } from "@/app/(hub)/projects-old/_project-access";
 import { getMilestoneMetadataInfo } from "../../../../_shared/_get-metadata-titles";
 import MilestoneDetailClient from "./_milestone-detail";
+import { asMilestones, MILESTONE_COLS, visiblePhases } from "@/lib/projects/work-breakdown-visibility";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function MilestoneDetailPage({
   if (!(await isProjectVisibleToCurrentUser(project.id))) notFound();
 
   const [{ data: milestone }, { data: linkedTasks }] = await Promise.all([
-    supabase.from("milestones").select("*").eq("id", milestoneId).eq("project_id", project.id).single(),
+    visiblePhases(supabase.from("project_phases").select(MILESTONE_COLS).eq("id", milestoneId).eq("project_id", project.id)).single(),
     supabase
       .from("tasks")
       .select("*")
@@ -47,7 +48,7 @@ export default async function MilestoneDetailPage({
 
   return (
     <MilestoneDetailClient
-      milestone={milestone}
+      milestone={asMilestones([milestone])[0]}
       project={project}
       linkedTasks={linkedTasks ?? []}
     />

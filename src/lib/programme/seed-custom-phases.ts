@@ -15,7 +15,7 @@ export async function seedCustomPhases(
   for (let phaseIndex = 0; phaseIndex < plan.phases.length; phaseIndex++) {
     const phase = plan.phases[phaseIndex];
     const { data: milestone, error: milestoneError } = await adminClient
-      .from("milestones")
+      .from("project_phases") // task 430 C2: base table; `source` omitted = default 'manual', phase_number null (both exactly what the view insert wrote)
       .insert({
         project_id: projectId,
         name: phase.name,
@@ -35,10 +35,10 @@ export async function seedCustomPhases(
     for (let deliverableIndex = 0; deliverableIndex < phase.deliverables.length; deliverableIndex++) {
       const deliverable = phase.deliverables[deliverableIndex];
       const { data: tasklist, error: tasklistError } = await adminClient
-        .from("tasklists")
+        .from("project_deliverables")
         .insert({
           project_id: projectId,
-          milestone_id: milestone.id,
+          phase_id: milestone.id,
           name: deliverable.name,
           position: deliverableIndex,
           day_start: deliverable.dayStart,

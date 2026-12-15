@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { retiredGuard } from "@/lib/migrate/retired-routes";
 import { createClient } from "@/lib/supabase/server";
 import { readFromZoho, adminClient, ImportResult } from "@/lib/migrate/zoho-import";
+import { visiblePhases, upsertVisibleDeliverables } from "@/lib/projects/work-breakdown-visibility";
 
 type ZohoTasklistRaw = {
   id?: string;
@@ -51,7 +52,7 @@ export async function POST() {
   const { data: projectRows } = await adminClient.from("projects").select("id, external_project_id");
   const projectMap = new Map((projectRows ?? []).map((p) => [String(p.external_project_id), p.id]));
 
-  const { data: milestoneRows } = await adminClient.from("milestones").select("id, external_id");
+  const { data: milestoneRows } = await visiblePhases(adminClient.from("project_phases").select("id, external_id"));
   const milestoneMap = new Map((milestoneRows ?? []).map((m) => [String(m.external_id), m.id]));
 
   const result: ImportResult = { imported: 0, updated: 0, skipped: 0, errors: [] };
@@ -86,7 +87,7 @@ export async function POST() {
   // Batch upsert in chunks
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
     const chunk = rows.slice(i, i + CHUNK_SIZE);
-    const { error } = await adminClient.from("tasklists").upsert(chunk, { onConflict: "external_id" });
+    const { error } = await upsertVisibleDeliverables(adminClient, chunk);
     if (error) {
       result.errors.push(`chunk ${i}–${i + chunk.length - 1}: ${error.message}`);
     } else {

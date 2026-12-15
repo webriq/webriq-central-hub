@@ -2,6 +2,7 @@
 import fs from "fs";
 import path from "path";
 import { adminClient } from "@/lib/supabase/admin";
+import { visiblePhases, isPhaseHidden } from "@/lib/projects/work-breakdown-visibility";
 
 export function readFromZoho<T>(filename: string): T[] {
   const filePath = path.join(process.cwd(), "_from_zoho", filename);
@@ -134,19 +135,21 @@ export async function resolveIssueId(externalId: string): Promise<string | null>
 export async function resolveTasklistId(externalId: string): Promise<string | null> {
   if (!externalId) return null;
   const { data } = await adminClient
-    .from("tasklists")
-    .select("id")
+    .from("project_deliverables")
+    .select("id, phase_id")
     .eq("external_id", externalId)
     .maybeSingle();
-  return data?.id ?? null;
+  // Task 430 C2: the old `tasklists` view hid a list in a hidden Phase 1 (service role included).
+  if (!data || (data.phase_id && (await isPhaseHidden(adminClient, data.phase_id)))) return null;
+  return data.id;
 }
 
 export async function resolveMilestoneId(externalId: string): Promise<string | null> {
   if (!externalId) return null;
-  const { data } = await adminClient
-    .from("milestones")
+  const { data } = await visiblePhases(adminClient
+    .from("project_phases")
     .select("id")
-    .eq("external_id", externalId)
+    .eq("external_id", externalId))
     .maybeSingle();
   return data?.id ?? null;
 }

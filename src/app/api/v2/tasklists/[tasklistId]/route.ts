@@ -6,6 +6,7 @@ import { loadPermissions } from "@/lib/permissions/load";
 import { touchProject } from "@/lib/projects/touch-project";
 import { adminClient } from "@/lib/supabase/admin";
 import { readPhaseId, withDeliverableAliases } from "@/lib/tasks/work-breakdown-names";
+import { TASKLIST_COLS, visiblePhases, isPhaseHidden } from "@/lib/projects/work-breakdown-visibility";
 
 // PATCH /api/v2/tasklists/[tasklistId] — task 487: reorder a task list and/or move it to another phase.
 // Body: { position?: number, milestone_id?: string | null } (task 430 PR A: `phase_id` is accepted too and wins). `projects.manage_tasklists` (RLS: project_deliverables_write).
@@ -26,10 +27,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
   }
 
   const [{ data: list }, { data: profileRow }] = await Promise.all([
-    supabase.from("tasklists").select("project_id, milestone_id").eq("id", tasklistId).maybeSingle(),
+    supabase.from("project_deliverables").select("project_id, milestone_id:phase_id").eq("id", tasklistId).maybeSingle(),
     supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
   ]);
-  if (!list) return NextResponse.json({ error: "Task list not found" }, { status: 404 });
+  // The old `tasklists` view hid a list in a hidden Phase 1: that was a 404 here.
+  if (!list || (list.milestone_id && (await isPhaseHidden(supabase, list.milestone_id)))) return NextResponse.json({ error: "Task list not found" }, { status: 404 });
   const profile = await asTestRole(profileRow, user.id, { projectId: list.project_id });
   if (!profile || !hasPermission(await loadPermissions(profile.role), "projects.manage_tasklists")) {
     return NextResponse.json({ error: "Not permitted to rearrange task lists" }, { status: 403 });
@@ -37,19 +39,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ta
 
   const milestoneId: string | null = hasMilestone ? (phaseArg.raw as string | null) : list.milestone_id;
   if (hasMilestone && milestoneId) {
-    const { data: m } = await supabase.from("milestones").select("project_id").eq("id", milestoneId).maybeSingle();
+    const { data: m } = await visiblePhases(supabase.from("project_phases").select("project_id").eq("id", milestoneId)).maybeSingle();
     if (m?.project_id !== list.project_id) return NextResponse.json({ error: "Phase is not in this project" }, { status: 400 });
   }
 
   const { data, error } = await supabase
-    .from("tasklists")
+    .from("project_deliverables")
     .update({
       ...(hasPosition ? { position: body.position } : {}),
-      ...(hasMilestone ? { milestone_id: milestoneId } : {}),
+      ...(hasMilestone ? { phase_id: milestoneId } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq("id", tasklistId)
-    .select()
+    .select(TASKLIST_COLS)
     .single();
   if (error || !data) return NextResponse.json({ error: error?.message ?? "Not permitted" }, { status: 403 });
 

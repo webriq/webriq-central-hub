@@ -4,6 +4,7 @@ import { loadPermissions } from "@/lib/permissions/load";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { withDeliverableAliases } from "@/lib/tasks/work-breakdown-names";
+import { TASKLIST_COLS, visibleDeliverables, hiddenPhaseIds } from "@/lib/projects/work-breakdown-visibility";
 
 // GET /api/v2/projects/[projectId]/tasklists — list a project's task lists (task 333's
 // "Create Task from a ticket thread" flow needs them for the New Task modal's Task List
@@ -20,10 +21,10 @@ export async function GET(
   const { data: project } = await supabase.from("projects").select("id").eq("project_id", projectId).single();
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
-  const { data, error } = await supabase
-    .from("tasklists")
-    .select("*")
-    .eq("project_id", project.id)
+  const { data, error } = await visibleDeliverables(supabase
+    .from("project_deliverables")
+    .select(TASKLIST_COLS)
+    .eq("project_id", project.id), await hiddenPhaseIds(supabase, project.id))
     .order("position", { ascending: true, nullsFirst: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
@@ -56,13 +57,14 @@ export async function POST(
     return NextResponse.json({ error: "name is required" }, { status: 400 });
   }
 
+  // Task 430 C2: written to project_deliverables; `source` takes the table default 'manual' (as the view insert did) and the list has no phase, so it is visible.
   const { data, error } = await supabase
-    .from("tasklists")
+    .from("project_deliverables")
     .insert({
       project_id: project.id,
       name: body.name.trim(),
     })
-    .select()
+    .select(TASKLIST_COLS)
     .single();
 
   if (error) {
