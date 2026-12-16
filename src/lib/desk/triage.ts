@@ -181,7 +181,7 @@ export function htmlToText(html: string): string {
 }
 
 // Lines that start a quoted reply (not a forward): everything from here on is old conversation.
-const QUOTE_START = [
+export const QUOTE_START = [
   /^On .{4,200}wrote:\s*$/i,
   /^Op .{4,200}schreef.{0,40}:\s*$/i, // Dutch
   /^-{2,}\s*Original Message\s*-{2,}/i,
@@ -189,7 +189,7 @@ const QUOTE_START = [
   /^From:\s.+\bSent:\s/i,
 ];
 // Lines that start a forwarded block: the request is usually inside, so the block is kept (only its header lines go).
-const FORWARD_START = [/^-{3,}\s*Forwarded message\s*-{3,}/i, /^={3,}\s*Forwarded message\s*={3,}/i, /^Begin forwarded message:/i, /^-{3,}\s*Doorgestuurd bericht\s*-{3,}/i];
+export const FORWARD_START = [/^-{3,}\s*Forwarded message\s*-{3,}/i, /^={3,}\s*Forwarded message\s*={3,}/i, /^Begin forwarded message:/i, /^-{3,}\s*Doorgestuurd bericht\s*-{3,}/i];
 const HEADER_LINE = /^(From|To|Cc|Bcc|Date|Sent|Subject|Van|Aan|Datum|Onderwerp|Verzonden):\s/i;
 // A signature: "-- " delimiter, or a mobile footer.
 const SIGNATURE_START = [/^--\s*$/, /^Sent from my /i, /^Verzonden vanaf mijn /i];

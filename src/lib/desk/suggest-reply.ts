@@ -11,6 +11,7 @@ import { getLanguageModel, type AIProvider } from "@/lib/ai/providers";
 import { buildContextChain } from "@/lib/ai/context-chain";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { prepareTriageText } from "./triage";
+import { splitMessage } from "./suggest-reply-split";
 import { LENGTH_WORDS, loadReplySettings } from "./reply-settings";
 import { pickGreetingName, type ContactRow } from "./contact-name";
 import {
@@ -95,7 +96,7 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
         .eq("author_type", "staff").eq("visibility", "public").is("deleted_at", null).gte("created_at", since).order("created_at", { ascending: false }).limit(30);
       const subject = new Map((others ?? []).map((o) => [o.id, o.subject]));
       const rows: PastReplyRow[] = (replies ?? []).map((r) => ({ ...r, subject: subject.get(r.inbox_id) ?? "", inbox_deleted_at: null }));
-      past = pickPastReplies(rows, inbox.id, new Date(), clean, settings.pastReplyDays);
+      past = pickPastReplies(rows, inbox.id, new Date(), (b) => splitMessage(b, "staff").own, settings.pastReplyDays); // a forwarded block in our own reply is dropped
     }
   }
   let contextChain: string | null = null;
@@ -155,7 +156,7 @@ export async function loadThread(supabase: SupabaseClient<Database>, inboxId: st
       if (first?.length && !msgs.some((m) => m.id === first[0].id)) { msgs = [first[0], ...msgs]; unfetched -= 1; firstDetached = true; }
     }
   }
-  const thread = trimThread(msgs as ThreadMessage[], clean, unfetched, firstDetached);
+  const thread = trimThread(msgs as ThreadMessage[], splitMessage, unfetched, firstDetached);
   const answered = alreadyAnswered(msgs);
   const lastClient = [...msgs].reverse().find((m) => m.author_type === "client");
   return { thread, answered, lastClient };
