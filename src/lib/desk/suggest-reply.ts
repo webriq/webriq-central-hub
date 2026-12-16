@@ -11,8 +11,9 @@ import { getLanguageModel, type AIProvider } from "@/lib/ai/providers";
 import { buildContextChain } from "@/lib/ai/context-chain";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { prepareTriageText } from "./triage";
+import { LENGTH_WORDS, loadReplySettings } from "./reply-settings";
 import {
-  BUDGET, MAX_OUTPUT_TOKENS, aiAllowedForCustomer, buildPrompt, draftToHtml, pickKbArticles, pickPastReplies, stripClosing, testDataAllowed, trimThread,
+  MAX_OUTPUT_TOKENS, aiAllowedForCustomer, buildPrompt, draftToHtml, pickKbArticles, pickPastReplies, stripClosing, testDataAllowed, trimThread,
   type KbArticle, type PastReplyRow, type ThreadMessage,
 } from "./suggest-reply-context";
 
@@ -50,6 +51,13 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
   const { data: me } = await supabase.from("profiles").select("is_test_user").eq("id", userId).maybeSingle();
   if (!testDataAllowed(customer?.is_test, (me as { is_test_user?: boolean } | null)?.is_test_user === true)) return { ok: false, status: 404, error: "Ticket not found" };
 
+  // Task 631 — the admin settings, read after the customer and test-data gates and BEFORE any thread / KB / past-reply read. 256 not applied = today's defaults;
+  // any other read failure (or no visible row) refuses: an admin may have turned Suggest reply off, so never guess. Off = 403, nothing else read, no model call.
+  const loaded = await loadReplySettings(supabase as never);
+  if (loaded.state === "unavailable") return { ok: false, status: 503, error: "settings_unavailable" };
+  const settings = loaded.settings;
+  if (!settings.enabled) return { ok: false, status: 403, error: "suggest_reply_off" };
+
   const stub = stubActive();
   let config: Awaited<ReturnType<typeof getModelConfig>> | null = null;
   if (!stub) {
@@ -62,20 +70,23 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
   const lastClient = [...(msgs ?? [])].reverse().find((m) => m.author_type === "client");
   const queryText = `${inbox.subject} ${lastClient ? clean(lastClient.body) : ""} ${args.instruction ?? ""}`;
 
-  const { data: kbRows } = await supabase.from("kb_articles").select("id, title, summary, answer, status, permission, category_name, tags, web_url").eq("status", "Published").limit(500);
-  const kb = pickKbArticles((kbRows ?? []) as KbArticle[], queryText);
+  let kb: ReturnType<typeof pickKbArticles> = [];
+  if (settings.useKb) { // KB off: the articles are not even read
+    const { data: kbRows } = await supabase.from("kb_articles").select("id, title, summary, answer, status, permission, category_name, tags, web_url").eq("status", "Published").limit(500);
+    kb = pickKbArticles((kbRows ?? []) as KbArticle[], queryText);
+  }
 
   let past: ReturnType<typeof pickPastReplies> = [];
-  if (inbox.customer_id) {
+  if (inbox.customer_id && settings.usePastReplies) { // past replies off: not read at all
     const { data: others } = await supabase.from("inbox").select("id, subject, deleted_at").eq("customer_id", inbox.customer_id).neq("id", inbox.id).is("deleted_at", null).order("created_at", { ascending: false }).limit(40);
     const ids = (others ?? []).map((o) => o.id);
     if (ids.length) {
-      const since = new Date(Date.now() - BUDGET.pastDays * 86_400_000).toISOString();
+      const since = new Date(Date.now() - settings.pastReplyDays * 86_400_000).toISOString();
       const { data: replies } = await supabase.from("inbox_messages").select("inbox_id, body, created_at, author_type, visibility, deleted_at").in("inbox_id", ids)
         .eq("author_type", "staff").eq("visibility", "public").is("deleted_at", null).gte("created_at", since).order("created_at", { ascending: false }).limit(30);
       const subject = new Map((others ?? []).map((o) => [o.id, o.subject]));
       const rows: PastReplyRow[] = (replies ?? []).map((r) => ({ ...r, subject: subject.get(r.inbox_id) ?? "", inbox_deleted_at: null }));
-      past = pickPastReplies(rows, inbox.id, new Date(), clean);
+      past = pickPastReplies(rows, inbox.id, new Date(), clean, settings.pastReplyDays);
     }
   }
   let contextChain: string | null = null;
@@ -84,6 +95,7 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
   const { system, prompt } = buildPrompt({
     subject: inbox.subject, status: inbox.status, severity: inbox.priority, contactName: customer?.contact_name ?? "there", tone: customer?.communication_tone ?? "formal",
     contextChain, instruction: args.instruction ?? null, thread, kb, past, regenerate: !!args.regenerate,
+    houseRules: settings.houseRules, draftWords: LENGTH_WORDS[settings.draftLength],
   });
   const used = { messages: thread.lines.length, kb: kb.length, pastReplies: past.length };
 

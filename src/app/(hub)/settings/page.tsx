@@ -17,6 +17,8 @@ import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/li
 import type { Scope } from "@/lib/permissions/catalog";
 import { DeskTriage } from "./_desk-triage";
 import { TicketCheckSettings } from "./_ticket-check";
+import { DeskReplySettings } from "./_desk-reply";
+import { DEFAULT_SETTINGS as DEFAULT_REPLY_SETTINGS, loadReplySettings } from "@/lib/desk/reply-settings";
 import { parseSettingsRow as parseTicketCheck, SETTINGS_COLS as TICKET_CHECK_COLS, type TicketCheckSettings as TicketCheckValue } from "@/lib/desk/ticket-check";
 import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseSwitch, parseThreshold, readTriageSettingsRow, type TriageMode } from "@/lib/desk/triage";
 import { resolveSection, SECTION_DESCRIPTION, visibleSections, type SectionKey } from "./_sections";
@@ -91,6 +93,11 @@ async function ActiveSection({ section, isAdmin, migrated }: { section: SectionK
     case "ticket-check": {
       const check = await loadTicketCheck();
       return <TicketCheckSettings initial={check.settings} people={check.people} migrated={check.migrated} missingText="Needs migration 245 (ticket check)." />;
+    }
+    case "ai-reply": {
+      // Task 631 — Settings › AI reply. Session client (migration 256: admins read). Before 256 the controls show the defaults, disabled.
+      const reply = await loadReplySettings(await createClient() as never);
+      return <DeskReplySettings initial={reply.state === "unavailable" ? DEFAULT_REPLY_SETTINGS : reply.settings} status={reply.state} missingText={reply.state === "unavailable" ? "The AI reply settings could not be read. Reload to try again." : "Needs migration 256 (AI reply settings)."} />;
     }
     case "stackshift":
       return <StackShiftTools />;

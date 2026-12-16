@@ -285,7 +285,7 @@ function stubClient(tables: Tables, log: string[]) {
   } } as never;
 }
 const base = (o: Tables = {}): Tables => ({ inbox: { id: "i1", subject: "Help", status: "open", priority: "normal", customer_id: "WRQ-CUST-1", classification_id: null, deleted_at: null },
-  customers: { communication_tone: "casual", contact_name: "Sam", llm_excluded: false, is_test: false }, profiles: { is_test_user: false }, inbox_messages: [{ author_type: "client", body: "hello?", created_at: "2026-12-14T00:00:00Z" }], kb_articles: [], ...o });
+  customers: { communication_tone: "casual", contact_name: "Sam", llm_excluded: false, is_test: false }, profiles: { is_test_user: false }, inbox_messages: [{ author_type: "client", body: "hello?", created_at: "2026-12-14T00:00:00Z" }], kb_articles: [], desk_reply_settings: { enabled: true, house_rules: "", use_kb: true, use_past_replies: true, past_reply_days: 90, draft_length: "medium" }, ...o });
 async function behavioural() {
   const { suggestReply } = await import("../../src/lib/desk/suggest-reply");
   const run = async (tables: Tables) => { const log: string[] = []; const r = await suggestReply({ supabase: stubClient(tables, log), inboxId: "i1", userId: "u1" }); return { r, log }; };
