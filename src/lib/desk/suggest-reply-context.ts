@@ -98,7 +98,7 @@ export const SYSTEM_PROMPT = [
   "Never invent facts, prices, dates, links or promises. When the material does not answer something, say what the team will check or ask the client for the missing detail.",
   "Knowledge base articles marked internal=\"true\" are background for you: paraphrase them, never quote them and never mention or link them. Only an article with a url attribute may be linked.",
   "Past replies are for style and facts about this customer only; do not repeat them.",
-  "Plain paragraphs, no markdown, no subject line, no signature or sign-off name (the mailbox adds it). Under about 180 words unless the staff instruction asks for more.",
+  "Plain paragraphs, no markdown, no subject line. End with the last sentence of content: no closing line such as 'Best regards' or 'Thanks', and no name or signature (the mailbox adds it). Under about 180 words unless the staff instruction asks for more.",
 ].join("\n");
 
 export type PromptInput = {
@@ -126,6 +126,34 @@ export function buildPrompt(i: PromptInput): { system: string; prompt: string } 
   for (const r of i.past) parts.push("", `<past_reply date="${attr(r.date)}" subject="${attr(r.subject)}">`, esc(r.text), "</past_reply>");
   parts.push("", "Draft the reply to the client's latest message.");
   return { system: SYSTEM_PROMPT, prompt: parts.join("\n") };
+}
+
+const CLOSING_LINE = /^(?:(?:best|kind|warm|many|with)\s+regards|regards|best(?:\s+wishes)?|thanks(?:\s+(?:again|so\s+much|a\s+lot))?|thank\s+you(?:\s+(?:again|so\s+much))?|cheers|sincerely(?:\s+yours)?|yours\s+(?:sincerely|truly)|respectfully)\s*[,!.]?$/i;
+/** A name/team line under a closing: a [placeholder], or at most 5 words that ALL start with a capital letter. No digits, URL, @, list marker or sentence punctuation,
+ *  so an instruction, step, link or phone number under "Thanks," is never taken for a name. */
+const isNameLine = (l: string) =>
+  /^\[[^\]\n]{1,30}\]$/.test(l) ||
+  (l.length <= 40 && l.split(/\s+/).length <= 5 && !/[\d@]|:\/\/|^[-*•>]|[.!?:;,]$/.test(l) && l.split(/\s+/).every((w) => /^\p{Lu}/u.test(w)));
+
+/** Deterministic backstop for the prompt rule: removes a closing block ("Best regards," + up to two name lines) from the very END of a draft only.
+ *  Conservative on purpose (a leftover sign-off is harmless, lost content is not): the closing must follow a blank line, the paragraph before it must not end in ":",
+ *  and every line after it must look like a name. Never returns an empty draft. */
+export function stripClosing(text: string): string {
+  const norm = text.replace(/\r\n?/g, "\n").trimEnd();
+  const lines = norm.split("\n");
+  const idx: number[] = [];
+  lines.forEach((l, i) => { if (l.trim()) idx.push(i); });
+  for (let k = 0; k <= 2; k++) {
+    const at = idx.length - 1 - k;
+    if (at < 1) break; // keep at least one content line
+    const c = idx[at];
+    if (!CLOSING_LINE.test(lines[c].trim())) continue;
+    if (idx[at - 1] === c - 1) continue; // must follow a blank line
+    if (lines[idx[at - 1]].trim().endsWith(":")) continue;
+    if (!idx.slice(at + 1).every((i) => isNameLine(lines[i].trim()))) continue;
+    return lines.slice(0, c).join("\n").trimEnd();
+  }
+  return norm;
 }
 
 /** Escapes the model's plain-text draft and wraps paragraphs for the Tiptap editor. */

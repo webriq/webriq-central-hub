@@ -5029,9 +5029,9 @@ export interface Database {
       };
       // Task 596 — migration 235 (AI triage of incoming Desk email). WRITTEN, NOT APPLIED: code degrades on 42P01.
       desk_triage_settings: {
-        Row: { id: boolean; mode: "off" | "dry_run" | "live"; nonticket_threshold: number; updated_by: string | null; updated_at: string; last_digest_at: string | null }; // last_digest_at: migration 238 (task 603)
-        Insert: { id?: boolean; mode?: "off" | "dry_run" | "live"; nonticket_threshold?: number; updated_by?: string | null; updated_at?: string; last_digest_at?: string | null };
-        Update: { id?: boolean; mode?: "off" | "dry_run" | "live"; nonticket_threshold?: number; updated_by?: string | null; updated_at?: string; last_digest_at?: string | null };
+        Row: { id: boolean; mode: "off" | "dry_run" | "live"; nonticket_threshold: number; updated_by: string | null; updated_at: string; last_digest_at: string | null; ai_priority: boolean; mood_alerts: boolean }; // last_digest_at: migration 238 (task 603); ai_priority / mood_alerts: migration 255 (task 630)
+        Insert: { id?: boolean; mode?: "off" | "dry_run" | "live"; nonticket_threshold?: number; updated_by?: string | null; updated_at?: string; last_digest_at?: string | null; ai_priority?: boolean; mood_alerts?: boolean };
+        Update: { id?: boolean; mode?: "off" | "dry_run" | "live"; nonticket_threshold?: number; updated_by?: string | null; updated_at?: string; last_digest_at?: string | null; ai_priority?: boolean; mood_alerts?: boolean };
         Relationships: [];
       };
       // Task 625 (migration 245): the Desk › Tickets daily check settings (singleton).

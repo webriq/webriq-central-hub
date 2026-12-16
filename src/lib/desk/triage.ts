@@ -309,25 +309,44 @@ export type TriageRoute = {
   alert: boolean;
   /** Whether live routing acted on the answer (stored on the triage row). */
   applied: boolean;
+  /** Task 630 — whether a StackShift ticket's priority is overwritten with `priority` (email rows are inserted with it). False when AI priority is off. */
+  setsPriority: boolean;
 };
 
-const AS_TODAY: TriageRoute = { priority: "normal", kind: null, notifyCustomer: true, alert: false, applied: false };
+const AS_TODAY: TriageRoute = { priority: "normal", kind: null, notifyCustomer: true, alert: false, applied: false, setsPriority: false };
+
+/** Task 630 — the two Live switches (Settings › Desk triage). Both default to on, which is exactly the behaviour before 630. */
+export type TriageSwitches = { aiPriority?: boolean; moodAlerts?: boolean };
+
+/** A stored switch → boolean. Anything but an explicit false counts as on (a missing column or value never turns a Live part off). */
+export const parseSwitch = (value: unknown): boolean => value !== false;
 
 /**
  * What happens to a NEW email thread. `off` and `dry_run` behave exactly as before 596; so does a missing answer (error, timeout, empty body,
  * budget) in live. Live: a ticket gets the AI severity as its priority (and the mood alert when due); a confident non-ticket gets 594's tag and
  * no customer confirmation; an unsure non-ticket is a normal ticket.
+ * Task 630: with `aiPriority` off a ticket keeps today's priority (Normal for email; for StackShift the caller sees `applied: false` and leaves
+ * the help desk's own priority alone); with `moodAlerts` off there is no alert. A confident non-ticket is tagged as before, but with `aiPriority`
+ * off it no longer overwrites the priority (`setsPriority` false).
  */
-export function routeTriage(t: Triage | null, mode: TriageMode, threshold: number = DEFAULT_THRESHOLD, opts: { senderIsStaff?: boolean } = {}): TriageRoute {
+export function routeTriage(
+  t: Triage | null,
+  mode: TriageMode,
+  threshold: number = DEFAULT_THRESHOLD,
+  opts: { senderIsStaff?: boolean } & TriageSwitches = {},
+): TriageRoute {
   if (mode !== "live" || !t) return AS_TODAY;
   // Task 609 — never hidden: a "misdirected" verdict or a WebriQ staff sender stays a normal ticket (no tag, confirmation sent); the verdict
   // is still stored in inbox_triage and the digest lists it under "Kept as tickets".
   if (neverHiddenBecause(t, opts.senderIsStaff === true)) return AS_TODAY;
   if (t.ticket === "TICKET") {
-    return { priority: (t.severity ?? "NORMAL").toLowerCase() as TriageRoute["priority"], kind: null, notifyCustomer: true, alert: moodNeedsAlert(t), applied: true };
+    const alert = opts.moodAlerts !== false && moodNeedsAlert(t);
+    if (opts.aiPriority === false) return { priority: "normal", kind: null, notifyCustomer: true, alert, applied: false, setsPriority: false };
+    return { priority: (t.severity ?? "NORMAL").toLowerCase() as TriageRoute["priority"], kind: null, notifyCustomer: true, alert, applied: true, setsPriority: true };
   }
   if (t.reason && t.confidence >= threshold) {
-    return { priority: "normal", kind: REASON_TO_KIND[t.reason], notifyCustomer: false, alert: false, applied: true };
+    // A filtered non-ticket keeps applied:true (the digest relies on it) and its tag; with AI priority off it no longer overwrites the priority.
+    return { priority: "normal", kind: REASON_TO_KIND[t.reason], notifyCustomer: false, alert: false, applied: true, setsPriority: opts.aiPriority !== false };
   }
   return AS_TODAY;
 }
@@ -347,6 +366,18 @@ export function parseMode(value: unknown): TriageMode {
   return (TRIAGE_MODES as readonly string[]).includes(value as string) ? (value as TriageMode) : "off";
 }
 
+/**
+ * Task 630 follow-up — what the Settings threshold box does with its text, given the LAST SAVED value (not the value the page loaded with):
+ * `invalid` (show the 50-100 message), `none` (nothing to send) or `save` (send `value`; on failure put the box back to `undoTo`, on success the
+ * saved value becomes `value`).
+ */
+export type ThresholdDecision = { action: "invalid" } | { action: "none" } | { action: "save"; value: number; undoTo: number };
+export function thresholdDecision(text: string, saved: number): ThresholdDecision {
+  const n = Number(text);
+  if (text.trim() === "" || !Number.isInteger(n) || n < 50 || n > 100) return { action: "invalid" };
+  return n === saved ? { action: "none" } : { action: "save", value: n, undoTo: saved };
+}
+
 export function parseThreshold(value: unknown): number {
   const n = Number(value);
   return Number.isInteger(n) && n >= 50 && n <= 100 ? n : DEFAULT_THRESHOLD;
@@ -361,6 +392,39 @@ export function isTriageMissing(error: unknown): boolean {
   const e = (error ?? {}) as { code?: string; message?: string };
   if (["42P01", "PGRST205", "42703", "PGRST204"].includes(e.code ?? "")) return true;
   return /(desk_triage_settings|inbox_triage).*(does not exist|schema cache|could not find)/i.test(e.message ?? "");
+}
+
+/** Task 630 — true when an error says migration 255's columns (ai_priority / mood_alerts) are missing. */
+export function isSwitchColumnMissing(error: unknown): boolean {
+  const e = (error ?? {}) as { code?: string; message?: string };
+  if (["42703", "PGRST204"].includes(e.code ?? "")) return true;
+  return /(ai_priority|mood_alerts).*(does not exist|schema cache|could not find)/i.test(e.message ?? "");
+}
+
+export const TRIAGE_SETTINGS_COLS = "mode, nonticket_threshold";
+export const TRIAGE_SWITCH_COLS = "ai_priority, mood_alerts";
+
+export type TriageSettingsRead = {
+  /** The row (null when none), read with the old columns at least. */
+  row: Record<string, unknown> | null;
+  error: unknown;
+  /** false = migration 255 not applied (the row has no switch columns: both count as on). */
+  switchesReady: boolean;
+};
+
+/**
+ * Task 630 — reads the one settings row with the new switch columns, and when they are missing (42703, migration 255 not applied) re-reads the
+ * old columns, so deploying before 255 never turns Live off. Any other failure is returned as `error` (callers keep their old fallback).
+ */
+export async function readTriageSettingsRow(
+  read: (cols: string) => PromiseLike<{ data: unknown; error: unknown }>,
+): Promise<TriageSettingsRead> {
+  const full = await read(`${TRIAGE_SETTINGS_COLS}, ${TRIAGE_SWITCH_COLS}`);
+  if (!full.error) return { row: (full.data ?? null) as Record<string, unknown> | null, error: null, switchesReady: true };
+  if (!isSwitchColumnMissing(full.error)) return { row: null, error: full.error, switchesReady: false };
+  const old = await read(TRIAGE_SETTINGS_COLS);
+  if (old.error) return { row: null, error: old.error, switchesReady: false };
+  return { row: (old.data ?? null) as Record<string, unknown> | null, error: null, switchesReady: false };
 }
 
 /** What the ticket page and the Inbox row show of a stored triage row (staff only). */

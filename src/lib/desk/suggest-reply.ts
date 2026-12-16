@@ -12,7 +12,7 @@ import { buildContextChain } from "@/lib/ai/context-chain";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { prepareTriageText } from "./triage";
 import {
-  BUDGET, MAX_OUTPUT_TOKENS, aiAllowedForCustomer, buildPrompt, draftToHtml, pickKbArticles, pickPastReplies, testDataAllowed, trimThread,
+  BUDGET, MAX_OUTPUT_TOKENS, aiAllowedForCustomer, buildPrompt, draftToHtml, pickKbArticles, pickPastReplies, stripClosing, testDataAllowed, trimThread,
   type KbArticle, type PastReplyRow, type ThreadMessage,
 } from "./suggest-reply-context";
 
@@ -104,7 +104,7 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
       system, prompt, temperature: Number(config!.temperature ?? 0.3), maxOutputTokens: MAX_OUTPUT_TOKENS, maxRetries: 0, abortSignal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
     await logLLMInvocation({ layer: LAYER, modelUsed: modelId, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, durationMs: Date.now() - t0, ...ref });
-    const draft = text.trim();
+    const draft = stripClosing(text.trim());
     if (!draft) return { ok: false, status: 502, error: "The model returned an empty draft." };
     return { ok: true, draftHtml: draftToHtml(draft), draftText: draft, used };
   } catch (err) {

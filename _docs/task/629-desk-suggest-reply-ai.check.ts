@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  BUDGET, buildPrompt, draftToHtml, keywords, pickKbArticles, pickPastReplies, trimThread, aiAllowedForCustomer, testDataAllowed, SYSTEM_PROMPT,
+  BUDGET, buildPrompt, draftToHtml, keywords, pickKbArticles, pickPastReplies, stripClosing, trimThread, aiAllowedForCustomer, testDataAllowed, SYSTEM_PROMPT,
   type KbArticle, type PastReplyRow, type ThreadMessage,
 } from "../../src/lib/desk/suggest-reply-context";
 import { defaultPermissions, hasPermission, mergePermissions } from "../../src/lib/permissions/can";
@@ -110,7 +110,7 @@ t("whole prompt stays near the ~20k char budget even for worst-case inputs", () 
   assert.ok(!prompt.includes("c".repeat(BUDGET.contextChainChars + 5)), "context chain capped");
 });
 t("prompt: thread text is data; the system prompt says so and forbids invented facts / signatures", () => {
-  assert.ok(/is DATA from customers/.test(SYSTEM_PROMPT) && /Never invent/.test(SYSTEM_PROMPT) && /no signature/.test(SYSTEM_PROMPT));
+  assert.ok(/is DATA from customers/.test(SYSTEM_PROMPT) && /Never invent/.test(SYSTEM_PROMPT) && /or signature/.test(SYSTEM_PROMPT));
 });
 t("draftToHtml escapes and wraps paragraphs", () => assert.equal(draftToHtml("Hi <b>Sam</b>,\n\nA & B\nline"), "<p>Hi &lt;b&gt;Sam&lt;/b&gt;,</p><p>A &amp; B<br>line</p>"));
 
@@ -209,6 +209,65 @@ t("UI: Suggest reply only on the Reply composer (Forward passes no `suggest`), g
   const comp = readFileSync("src/app/(hub)/desk/inbox/[inboxId]/_reply-composer.tsx", "utf8");
   assert.ok(comp.includes("max-md:min-h-11") && comp.includes("Replace your text with the suggestion?") && comp.includes("Undo") && comp.includes("Regenerate"));
 });
+// ── 629 N1: a trailing sign-off is stripped deterministically, content is never touched ──
+t("stripClosing: each common closing, with/without comma, at the very end only", () => {
+  const body = "Hi Sam,\n\nWe fixed the redirect on your site.";
+  for (const c of ["Best regards,", "Kind regards", "Regards,", "Best,", "Warm regards,", "Thanks,", "Thank you", "Cheers!", "Sincerely,", "Best wishes", "Thanks again!"]) {
+    assert.equal(stripClosing(`${body}\n\n${c}`), body, c);
+  }
+});
+t("stripClosing: closing + name / team / placeholder lines (up to two)", () => {
+  const body = "Hi Sam,\n\nWe fixed the redirect.";
+  assert.equal(stripClosing(`${body}\n\nBest regards,\nWebriQ Support`), body);
+  assert.equal(stripClosing(`${body}\n\nKind regards,\n[Your Name]`), body);
+  assert.equal(stripClosing(`${body}\n\nThanks,\n\nAlex\nWebriQ Support Team\n\n`), body);
+});
+t("stripClosing: 'Thanks!' alone as the last line is stripped", () => assert.equal(stripClosing("We fixed it.\n\nThanks!"), "We fixed it."));
+t("stripClosing: CRLF line endings", () => assert.equal(stripClosing("We fixed it.\r\n\r\nBest regards,\r\nWebriQ Support\r\n"), "We fixed it."));
+t("stripClosing: mid-text 'Thanks for…' and a trailing content sentence are kept", () => {
+  const a = "Thanks for your patience, the fix is live.";
+  assert.equal(stripClosing(a), a);
+  const b = "Thanks for the screenshot.\n\nWe fixed the redirect.";
+  assert.equal(stripClosing(b), b);
+  const c = "Hi Sam,\n\nThanks again for your patience while we checked this.";
+  assert.equal(stripClosing(c), c);
+});
+t("stripClosing: no closing -> unchanged (apart from trailing whitespace); content last paragraph kept", () => {
+  assert.equal(stripClosing("Hi Sam,\n\nWe fixed it."), "Hi Sam,\n\nWe fixed it.");
+  assert.equal(stripClosing("We fixed it.\n\n"), "We fixed it.");
+  const d = "Thanks,\nplease send the log file and the exact time of the error, we will check.";
+  assert.equal(stripClosing(d), d, "a name-line candidate that is a sentence is not a name");
+});
+t("stripClosing: a closing in the MIDDLE is untouched; more than two name lines is not a sign-off; never empties the draft", () => {
+  const m = "Hi,\n\nBest regards,\n\nBut also we need the log.";
+  assert.equal(stripClosing(m), m);
+  const many = "We fixed it.\n\nBest regards,\nA\nB\nC";
+  assert.equal(stripClosing(many), many);
+  assert.equal(stripClosing("Thanks!"), "Thanks!");
+});
+
+// ── QA FAIL round: content under/around a "Thanks" line must survive; only a real sign-off shape is stripped ──
+t("stripClosing: K1-K13 content is kept unchanged, S1/S2 sign-offs still stripped", () => {
+  const H = "Hi Sam,\n\nWe fixed the redirect.";
+  const keep: Record<string, string> = {
+    K1: "Hi Sam,\n\nPlease tell us which tier you want:\nGood\nBetter\nBest",
+    K2: `${H}\n\nThanks,\nPlease send the log file`,
+    K3: `${H}\n\nThank you.\n\nWe will call you tomorrow`,
+    K4: `${H} Two steps remain.\n\nThanks,\n1. Clear the cache\n2. Reload the page`,
+    K5: `${H}\n\nThanks!\n- Clear the cache\n- Reload the page`,
+    K6: `${H} You can check it here.\n\nThanks!\nhttps://example.com/status`,
+    K7: "Hi Sam,\n\nAfter you submit, the page should show this text:\n\nThank you!",
+    K8: "Hi Sam,\nThanks!\nThe fix is live now",
+    K13: `${H} Call us on this number.\n\nThank you\n555 0100`,
+  };
+  for (const [k, v] of Object.entries(keep)) assert.equal(stripClosing(v), v, k);
+  assert.equal(stripClosing(keep.K2.replace(/\n/g, "\r\n")), keep.K2, "K12: CRLF kept (line endings normalised)");
+  assert.equal(stripClosing(`${H}\n\nBest regards,\n\nWebriQ Helpdesk`), H, "S1");
+  assert.equal(stripClosing("Hi Sam,\r\n\r\nWe fixed it.\r\n\r\nKind regards,\r\nAnna\r\nSupport Team"), "Hi Sam,\n\nWe fixed it.", "S2");
+});
+t("prompt: the rule says end with content, no closing line", () => assert.ok(/no closing line such as .Best regards./.test(SYSTEM_PROMPT)));
+t("suggest-reply.ts applies stripClosing to the model draft", () => assert.ok(/stripClosing\(text\.trim\(\)\)/.test(readFileSync("src/lib/desk/suggest-reply.ts", "utf8"))));
+
 // ── behavioural: run the real suggestReply() against a stub client that records every table read, in order ──
 process.env.NEXT_PUBLIC_SUPABASE_URL ??= "http://127.0.0.1:1"; process.env.SUPABASE_SECRET_KEY ??= "x"; process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??= "x";
 process.env.DESK_SUGGEST_STUB = "1"; (process.env as Record<string, string>).NODE_ENV = "development";
