@@ -18,7 +18,7 @@ import type { Scope } from "@/lib/permissions/catalog";
 import { DeskTriage } from "./_desk-triage";
 import { TicketCheckSettings } from "./_ticket-check";
 import { parseSettingsRow as parseTicketCheck, SETTINGS_COLS as TICKET_CHECK_COLS, type TicketCheckSettings as TicketCheckValue } from "@/lib/desk/ticket-check";
-import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseThreshold, type TriageMode } from "@/lib/desk/triage";
+import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseSwitch, parseThreshold, readTriageSettingsRow, type TriageMode } from "@/lib/desk/triage";
 import { resolveSection, SECTION_DESCRIPTION, visibleSections, type SectionKey } from "./_sections";
 import { SettingsNav } from "./_settings-nav";
 
@@ -86,7 +86,7 @@ async function ActiveSection({ section, isAdmin, migrated }: { section: SectionK
       return <ProjectScopeEditor canEdit />;
     case "desk-triage": {
       const triage = await loadDeskTriage();
-      return <DeskTriage initial={triage.settings} migrated={triage.migrated} missingText="Migration 235 (email triage) is not applied yet." />;
+      return <DeskTriage initial={triage.settings} migrated={triage.migrated} switchesReady={triage.switchesReady} missingText="Migration 235 (email triage) is not applied yet." />;
     }
     case "ticket-check": {
       const check = await loadTicketCheck();
@@ -231,14 +231,23 @@ async function loadEscalation(): Promise<{ rules: RuleRow[]; settings: SettingsR
 }
 
 // Task 596 — Desk triage switch (admins only). Session client: desk_triage_settings is readable by staff with desk.view_inbox (migration 235 RLS).
-async function loadDeskTriage(): Promise<{ settings: { mode: TriageMode; threshold: number }; migrated: boolean }> {
+// Task 630: the two Live switches come with migration 255. When their columns are missing the mode and threshold are still read and saved
+// (`switchesReady` false = the two switches are shown disabled, both on).
+type DeskTriageSettings = { mode: TriageMode; threshold: number; aiPriority: boolean; moodAlerts: boolean };
+async function loadDeskTriage(): Promise<{ settings: DeskTriageSettings; migrated: boolean; switchesReady: boolean }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("desk_triage_settings").select("mode, nonticket_threshold").maybeSingle();
+  const { row, error, switchesReady } = await readTriageSettingsRow(
+    async (cols) => (await supabase.from("desk_triage_settings").select(cols).maybeSingle()) as unknown as { data: unknown; error: unknown },
+  );
   if (error) {
-    if (!isTriageMissing(error)) console.warn("[settings] desk triage read failed:", error.message);
-    return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD }, migrated: false };
+    if (!isTriageMissing(error)) console.warn("[settings] desk triage read failed:", (error as { message?: string }).message);
+    return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD, aiPriority: true, moodAlerts: true }, migrated: false, switchesReady: false };
   }
-  return { settings: { mode: parseMode(data?.mode), threshold: parseThreshold(data?.nonticket_threshold) }, migrated: true };
+  return {
+    settings: { mode: parseMode(row?.mode), threshold: parseThreshold(row?.nonticket_threshold), aiPriority: parseSwitch(row?.ai_priority), moodAlerts: parseSwitch(row?.mood_alerts) },
+    migrated: true,
+    switchesReady,
+  };
 }
 
 // Task 625 — Ticket check settings (admins only). Session client: ticket_check_settings is readable by admins (migration 245 RLS). Before 245 the

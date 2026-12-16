@@ -6,7 +6,7 @@ export const SETTINGS_SECTIONS = [
   { key: "permissions", label: "Role permissions", line: "What each role can see and do", adminOnly: true },
   { key: "escalation", label: "Escalation", line: "Levels, who is told, emails and Send to", adminOnly: true },
   { key: "projects", label: "Projects that count", line: "Which projects Team Performance scores", adminOnly: true },
-  { key: "desk-triage", label: "Desk triage", line: "AI triage mode and threshold", adminOnly: true },
+  { key: "desk-triage", label: "Desk triage", line: "AI triage mode, threshold and Live switches", adminOnly: true },
   { key: "ticket-check", label: "Ticket check", line: "Daily check of Desk tickets and who is told", adminOnly: true },
   { key: "stackshift", label: "StackShift tools", line: "Outbox, parity and step-down", adminOnly: true },
 ] as const;
@@ -20,7 +20,7 @@ export const SECTION_DESCRIPTION: Record<SectionKey, string> = {
   permissions: "What each role can see and do across the Hub.",
   escalation: "Escalation levels, who is told about each, the email mode and where emails go.",
   projects: "Which projects Team Performance scores each quarter.",
-  "desk-triage": "How AI triage handles new Desk tickets: the mode and the not-a-ticket threshold.",
+  "desk-triage": "How AI triage handles new Desk tickets: the mode, the not-a-ticket threshold, and whether Live sets the priority and alerts PMs.",
   "ticket-check": "A daily check of open Desk tickets for missing severity, no assignee, overdue and stale work, and who is told about it.",
   stackshift: "Admin tools for the StackShift ↔ Desk support flow.",
 };

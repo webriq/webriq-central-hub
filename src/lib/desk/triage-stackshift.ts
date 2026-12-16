@@ -41,6 +41,7 @@ export const directTriageSkip = (mode: TriageMode, hasDeskTwin: boolean): string
 /**
  * Keep a live-applied AI priority when the poll re-upserts the row after a later Desk change (the upsert rewrites priority from Desk every
  * time). `applied` is inbox_triage.applied of the existing row, undefined when there is none or it could not be read.
+ * Task 630: with AI priority off a filtered non-ticket still has applied=true, so later Desk priority changes don't reach it (accepted: it is hidden).
  */
 export const keepsAiPriority = (applied: boolean | null | undefined): boolean => applied === true;
 
@@ -78,7 +79,7 @@ export async function triageStoredTicket(deps: StoredTriageDeps, ticket: StoredT
     await deps.log(t, ticket.inboxId);
     if (!t.triage) return t.skipped ?? "no answer";
     await deps.record(ticket.inboxId, t);
-    if (t.route.applied) await deps.setPriority(ticket.inboxId, t.route.priority);
+    if (t.route.setsPriority) await deps.setPriority(ticket.inboxId, t.route.priority);
     await deps.alert(ticket.inboxId, t, { ticketNumber: ticket.ticketNumber, subject: ticket.subject });
     return null;
   } catch (err) {

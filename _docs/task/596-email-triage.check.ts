@@ -82,7 +82,7 @@ ok("609 live newsletter / spam / auto_reply / notification / appreciation ≥ th
 ok("609 a staff sender's TICKET still gets the AI priority", routeTriage(ticket("HIGH"), "live", 80, { senderIsStaff: true }).priority === "high");
 ok("609 dry run records as now (nothing applied)", asToday(routeTriage(nonTicket("misdirected", 92), "dry_run")) && asToday(routeTriage(nonTicket("spam", 99), "dry_run", 80, { senderIsStaff: true })));
 ok("609 reason helper", neverHiddenBecause(nonTicket("misdirected", 92), false) === "misdirected" && neverHiddenBecause(nonTicket("spam", 92), true) === "staff" && neverHiddenBecause(nonTicket("spam", 92), false) === null && neverHiddenBecause(ticket("LOW"), true) === null);
-ok("609 the model call passes the sender's staff flag to the router (email and StackShift share triageNewThread)", readFileSync("src/lib/desk/triage-server.ts", "utf8").includes("routeTriage(triage, settings.mode, settings.threshold, { senderIsStaff: isStaffDomain(domain) })"));
+ok("609 the model call passes the sender's staff flag to the router (email and StackShift share triageNewThread)", readFileSync("src/lib/desk/triage-server.ts", "utf8").includes("routeTriage(triage, settings.mode, settings.threshold, { senderIsStaff: isStaffDomain(domain), aiPriority: settings.aiPriority, moodAlerts: settings.moodAlerts })"));
 ok("a custom threshold applies", asToday(routeTriage(nonTicket("spam", 85), "live", 90)) && routeTriage(nonTicket("spam", 90), "live", 90).kind === "spam");
 
 // ── Settings parsers ─────────────────────────────────────────────────────────
@@ -108,7 +108,7 @@ const moodRoute = readFileSync("src/app/api/desk/tickets/[ticketId]/mood/route.t
 ok("settings PATCH answers through triageWriteFailure (no 503, no raw message)", settingsRoute.includes("triageWriteFailure(error,") && !settingsRoute.includes("503") && !settingsRoute.includes("error: error.message"));
 ok("mood PATCH answers through triageWriteFailure", moodRoute.includes("triageWriteFailure(error,"));
 const triageUi = readFileSync("src/app/(hub)/settings/_desk-triage.tsx", "utf8");
-ok("Settings section: controls disabled before 235, note kept", triageUi.includes("const locked = !migrated ||") && triageUi.includes("<fieldset disabled={locked}") && (triageUi.match(/disabled=\{locked\}/g) ?? []).length >= 3 && triageUi.includes("{missingText}") && triageUi.includes("if (!migrated) return;"));
+ok("Settings section: controls disabled before 235, note kept", triageUi.includes("const locked = !migrated ||") && triageUi.includes("<fieldset disabled={locked}") && (triageUi.match(/disabled=\{locked\}/g) ?? []).length >= 2 && triageUi.includes("disabled={!migrated}") && triageUi.includes("{missingText}") && triageUi.includes("if (!migrated || inFlight.current) return;"));
 
 // ── Text preparation ─────────────────────────────────────────────────────────
 const css = `<html><head><style>div.zm_123{font-family:Verdana;font-size:10pt;} p{margin:0;}</style></head><body><div class="zm_123">Hi team,<br>please update the opening hours on the contact page.<br>Thanks!</div></body></html>`;

@@ -16,8 +16,8 @@ import { sendErrorForConsole } from "@/lib/escalation/email-test";
 import { loadDirectory, loadTicketPmFallback } from "@/lib/escalation/run";
 import { resolveRecipients, type Rule } from "@/lib/escalation/plan";
 import {
-  buildTriagePrompt, DEFAULT_THRESHOLD, isStaffDomain, isTriageMissing, MOOD_LABEL, needsInfoColumns, parseMode, parseThreshold, parseTriage, prepareTriageText,
-  routeTriage, senderDomainOf, TRIAGE_SYSTEM_PROMPT, TriageSchema, withNeedsInfoFallback, type Triage, type TriageMode, type TriageRoute,
+  buildTriagePrompt, DEFAULT_THRESHOLD, isStaffDomain, isTriageMissing, MOOD_LABEL, needsInfoColumns, parseMode, parseSwitch, parseThreshold, parseTriage, prepareTriageText,
+  readTriageSettingsRow, routeTriage, senderDomainOf, TRIAGE_SYSTEM_PROMPT, TriageSchema, withNeedsInfoFallback, type Triage, type TriageMode, type TriageRoute,
 } from "./triage";
 
 const LAYER = "email_triage" as const;
@@ -25,18 +25,24 @@ const CALL_TIMEOUT_MS = 8_000;
 /** Per poll run: once this much time went into triage, the remaining new threads skip the AI (fail open). */
 export const RUN_BUDGET_MS = 60_000;
 
-export type TriageSettings = { mode: TriageMode; threshold: number };
+/** Task 630: aiPriority / moodAlerts are the two Live switches; absent (an older caller or fixture) counts as on. */
+export type TriageSettings = { mode: TriageMode; threshold: number; aiPriority?: boolean; moodAlerts?: boolean };
 
-/** The triage switch. Any failure, or migration 235 not applied, means `off` (the poll behaves as before 596). */
+/**
+ * The triage switch. Any failure, or migration 235 not applied, means `off` (the poll behaves as before 596). Task 630: migration 255 not applied
+ * (the switch columns are missing) is NOT a failure: the old columns are re-read and both switches count as on, so Live keeps working.
+ */
 export async function loadTriageSettings(): Promise<TriageSettings> {
   try {
-    const { data, error } = await adminClient.from("desk_triage_settings").select("mode, nonticket_threshold").maybeSingle();
+    const { row, error } = await readTriageSettingsRow(
+      async (cols) => (await adminClient.from("desk_triage_settings").select(cols).maybeSingle()) as unknown as { data: unknown; error: unknown },
+    );
     if (error) {
-      if (!isTriageMissing(error)) console.error("[triage] settings read failed; triage off:", error.message);
+      if (!isTriageMissing(error)) console.error("[triage] settings read failed; triage off:", (error as { message?: string }).message);
       return { mode: "off", threshold: DEFAULT_THRESHOLD };
     }
-    const row = (data ?? {}) as { mode?: unknown; nonticket_threshold?: unknown };
-    return { mode: parseMode(row.mode), threshold: parseThreshold(row.nonticket_threshold) };
+    const r = row ?? {};
+    return { mode: parseMode(r.mode), threshold: parseThreshold(r.nonticket_threshold), aiPriority: parseSwitch(r.ai_priority), moodAlerts: parseSwitch(r.mood_alerts) };
   } catch (err) {
     console.error("[triage] settings read threw; triage off:", err);
     return { mode: "off", threshold: DEFAULT_THRESHOLD };
@@ -107,7 +113,7 @@ export async function triageNewThread(input: TriageInput, settings: TriageSettin
     budget.add(durationMs);
     const log: CallLog = { model, inputTokens: usage?.inputTokens ?? 0, outputTokens: usage?.outputTokens ?? 0, durationMs, status: "success" };
     const triage = parseTriage(object, `${input.subject}\n${body}`);
-    const route = routeTriage(triage, settings.mode, settings.threshold, { senderIsStaff: isStaffDomain(domain) });
+    const route = routeTriage(triage, settings.mode, settings.threshold, { senderIsStaff: isStaffDomain(domain), aiPriority: settings.aiPriority, moodAlerts: settings.moodAlerts });
     return { ...base, triage, model, log, route, skipped: triage ? null : "unusable answer" };
   } catch (err) {
     const durationMs = Date.now() - start;
