@@ -11,6 +11,7 @@ import TicketDetail, { type TicketDetailData } from "./_ticket-detail";
 import type { MessageItem } from "./_conversation-thread";
 import { parseDuplicateOf } from "../_duplicate";
 import { deskCan, loadDeskAbilities } from "@/lib/desk/permissions";
+import { alreadyAnswered } from "@/lib/desk/suggest-reply-context";
 import { loadReplySettings } from "@/lib/desk/reply-settings";
 import {
   resolveContactName,
@@ -316,6 +317,8 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
       : null,
     abilities,
     // Task 629 — AI drafting is off for an llm_excluded customer: the button stays, disabled with this reason
+    // Task 632 — same pure rule as the server; the note is from the loaded thread and may be out of date if the client just wrote.
+    suggestReplyAnswered: alreadyAnswered(messageRows),
     suggestReplyBlocked: t.customers?.llm_excluded ? "AI drafting is turned off for this customer." : null,
     ticketKind: parseKind((kindRow as { not_a_ticket_kind?: string | null } | null)?.not_a_ticket_kind ?? null) ?? null,
     kindSupported,
