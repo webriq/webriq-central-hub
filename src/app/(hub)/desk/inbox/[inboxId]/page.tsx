@@ -11,6 +11,7 @@ import TicketDetail, { type TicketDetailData } from "./_ticket-detail";
 import type { MessageItem } from "./_conversation-thread";
 import { parseDuplicateOf } from "../_duplicate";
 import { deskCan, loadDeskAbilities } from "@/lib/desk/permissions";
+import { loadReplySettings } from "@/lib/desk/reply-settings";
 import {
   resolveContactName,
   resolveOwnerName,
@@ -106,6 +107,9 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const role = profile?.role ?? null;
   if (!(await deskCan(role, "desk.view_inbox"))) redirect(V2_ROUTES.DASHBOARD);
   const abilities = await loadDeskAbilities(role);
+  // Task 631 — Settings › AI reply "off" hides the Suggest reply button. If the setting can't be read the button stays and the API decides.
+  const replySettings = abilities.suggestReply ? await loadReplySettings(supabase as never) : null;
+  if (replySettings?.state === "ok" && !replySettings.settings.enabled) abilities.suggestReply = false;
 
   const { data: ticketData, error } = await supabase
     .from("inbox")

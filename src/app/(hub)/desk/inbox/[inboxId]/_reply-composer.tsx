@@ -175,6 +175,8 @@ function SuggestBar({ suggest, saving }: { suggest: SuggestConfig; saving: boole
         setError(
           data.error === "not_migrated" ? "Suggest reply needs migration 254 (not applied yet)."
             : data.error === "llm_excluded" ? "AI drafting is turned off for this customer."
+            : data.error === "suggest_reply_off" ? "AI reply is switched off in Settings."
+            : data.error === "settings_unavailable" ? "Couldn't read the AI reply settings. Try again in a moment."
             : data.error === "customer_unavailable" ? "Couldn't check this customer's AI setting, so no draft was made."
             : data.error ?? `Couldn't draft a reply (HTTP ${res.status}).`,
         );

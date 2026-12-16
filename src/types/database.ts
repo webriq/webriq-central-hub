@@ -5050,6 +5050,13 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Task 631 (migration 256): Settings › AI reply singleton. WRITTEN, NOT APPLIED: code degrades on 42P01.
+      desk_reply_settings: {
+        Row: { id: boolean; enabled: boolean; house_rules: string; use_kb: boolean; use_past_replies: boolean; past_reply_days: number; draft_length: "short" | "medium" | "long"; updated_by: string | null; updated_at: string };
+        Insert: { id?: boolean; enabled?: boolean; house_rules?: string; use_kb?: boolean; use_past_replies?: boolean; past_reply_days?: number; draft_length?: "short" | "medium" | "long"; updated_by?: string | null; updated_at?: string };
+        Update: { id?: boolean; enabled?: boolean; house_rules?: string; use_kb?: boolean; use_past_replies?: boolean; past_reply_days?: number; draft_length?: "short" | "medium" | "long"; updated_by?: string | null; updated_at?: string };
+        Relationships: [];
+      };
       // Task 628 (migration 250): a Desk Reply/Forward scheduled to send later. WRITTEN, NOT APPLIED: code degrades on 42P01.
       desk_scheduled_replies: {
         Row: {
