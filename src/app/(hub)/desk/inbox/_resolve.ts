@@ -1,31 +1,15 @@
 // Shared ticket display-resolution helpers (task 303) — extracted from page.tsx so the new
 // detail page (`[ticketId]/page.tsx`) reuses this logic instead of reimplementing it.
 
-export type ContactRow = {
-  external_id: string | null;
-  full_name: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  email: string | null;
-};
+// Task 632: ContactRow and resolveContactName moved to @/lib/desk/contact-name (shared with Suggest reply); re-exported so existing imports keep working.
+export type { ContactRow } from "@/lib/desk/contact-name";
+export { resolveContactName } from "@/lib/desk/contact-name";
 
 export type DeskAgentRow = {
   external_id: string;
   full_name: string | null;
   email: string | null;
 };
-
-export function resolveContactName(
-  ticket: { requester_email: string | null },
-  contact: ContactRow | undefined
-): string {
-  if (contact?.full_name) return contact.full_name;
-  const composed = [contact?.first_name, contact?.last_name].filter(Boolean).join(" ").trim();
-  if (composed) return composed;
-  if (contact?.email) return contact.email;
-  if (ticket.requester_email) return ticket.requester_email;
-  return "Guest";
-}
 
 export function resolveOwnerName(agent: DeskAgentRow | undefined): string {
   return agent?.full_name ?? agent?.email ?? "Unassigned";

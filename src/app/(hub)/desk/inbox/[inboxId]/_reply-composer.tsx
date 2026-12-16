@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Clock, Loader2, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
 import { RichTextEditor } from "./_rich-text-editor";
 import { SchedulePopover } from "./_schedule-popover";
@@ -134,6 +134,8 @@ export type SuggestConfig = {
   ticketId: string;
   /** Viewer has desk.suggest_reply; the parent doesn't pass `suggest` at all otherwise. */
   disabledReason?: string | null;
+  /** Task 632: our reply is the newest public message; shows a note (only while the button is enabled). */
+  answered?: boolean;
   currentHtml: string;
   empty: boolean;
   onApply: (html: string) => void;
@@ -141,7 +143,10 @@ export type SuggestConfig = {
 
 const suggestBtn = "inline-flex items-center justify-center gap-1.5 px-3 py-1.5 max-md:min-h-11 max-md:min-w-11 rounded-full border border-[#E2E7F2] bg-white text-[#3A4565] text-[12px] font-medium hover:bg-[#F4F6FB] transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007BFF]/40";
 
+const ANSWERED_NOTE = "Our reply is the latest message. Without an instruction, the suggestion will be a short follow-up, not a new answer.";
+
 function SuggestBar({ suggest, saving }: { suggest: SuggestConfig; saving: boolean }) {
+  const answeredId = useId();
   const [instruction, setInstruction] = useState("");
   const [showInstruction, setShowInstruction] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -198,7 +203,7 @@ function SuggestBar({ suggest, saving }: { suggest: SuggestConfig; saving: boole
   return (
     <div className="mt-2 rounded-[10px] border border-[#E2E7F2] bg-[#FAFBFE] px-3 py-2 space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => run(false)} disabled={loading || saving || blocked} className={suggestBtn} aria-busy={loading}>
+        <button type="button" onClick={() => run(false)} disabled={loading || saving || blocked} className={suggestBtn} aria-busy={loading} aria-describedby={!blocked && suggest.answered ? answeredId : undefined}>
           {loading ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <Sparkles size={13} aria-hidden="true" />}
           {loading ? "Drafting…" : "Suggest reply"}
         </button>
@@ -220,6 +225,7 @@ function SuggestBar({ suggest, saving }: { suggest: SuggestConfig; saving: boole
         )}
       </div>
       {blocked && <p className="text-[11px] text-[#5F6A88]">{suggest.disabledReason}</p>}
+      {!blocked && suggest.answered && <p id={answeredId} className="min-w-0 text-[11px] text-[#5F6A88]">{ANSWERED_NOTE}</p>}
       {showInstruction && !blocked && (
         <input
           value={instruction}

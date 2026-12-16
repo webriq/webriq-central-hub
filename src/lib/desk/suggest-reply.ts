@@ -12,13 +12,15 @@ import { buildContextChain } from "@/lib/ai/context-chain";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { prepareTriageText } from "./triage";
 import { LENGTH_WORDS, loadReplySettings } from "./reply-settings";
+import { pickGreetingName, type ContactRow } from "./contact-name";
 import {
-  MAX_OUTPUT_TOKENS, aiAllowedForCustomer, buildPrompt, draftToHtml, pickKbArticles, pickPastReplies, stripClosing, testDataAllowed, trimThread,
+  MAX_OUTPUT_TOKENS, aiAllowedForCustomer, alreadyAnswered, buildPrompt, draftToHtml, pickKbArticles, pickPastReplies, stripClosing, testDataAllowed, trimThread,
   type KbArticle, type PastReplyRow, type ThreadMessage,
 } from "./suggest-reply-context";
 
 const LAYER = "desk_reply_suggest" as const;
 const CALL_TIMEOUT_MS = 20_000;
+const THREAD_READ = 200;
 
 export type SuggestResult =
   | { ok: true; draftHtml: string; draftText: string; used: { messages: number; kb: number; pastReplies: number } }
@@ -34,7 +36,7 @@ function stubActive(): boolean {
 export async function suggestReply(args: { supabase: SupabaseClient<Database>; inboxId: string; userId: string; instruction?: string | null; regenerate?: boolean }): Promise<SuggestResult> {
   const { supabase, inboxId, userId } = args;
 
-  const { data: inbox } = await supabase.from("inbox").select("id, subject, status, priority, customer_id, classification_id, deleted_at").eq("id", inboxId).maybeSingle();
+  const { data: inbox } = await supabase.from("inbox").select("id, subject, status, priority, customer_id, classification_id, deleted_at, external_contact_id, requester_email").eq("id", inboxId).maybeSingle();
   if (!inbox || inbox.deleted_at) return { ok: false, status: 404, error: "Ticket not found" };
 
   // Customer first: opt-out and test-data rules are decided before anything about the ticket is read.
@@ -64,10 +66,17 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
     try { config = await getModelConfig(LAYER); } catch { return { ok: false, status: 409, error: "not_migrated" }; } // migration 254 not applied
   }
 
-  // Context. Thread: the ticket's public messages, oldest first.
-  const { data: msgs } = await supabase.from("inbox_messages").select("author_type, body, created_at").eq("inbox_id", inbox.id).is("deleted_at", null).eq("visibility", "public").order("created_at", { ascending: true }).limit(200);
-  const thread = trimThread((msgs ?? []) as ThreadMessage[], clean);
-  const lastClient = [...(msgs ?? [])].reverse().find((m) => m.author_type === "client");
+  // Task 632 — greeting name: the customer's stored contact name, else the name the ticket page shows from the contacts row, else none (the prompt then lets the
+  // model use a name the client signs with). Read after the gates and settings; a failed read just means no name.
+  let contact: ContactRow | undefined;
+  if (inbox.external_contact_id) {
+    const { data } = await supabase.from("contacts").select("external_id, full_name, first_name, last_name, email").eq("external_id", inbox.external_contact_id).maybeSingle();
+    contact = data ?? undefined;
+  }
+  const contactName = pickGreetingName(customer?.contact_name, { requester_email: inbox.requester_email ?? null }, contact);
+
+  // Context. Thread (task 632: newest-200 read, one list for the thread, "already answered" and the KB query text).
+  const { thread, answered, lastClient } = await loadThread(supabase, inbox.id);
   const queryText = `${inbox.subject} ${lastClient ? clean(lastClient.body) : ""} ${args.instruction ?? ""}`;
 
   let kb: ReturnType<typeof pickKbArticles> = [];
@@ -93,17 +102,17 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
   if (inbox.classification_id) { try { contextChain = await buildContextChain(inbox.classification_id); } catch { contextChain = null; } }
 
   const { system, prompt } = buildPrompt({
-    subject: inbox.subject, status: inbox.status, severity: inbox.priority, contactName: customer?.contact_name ?? "there", tone: customer?.communication_tone ?? "formal",
+    subject: inbox.subject, status: inbox.status, severity: inbox.priority, contactName, tone: customer?.communication_tone ?? "formal",
     contextChain, instruction: args.instruction ?? null, thread, kb, past, regenerate: !!args.regenerate,
-    houseRules: settings.houseRules, draftWords: LENGTH_WORDS[settings.draftLength],
+    houseRules: settings.houseRules, draftWords: LENGTH_WORDS[settings.draftLength], alreadyAnswered: answered,
   });
-  const used = { messages: thread.lines.length, kb: kb.length, pastReplies: past.length };
+  const used = { messages: thread.items.filter((it) => "from" in it).length, kb: kb.length, pastReplies: past.length };
 
   if (stub) {
     const instruction = (args.instruction ?? "").trim();
     if (/\[\[error\]\]/.test(instruction)) return { ok: false, status: 502, error: "The model did not answer (stub error)." };
     await new Promise((r) => setTimeout(r, 900));
-    const text = `Hi ${customer?.contact_name ?? "there"},\n\nThanks for your message about "${inbox.subject}". [stub draft${instruction ? `: ${instruction}` : ""}${args.regenerate ? ", regenerated" : ""}]\n\nWe will check and get back to you shortly.`;
+    const text = `${contactName ? `Hi ${contactName},` : "Hello,"}\n\nThanks for your message about "${inbox.subject}". [stub draft${instruction ? `: ${instruction}` : ""}${args.regenerate ? ", regenerated" : ""}]\n\nWe will check and get back to you shortly.`;
     return { ok: true, draftHtml: draftToHtml(text), draftText: text, used };
   }
 
@@ -126,4 +135,28 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
     await logLLMInvocation({ layer: LAYER, modelUsed: modelId, inputTokens: 0, outputTokens: 0, durationMs: Date.now() - t0, status: timedOut ? "timeout" : "error", errorMessage: message.slice(0, 500), ...ref });
     return { ok: false, status: 502, error: timedOut ? "The model took too long. Try again." : "The model could not draft a reply. Try again." };
   }
+}
+
+/** Task 632 — reads the ticket's public thread: the NEWEST 200 messages (newest first, then reversed) so a long ticket never loses our last reply, plus the first
+ *  client message when it is older than that window. The prompt thread, "already answered" and the last client message all come from this one list. With 200
+ *  messages or fewer it returns exactly what the old oldest-200 read did. `omitted` counts the messages that were never read. */
+export async function loadThread(supabase: SupabaseClient<Database>, inboxId: string) {
+  const MSG_COLS = "id, author_type, body, created_at, visibility, deleted_at";
+  const newestQ = await supabase.from("inbox_messages").select(MSG_COLS).eq("inbox_id", inboxId).is("deleted_at", null).eq("visibility", "public")
+    .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(THREAD_READ);
+  let msgs = [...(newestQ.data ?? [])].reverse();
+  let unfetched = 0, firstDetached = false;
+  if (msgs.length >= THREAD_READ) { // the window is full: older messages may exist
+    const { count } = await supabase.from("inbox_messages").select("id", { count: "exact", head: true }).eq("inbox_id", inboxId).is("deleted_at", null).eq("visibility", "public");
+    unfetched = Math.max(0, (count ?? 0) - msgs.length);
+    if (unfetched > 0) { // keep the ticket's first client message (trimThread relies on it) when it is older than the window
+      const { data: first } = await supabase.from("inbox_messages").select(MSG_COLS).eq("inbox_id", inboxId).is("deleted_at", null).eq("visibility", "public")
+        .eq("author_type", "client").order("created_at", { ascending: true }).order("id", { ascending: true }).limit(1);
+      if (first?.length && !msgs.some((m) => m.id === first[0].id)) { msgs = [first[0], ...msgs]; unfetched -= 1; firstDetached = true; }
+    }
+  }
+  const thread = trimThread(msgs as ThreadMessage[], clean, unfetched, firstDetached);
+  const answered = alreadyAnswered(msgs);
+  const lastClient = [...msgs].reverse().find((m) => m.author_type === "client");
+  return { thread, answered, lastClient };
 }

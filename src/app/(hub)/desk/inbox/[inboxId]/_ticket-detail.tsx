@@ -84,6 +84,8 @@ export type TicketDetailData = {
   abilities: { reply: boolean; setStatus: boolean; addNote: boolean; deleteRestore: boolean; suggestReply: boolean };
   // Task 629 — why "Suggest reply" is disabled (llm_excluded customer); null = available.
   suggestReplyBlocked: string | null;
+  // Task 632 — the newest public message is ours (shows the note under the Suggest reply bar).
+  suggestReplyAnswered: boolean;
   // Task 594 — the non-ticket tag (null = a Request); kindSupported is false until migration 233 is applied.
   ticketKind: TicketKind | null;
   kindSupported: boolean;
@@ -926,7 +928,7 @@ export default function TicketDetail({
                     hideSend={editingScheduled?.mode === "reply"}
                     initialHtml={replyInitialHtml}
                     suggest={ticket.abilities.suggestReply && editingScheduled?.mode !== "reply" ? {
-                      ticketId: ticket.inboxId, disabledReason: ticket.suggestReplyBlocked, currentHtml: replyBody, empty: replyEmpty, onApply: applySuggestion,
+                      ticketId: ticket.inboxId, disabledReason: ticket.suggestReplyBlocked, answered: ticket.suggestReplyAnswered, currentHtml: replyBody, empty: replyEmpty, onApply: applySuggestion,
                     } : undefined}
                   />
                 </div>
