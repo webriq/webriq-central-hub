@@ -12,6 +12,7 @@ import { buildContextChain } from "@/lib/ai/context-chain";
 import { logLLMInvocation } from "@/lib/ai/logger";
 import { prepareTriageText } from "./triage";
 import { LENGTH_WORDS, loadReplySettings } from "./reply-settings";
+import { pickGreetingName, type ContactRow } from "./contact-name";
 import {
   MAX_OUTPUT_TOKENS, aiAllowedForCustomer, alreadyAnswered, buildPrompt, draftToHtml, pickKbArticles, pickPastReplies, stripClosing, testDataAllowed, trimThread,
   type KbArticle, type PastReplyRow, type ThreadMessage,
@@ -35,7 +36,7 @@ function stubActive(): boolean {
 export async function suggestReply(args: { supabase: SupabaseClient<Database>; inboxId: string; userId: string; instruction?: string | null; regenerate?: boolean }): Promise<SuggestResult> {
   const { supabase, inboxId, userId } = args;
 
-  const { data: inbox } = await supabase.from("inbox").select("id, subject, status, priority, customer_id, classification_id, deleted_at").eq("id", inboxId).maybeSingle();
+  const { data: inbox } = await supabase.from("inbox").select("id, subject, status, priority, customer_id, classification_id, deleted_at, external_contact_id, requester_email").eq("id", inboxId).maybeSingle();
   if (!inbox || inbox.deleted_at) return { ok: false, status: 404, error: "Ticket not found" };
 
   // Customer first: opt-out and test-data rules are decided before anything about the ticket is read.
@@ -65,6 +66,15 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
     try { config = await getModelConfig(LAYER); } catch { return { ok: false, status: 409, error: "not_migrated" }; } // migration 254 not applied
   }
 
+  // Task 632 — greeting name: the customer's stored contact name, else the name the ticket page shows from the contacts row, else none (the prompt then lets the
+  // model use a name the client signs with). Read after the gates and settings; a failed read just means no name.
+  let contact: ContactRow | undefined;
+  if (inbox.external_contact_id) {
+    const { data } = await supabase.from("contacts").select("external_id, full_name, first_name, last_name, email").eq("external_id", inbox.external_contact_id).maybeSingle();
+    contact = data ?? undefined;
+  }
+  const contactName = pickGreetingName(customer?.contact_name, { requester_email: inbox.requester_email ?? null }, contact);
+
   // Context. Thread (task 632: newest-200 read, one list for the thread, "already answered" and the KB query text).
   const { thread, answered, lastClient } = await loadThread(supabase, inbox.id);
   const queryText = `${inbox.subject} ${lastClient ? clean(lastClient.body) : ""} ${args.instruction ?? ""}`;
@@ -92,17 +102,17 @@ export async function suggestReply(args: { supabase: SupabaseClient<Database>; i
   if (inbox.classification_id) { try { contextChain = await buildContextChain(inbox.classification_id); } catch { contextChain = null; } }
 
   const { system, prompt } = buildPrompt({
-    subject: inbox.subject, status: inbox.status, severity: inbox.priority, contactName: customer?.contact_name ?? "there", tone: customer?.communication_tone ?? "formal",
+    subject: inbox.subject, status: inbox.status, severity: inbox.priority, contactName, tone: customer?.communication_tone ?? "formal",
     contextChain, instruction: args.instruction ?? null, thread, kb, past, regenerate: !!args.regenerate,
     houseRules: settings.houseRules, draftWords: LENGTH_WORDS[settings.draftLength], alreadyAnswered: answered,
   });
-  const used = { messages: thread.lines.length, kb: kb.length, pastReplies: past.length };
+  const used = { messages: thread.items.filter((it) => "from" in it).length, kb: kb.length, pastReplies: past.length };
 
   if (stub) {
     const instruction = (args.instruction ?? "").trim();
     if (/\[\[error\]\]/.test(instruction)) return { ok: false, status: 502, error: "The model did not answer (stub error)." };
     await new Promise((r) => setTimeout(r, 900));
-    const text = `Hi ${customer?.contact_name ?? "there"},\n\nThanks for your message about "${inbox.subject}". [stub draft${instruction ? `: ${instruction}` : ""}${args.regenerate ? ", regenerated" : ""}]\n\nWe will check and get back to you shortly.`;
+    const text = `${contactName ? `Hi ${contactName},` : "Hello,"}\n\nThanks for your message about "${inbox.subject}". [stub draft${instruction ? `: ${instruction}` : ""}${args.regenerate ? ", regenerated" : ""}]\n\nWe will check and get back to you shortly.`;
     return { ok: true, draftHtml: draftToHtml(text), draftText: text, used };
   }
 
