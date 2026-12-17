@@ -75,8 +75,8 @@ begin
         d := md5('dl'||tag||n||k)::uuid;
         insert into project_deliverables (id, project_id, phase_id, name, source, deliverable_key, position, status)
           values (d, p, ph, 'P'||n||' deliverable '||k, 'programme', 'p'||n||'k'||k, k, 'pending');
-        if n = 2 then insert into tasks (id, project_id, title, milestone_id, tasklist_id, status) values (md5('tk'||tag||n||k)::uuid, p, tag||' task P2 d'||k, ph, d, 'open'); end if;
-        if n = 1 and k = 1 then insert into tasks (id, project_id, title, milestone_id, tasklist_id, kind, checklist_key, status) values (md5('tk'||tag||'chk')::uuid, p, tag||' checklist', ph, d, 'checklist', 'kickoff_call', 'open'); end if;
+        if n = 2 then insert into tasks (id, project_id, title, phase_id, deliverable_id, status) values (md5('tk'||tag||n||k)::uuid, p, tag||' task P2 d'||k, ph, d, 'open'); end if;
+        if n = 1 and k = 1 then insert into tasks (id, project_id, title, phase_id, deliverable_id, kind, checklist_key, status) values (md5('tk'||tag||'chk')::uuid, p, tag||' checklist', ph, d, 'checklist', 'kickoff_call', 'open'); end if;
       end loop;
     end loop;
     insert into project_phases (id, project_id, name, source) values (md5('manual'||tag)::uuid, p, 'Manual milestone '||tag, 'manual');
@@ -93,7 +93,7 @@ insert into phase_programme_state (phase_id) values ('cccccccc-cccc-cccc-cccc-cc
 insert into project_deliverables (id, project_id, phase_id, name, source, deliverable_key, position, status) values ('dddddddd-dddd-dddd-dddd-dddddddddddd','11111111-1111-1111-1111-111111111111','cccccccc-cccc-cccc-cccc-cccccccccccc','Custom review item','programme','p6k1',1,'pending');
 update project_deliverables set name='Renamed by PM' where project_id='11111111-1111-1111-1111-111111111111' and deliverable_key='p3k1';
 update project_deliverables set name='Source-only item' where project_id='11111111-1111-1111-1111-111111111111' and deliverable_key='p4k2';
-insert into tasks (id, project_id, title, milestone_id, tasklist_id, status) values
+insert into tasks (id, project_id, title, phase_id, deliverable_id, status) values
   (md5('tk-custom')::uuid,'11111111-1111-1111-1111-111111111111','S task custom phase','cccccccc-cccc-cccc-cccc-cccccccccccc','dddddddd-dddd-dddd-dddd-dddddddddddd','open'),
   (md5('tk-renamed')::uuid,'11111111-1111-1111-1111-111111111111','S task renamed deliverable', md5('phS3')::uuid, md5('dlS31')::uuid,'open');
 delete from tasks where title='T checklist';
@@ -101,7 +101,7 @@ SQL
 
 # the JSON a loadProject() would build for both projects (view-based = OLD, table-based + programme index = NEW), as the session role
 LOADQ="select json_build_object('id', p.id, 'name', p.name, 'customerId', p.customer_id,
-  'tasks', coalesce((select json_agg(json_build_object('id',t.id,'title',t.title,'status',t.status,'parent_task_id',t.parent_task_id,'tasklist_id',t.tasklist_id,'milestone_id',t.milestone_id,'deliverable_id',t.deliverable_id,'phase_id',t.phase_id,'kind',t.kind,'checklist_key',t.checklist_key)) from tasks t where t.project_id=p.id),'[]'),
+  'tasks', coalesce((select json_agg(json_build_object('id',t.id,'title',t.title,'status',t.status,'parent_task_id',t.parent_task_id,'deliverable_id',t.deliverable_id,'phase_id',t.phase_id,'kind',t.kind,'checklist_key',t.checklist_key)) from tasks t where t.project_id=p.id),'[]'),
   'viewTasklists', coalesce((select json_agg(json_build_object('id',l.id,'name',l.name)) from tasklists l where l.project_id=p.id),'[]'),
   'viewMilestones', coalesce((select json_agg(json_build_object('id',m.id,'name',m.name,'status',m.status)) from milestones m where m.project_id=p.id),'[]'),
   'tasklists', coalesce((select json_agg(json_build_object('id',d.id,'name',d.name)) from project_deliverables d where d.project_id=p.id and d.source<>'programme'),'[]'),
@@ -120,8 +120,8 @@ select 'M|prog_rows_moved|'||count(*) from (select s.id from snap s join project
 select 'M|S_programme_phases|'||count(*) from project_phases where source='programme' and project_id='11111111-1111-1111-1111-111111111111';
 select 'M|T_programme_phases|'||count(*) from project_phases where source='programme' and project_id='22222222-2222-2222-2222-222222222222';
 select 'M|xref_deliverables|'||count(*) from project_deliverables d join project_phases p on p.id=d.phase_id where d.project_id<>p.project_id;
-select 'M|xref_tasks|'||count(*) from tasks t where exists (select 1 from project_phases p where p.id=t.milestone_id and p.project_id<>t.project_id) or exists (select 1 from project_deliverables d where d.id=t.tasklist_id and d.project_id<>t.project_id);
-select 'M|task:'||t.title||'|'||(case when t.project_id='22222222-2222-2222-2222-222222222222' then 'T' else 'S' end)||'/'||coalesce((select 'T:'||d.deliverable_key from project_deliverables d where d.id=t.tasklist_id and d.project_id='22222222-2222-2222-2222-222222222222'),'-')||'/'||coalesce((select 'P'||p.phase_number from project_phases p where p.id=t.milestone_id and p.project_id='22222222-2222-2222-2222-222222222222'),'-') from tasks t order by t.title;
+select 'M|xref_tasks|'||count(*) from tasks t where exists (select 1 from project_phases p where p.id=t.phase_id and p.project_id<>t.project_id) or exists (select 1 from project_deliverables d where d.id=t.deliverable_id and d.project_id<>t.project_id);
+select 'M|task:'||t.title||'|'||(case when t.project_id='22222222-2222-2222-2222-222222222222' then 'T' else 'S' end)||'/'||coalesce((select 'T:'||d.deliverable_key from project_deliverables d where d.id=t.deliverable_id and d.project_id='22222222-2222-2222-2222-222222222222'),'-')||'/'||coalesce((select 'P'||p.phase_number from project_phases p where p.id=t.phase_id and p.project_id='22222222-2222-2222-2222-222222222222'),'-') from tasks t order by t.title;
 select 'M|manual_milestones_on_T|'||count(*) from project_phases where source='manual' and project_id='22222222-2222-2222-2222-222222222222';"
 replay() { # setup ops-file -> M|k|v lines plus E|n errors
   { echo '\set ON_ERROR_ROLLBACK on'; echo "begin;"; echo "$1"; echo "$SNAP"; echo "set role service_role;"; cat "$2"; echo "reset role;"; echo "$METRICS"; echo "rollback;"; } | $B/psql -h 127.0.0.1 -p $PORT -d postgres -X -qAt 2>&1 | grep -E '^(M\||ERROR)' ; }

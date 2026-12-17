@@ -2466,8 +2466,6 @@ export interface Database {
           project_id: string;
           inbox_id: string | null;
           parent_task_id: string | null;
-          milestone_id: string | null;
-          tasklist_id: string | null;
           phase_id: string | null;
           deliverable_id: string | null;
           external_id: string | null;
@@ -2511,8 +2509,6 @@ export interface Database {
           project_id: string;
           inbox_id?: string | null;
           parent_task_id?: string | null;
-          milestone_id?: string | null;
-          tasklist_id?: string | null;
           phase_id?: string | null;
           deliverable_id?: string | null;
           external_id?: string | null;
@@ -2555,8 +2551,6 @@ export interface Database {
           project_id?: string;
           inbox_id?: string | null;
           parent_task_id?: string | null;
-          milestone_id?: string | null;
-          tasklist_id?: string | null;
           phase_id?: string | null;
           deliverable_id?: string | null;
           external_id?: string | null;
@@ -2606,20 +2600,6 @@ export interface Database {
             columns: ["inbox_id"];
             isOneToOne: false;
             referencedRelation: "inbox";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_milestone_id_fkey";
-            columns: ["milestone_id"];
-            isOneToOne: false;
-            referencedRelation: "milestones";
-            referencedColumns: ["id"];
-          },
-          {
-            foreignKeyName: "tasks_tasklist_id_fkey";
-            columns: ["tasklist_id"];
-            isOneToOne: false;
-            referencedRelation: "tasklists";
             referencedColumns: ["id"];
           },
           {

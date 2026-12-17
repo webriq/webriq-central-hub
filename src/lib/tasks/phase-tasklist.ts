@@ -9,7 +9,7 @@ export type PhaseTasklist =
   | { error: string; status: number };
 
 // Task 502 — the task list a "move to phase" lands in. The Tasks tab derives a task's phase from its
-// list (tasks.tasklist_id → tasklists.milestone_id), so moving by phase means picking a list:
+// list (tasks.deliverable_id → project_deliverables.phase_id), so moving by phase means picking a list:
 //   • milestoneId set  → that phase's first list (same order as the tree: position, then created_at);
 //                        none yet → create one named after the phase (D1).
 //   • milestoneId null → the project's General list (migration 183 keeps one per project).
@@ -56,8 +56,8 @@ export async function resolvePhaseTasklist(
   return { tasklistId: created.id, created: created as Tasklist }; // same columns as the view row (TASKLIST_COLS); only the nullability of is_default differs in the generated types
 }
 
-// Task 547 — a task's phase is its list's phase (tasks.tasklist_id → tasklists.milestone_id), but the
-// create routes saved `milestone_id = null` when the form sent only a list. This resolves the list's
+// Task 547 — a task's phase is its list's phase (tasks.deliverable_id → project_deliverables.phase_id), but the
+// create routes saved `phase_id = null` when the form sent only a list. This resolves the list's
 // phase (null when the list has none, isn't in this project, or the read fails — never throws), so the
 // stored column agrees with what the Tasks tab derives. Runs on the caller's session.
 export async function milestoneForTasklist(
@@ -76,7 +76,7 @@ export async function milestoneForTasklist(
   return data.phase_id;
 }
 
-// The phase a new task is stored with: an explicit `milestone_id` always wins; otherwise the list's phase.
+// The phase a new task is stored with: an explicit phase (`phase_id`, or its old name `milestone_id`) always wins; otherwise the list's phase.
 export async function milestoneForNewTask(
   supabase: SupabaseClient<Database>,
   projectUuid: string,

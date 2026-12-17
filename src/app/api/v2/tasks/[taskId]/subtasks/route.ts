@@ -39,7 +39,8 @@ export async function GET(
     // developer still sees the whole total of a subtask whose individual log rows they cannot read.
     const { hours, error: hoursError } = await loadTaskHours(supabase, all.map((t) => t.id));
     if (hoursError) return NextResponse.json({ error: hoursError }, { status: 400 });
-    return NextResponse.json(all.map((t) => ({ ...t, logged_hours: hours[t.id] ?? 0 })));
+    // Task 430: rows carry both name pairs (phase_id / milestone_id, deliverable_id / tasklist_id), also once 249 has dropped the old columns.
+    return NextResponse.json(withTaskAliases(all.map((t) => ({ ...t, logged_hours: hours[t.id] ?? 0 }))));
   }
 
   const { data, error } = await supabase
@@ -49,7 +50,7 @@ export async function GET(
     .order("position", { ascending: true, nullsFirst: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-  return NextResponse.json(data ?? []);
+  return NextResponse.json(withTaskAliases(data ?? []));
 }
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"];

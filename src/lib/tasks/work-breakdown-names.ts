@@ -1,7 +1,7 @@
 // Task 430 PR A — the alias layer for the work-breakdown rename. Inputs (MCP tools, ops-chat, v2 routes) accept the old names
-// `milestone_id` / `tasklist_id` AND the new ones `phase_id` / `deliverable_id`; outputs carry both. Internally everything still
-// maps to the CURRENT tasks columns (milestone_id / tasklist_id): the DB is unchanged until migration 248 (expand) / 249 (contract).
-// Pure and client-safe. Remove the old names here only after 249 ships and a release has passed (see the 430 task doc).
+// `milestone_id` / `tasklist_id` AND the new ones `phase_id` / `deliverable_id`; outputs carry both. Everything the Hub stores uses the NEW
+// tasks columns (phase_id / deliverable_id; the old columns are dropped by migration 249), so the old names exist only here, at the API edge.
+// Pure and client-safe. Remove the old names here only when external clients (MCP, API) no longer send or read them (see the 430 task doc).
 
 type Bag = Record<string, unknown> | null | undefined;
 
