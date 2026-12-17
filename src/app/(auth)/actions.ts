@@ -16,7 +16,9 @@ const db = adminClient as any;
 
 export async function signOut() {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // Task 635 — "local" ends only this browser's session. The default scope is "global", which
+  // would also sign this account out on every other device (and out of colleagues on a shared account).
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/auth/login");
 }
 
@@ -74,7 +76,8 @@ export async function postLoginGate(
   // is closed only by force_logout_user (migration 144) invalidating the session outright, not
   // by this check (see the signpost comment on proxy.ts's isAuthenticated check).
   if (!isActive) {
-    await supabase.auth.signOut();
+    // Deliberately global (task 635): the account is deactivated, so end all of its sessions.
+    await supabase.auth.signOut({ scope: "global" });
     return {
       redirect: "/auth/login",
       error: "This account has been deactivated. Please contact your administrator.",

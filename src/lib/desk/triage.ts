@@ -171,13 +171,64 @@ function safeChar(code: number): string {
 /** HTML → plain text: drops style/script/head blocks and CSS-only leftovers, keeps line breaks at block tags, decodes entities. */
 export function htmlToText(html: string): string {
   return decodeEntities(
-    html
-      .replace(/<(style|script|head|title)\b[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/(p|div|tr|li|h[1-6]|blockquote|table)>/gi, "\n")
-      .replace(/<[^>]+>/g, " "),
+    stripTags(
+      dropComments(dropBlocks(html))
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(p|div|tr|li|h[1-6]|blockquote|table)>/gi, "\n"),
+    ),
   );
+}
+
+// Task 634: the three steps below do what the regexes /<(style|script|head|title)\b[\s\S]*?<\/\1>/gi, /<!--[\s\S]*?-->/g and /<[^>]+>/g did, in one
+// pass each. The regexes re-scanned to the end of the text from every start that had no end (80,000 "<" took seconds); a closing mark that is
+// missing once is missing for every later start, so these stop at the first miss.
+/** Replaces each <style|script|head|title ...> ... </same name> block with a space. A block with no closing tag stays, as before. */
+function dropBlocks(s: string): string {
+  const open = /<(style|script|head|title)\b/gi;
+  const closers = new Map<string, RegExp>();
+  const missing = new Set<string>();
+  let out = "";
+  let copied = 0;
+  let m: RegExpExecArray | null;
+  while ((m = open.exec(s))) {
+    const name = m[1].toLowerCase();
+    if (missing.has(name)) continue;
+    let close = closers.get(name);
+    if (!close) closers.set(name, (close = new RegExp(`</${name}>`, "gi")));
+    close.lastIndex = open.lastIndex;
+    const c = close.exec(s);
+    if (!c) { missing.add(name); continue; }
+    out += s.slice(copied, m.index) + " ";
+    copied = c.index + c[0].length;
+    open.lastIndex = copied;
+  }
+  return copied === 0 && out === "" ? s : out + s.slice(copied);
+}
+/** Replaces each <!-- ... --> with a space; an unclosed <!-- stays. */
+function dropComments(s: string): string {
+  let out = "";
+  let copied = 0;
+  for (let i = s.indexOf("<!--"); i !== -1; i = s.indexOf("<!--", copied)) {
+    const j = s.indexOf("-->", i + 4);
+    if (j === -1) break;
+    out += s.slice(copied, i) + " ";
+    copied = j + 3;
+  }
+  return out + s.slice(copied);
+}
+/** Replaces each "<" up to the next ">" (at least one character between) with a space; a "<" with no ">" after it stays. */
+function stripTags(s: string): string {
+  let out = "";
+  let copied = 0;
+  for (let i = s.indexOf("<"); i !== -1; ) {
+    const j = s.indexOf(">", i + 1);
+    if (j === -1) break;
+    if (j === i + 1) { i = s.indexOf("<", i + 1); continue; } // "<>" is not a tag
+    out += s.slice(copied, i) + " ";
+    copied = j + 1;
+    i = s.indexOf("<", copied);
+  }
+  return out + s.slice(copied);
 }
 
 // Lines that start a quoted reply (not a forward): everything from here on is old conversation.
@@ -228,13 +279,64 @@ export function prepareTriageText(input: { html?: string | null; text?: string |
   return maskAddresses(text).slice(0, BODY_MAX).trim();
 }
 
+/** Task 634: /\b[a-z-]+\s*:\s*[^;]+;/.test(line) without the re-scan from every start: for each ":" the nearest ";" after it must leave at least one
+ *  character between them, and a \b[a-z-]+ run (then optional whitespace) must end right before the ":". */
+export function hasCssDeclaration(line: string): boolean {
+  const isWord = (c: string) => /\w/.test(c);
+  let semi = -2;
+  for (let c = line.indexOf(":"); c !== -1; c = line.indexOf(":", c + 1)) {
+    if (semi <= c) semi = line.indexOf(";", c + 1);
+    if (semi === -1) return false; // no ";" left for any later colon either
+    if (semi < c + 2) continue;
+    let w = c - 1;
+    while (w >= 0 && /\s/.test(line[w])) w--;
+    // [a-z-] run ending at w; some start s in it must sit on a word boundary
+    for (let s = w; s >= 0 && /[a-z-]/.test(line[s]); s--) {
+      if ((s === 0 ? false : isWord(line[s - 1])) !== isWord(line[s])) return true;
+    }
+  }
+  return false;
+}
+
 function looksLikeCss(line: string): boolean {
-  return /[{};]/.test(line) && /\b[a-z-]+\s*:\s*[^;]+;/.test(line) && !/[.!?]\s*$/.test(line) && (line.match(/[{};]/g)?.length ?? 0) >= 2;
+  return /[{};]/.test(line) && hasCssDeclaration(line) && !/[.!?]\s*$/.test(line) && (line.match(/[{};]/g)?.length ?? 0) >= 2;
 }
 
 /** "jane.doe@acme.com" → "…@acme.com": the brief allows the sender domain, not full addresses. */
 export function maskAddresses(text: string): string {
-  return text.replace(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, "…@$1");
+  // Task 634: same matches as /[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, found from each "@" instead of from every character (the
+  // regex re-scanned a long run of address characters from each start: 80,000 letters took seconds). "@" is not an address character, so the local
+  // part is the run right before it (not before the end of the previous match). The domain is the run after it, cut at the LAST "." that is
+  // followed by two or more letters (the regex's greedy first success), plus that letter run.
+  const code = (i: number) => text.charCodeAt(i);
+  const alnum = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+  const letter = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+  const local = (c: number) => alnum(c) || c === 46 || c === 95 || c === 37 || c === 43 || c === 45;
+  const domain = (c: number) => alnum(c) || c === 46 || c === 45;
+  let out = "";
+  let copied = 0;
+  let bound = 0; // the end of the last match: a local part cannot start before it
+  for (let at = text.indexOf("@"); at !== -1; ) {
+    let start = at;
+    while (start > bound && local(code(start - 1))) start--;
+    let end = -1;
+    if (start < at) {
+      let d = at + 1;
+      while (d < text.length && domain(code(d))) d++;
+      for (let p = d - 3; p >= at + 2; p--) {
+        if (code(p) === 46 && letter(code(p + 1)) && letter(code(p + 2))) {
+          end = p + 3;
+          while (end < d && letter(code(end))) end++;
+          break;
+        }
+      }
+    }
+    if (end === -1) { at = text.indexOf("@", at + 1); continue; }
+    out += `${text.slice(copied, start)}…@${text.slice(at + 1, end)}`;
+    copied = bound = end;
+    at = text.indexOf("@", end);
+  }
+  return out + text.slice(copied);
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
