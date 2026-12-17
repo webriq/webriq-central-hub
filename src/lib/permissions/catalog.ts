@@ -122,6 +122,11 @@ export const PERMISSIONS = [
     scopes: ["all", "none"], defaults: only({ pm: "all" }), ceiling: upTo("all") },
   { key: "customers.manage_assets", area: "Customers", label: "Add and upload customer assets (who can see an asset stays per-asset)",
     scopes: ["all", "none"], defaults: only({ pm: "all", marketing: "all" }), ceiling: upTo("all"), rlsGated: "customers" },
+  // Task 666 (N1) — the customer page's Helpdesk users section: invite, resend, remove/restore client users; rename/delete the
+  // customer's Helpdesk tags. Seeded by migration 259. No ceiling: the routes write with the service role after this check,
+  // and helpdesk_users / helpdesk_tags RLS reads stay pm/admin, so widening to another role would show it an empty section.
+  { key: "helpdesk.manage_client_users", area: "Customers", label: "Add and remove WebriQ Helpdesk users (client logins) and manage the customer's Helpdesk tags",
+    scopes: ["all", "none"], defaults: only({ pm: "all" }) },
 
   // ── Desk (task 509c). Defaults = the pre-509 admin/super_admin/pm lists (Inbox pages, ticket actions). All five keys are
   // enforced by RLS too (migration 211), so they widen only once it is applied. Only `developer` may be widened to: the pages also read

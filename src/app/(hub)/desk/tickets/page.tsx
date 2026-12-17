@@ -4,8 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { V2_ROUTES } from "@/config/constants";
 import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import FiledIssuesIndex, { type PaginationMeta, type FiledIssueListItem } from "./_filed-issues-index";
-import { parseStatusFilterParam, ALL_STATUS_VALUES } from "./_status-filter";
-import { applyListFilters, hasListFilters, parseListFilters, toDateKey, type ListFilterQuery } from "@/lib/list-filters/params";
+import { parseStatusFilterParam } from "@/lib/tickets/status-filter";
+import { hasListFilters, parseListFilters, toDateKey, type ListFilterQuery } from "@/lib/list-filters/params";
+import { applyTicketListFilters } from "@/lib/list-filters/list-query";
 import { TICKET_SORT_KEYS, parseListSort } from "@/lib/list-filters/sort";
 import { orderBySpec, withRankFallback, type SortColumns } from "@/lib/list-filters/apply-sort";
 import { deskCan } from "@/lib/desk/permissions";
@@ -119,23 +120,12 @@ export default async function DeskFiledIssuesPage({
   const listSort = parseListSort(params.sort, TICKET_SORT_KEYS);
 
   // Task 383 — the same status/search predicates apply to the main listing and both origin
-  // counts below; reapplying them via this helper (structural-typed over `.eq`/`.in`/`.or`) keeps
-  // the three query builders in sync instead of hand-rolling the filter logic three times.
+  // counts below (task 665: shared with the tickets export via `applyTicketListFilters`).
+  const ticketFilterOpts = { statusSelected, search: searchQ, listFilters, today };
   function applyTicketFilters<
     Q extends { eq: (col: string, val: string) => Q } & ListFilterQuery<Q>,
   >(query: Q): Q {
-    let q = query;
-    if (statusSelected.length === 0) {
-      // Explicit zero-selection ("uncheck everything") — matches the checkbox's literal state.
-      q = q.eq("id", "00000000-0000-0000-0000-000000000000");
-    } else if (statusSelected.length < ALL_STATUS_VALUES.length) {
-      q = q.in("status", statusSelected);
-    }
-    if (searchQ) {
-      const esc = searchQ.replace(/[%,()]/g, "");
-      q = q.or(`title.ilike.%${esc}%,display_id.ilike.%${esc}%`);
-    }
-    return applyListFilters(q, listFilters, { today, scalarAssigneeColumn: "assignee_id" });
+    return applyTicketListFilters(query, ticketFilterOpts);
   }
 
   // Task 383 — no longer Inbox-only; manually-created tickets (`source_inbox_id IS NULL`) now

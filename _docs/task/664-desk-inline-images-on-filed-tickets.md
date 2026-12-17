@@ -4,7 +4,7 @@
 **Priority:** HIGH
 **Type:** bugfix
 **Recommended Tier:** balanced
-**Status:** Testing
+**Status:** Completed
 
 > **Task ID check:** main was fetched on 2026-12-17 (HTTPS). The highest task ID there is 663 and the highest migration is 256. This task needs no migration. Check main again before committing.
 
@@ -213,4 +213,18 @@ PASS
 
 ### Required Fixes
 - None.
+
+## Production Verification (2026-12-17)
+
+Deployed to production by the user, then run as an admin from the browser console:
+
+| Step | Call | Result |
+|------|------|--------|
+| Dry run | `?limit=200` | 67 rows (all tickets, no tasks), 165 images; nothing written |
+| One ticket | `?ticketId=75334942-…&apply=1` (E145AF3E01-TKT0182) | 1 row updated, 2 images copied, 0 failed |
+| All remaining | `?limit=200&apply=1` | Run by the user |
+| Confirm | `?limit=200` (dry run) | 0 rows, 0 images left |
+
+- No tasks contained Desk image links, so the task create/PATCH routes need no follow-up (see Out of Scope).
+- Not yet confirmed here: the live "File a Ticket" flow on a new ticket (acceptance check 1), which only runs on new tickets.
 

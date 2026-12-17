@@ -6,6 +6,7 @@ import { getDepartmentHome, isPathAllowedForDepartment } from "@/lib/auth/depart
 import V2HubShell from "./_components/v2-hub-shell";
 import { PermissionsProvider } from "@/components/permissions-provider";
 import { loadPermissions } from "@/lib/permissions/load";
+import { HELPDESK_HOME, isHelpdeskAccount } from "@/lib/helpdesk/paths";
 
 export default async function HubLayout({ children }: { children: React.ReactNode }) {
   const pathname = (await headers()).get("x-pathname") ?? "";
@@ -19,6 +20,10 @@ export default async function HubLayout({ children }: { children: React.ReactNod
       : "";
     redirect(`/auth/login${returnTo}`);
   }
+
+  // Task 666 (R2) — a WebriQ Helpdesk client never sees Hub pages (src/proxy.ts redirects first; this covers anything it
+  // lets through). Keyed on the account marker, not profiles.role: staff awaiting a role also have role 'client'.
+  if (isHelpdeskAccount(data.claims.app_metadata)) redirect(HELPDESK_HOME);
 
   const userId = data.claims.sub as string;
   let userRole: string | null = null;

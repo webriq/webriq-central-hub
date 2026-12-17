@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { HELPDESK_HOME, HELPDESK_LOGIN, HELPDESK_PUBLIC_PATHS, HELPDESK_SET_PASSWORD, HELPDESK_VERIFY, isHelpdeskAccount, isHelpdeskPath } from "@/lib/helpdesk/paths";
 
 export async function proxy(request: NextRequest) {
   // Skip session refresh if Supabase isn't configured yet (local dev without .env.local)
@@ -68,11 +69,17 @@ export async function proxy(request: NextRequest) {
   // "/ticketsx" gated; no `(hub)` page starts with either prefix (hub tickets live under /desk and
   // /projects; the staff onboarding page is /customers/onboard).
   const nonHubPrefixes = ["/auth/", "/api/", "/callback", "/onboarding", "/onboard/", "/tickets/", "/.well-known/"];
+  // Task 666 (R2b) — WebriQ Helpdesk (/helpdesk/*) is gated like a hub page, but with its own sign-in pages (exact paths,
+  // reachable signed out) and its own redirect targets. A Helpdesk client account (app_metadata.account_type = 'client',
+  // in the JWT) is kept inside /helpdesk.
+  const isHelpdeskRoute = isHelpdeskPath(pathname);
+  const isHelpdeskPublic = HELPDESK_PUBLIC_PATHS.has(pathname);
+  const isClientAccount = isAuthenticated && isHelpdeskAccount(data?.claims?.app_metadata);
   // "/offline" (task 522): the PWA precaches this fallback at install time, usually while signed
   // out on /auth/login. Gating it cached the login page as the offline page. It is a static page
   // with no data. The exact match is deliberate (not a prefix), so "/offline-x" stays gated.
   const isHubRoute =
-    pathname !== "/" && pathname !== "/offline" && !nonHubPrefixes.some((prefix) => pathname.startsWith(prefix));
+    pathname !== "/" && pathname !== "/offline" && !isHelpdeskPublic && !nonHubPrefixes.some((prefix) => pathname.startsWith(prefix));
 
   // A directly-invoked Server Action (e.g. signOut()) POSTs to the current hub page's own URL.
   // It must never be intercepted with a bare redirect — Next's client runtime requires either an
@@ -87,21 +94,31 @@ export async function proxy(request: NextRequest) {
   // after signInWithPassword sets the session cookie, so a method-agnostic check here would
   // hijack that in-flight action and break the login redirect (task 269).
   if (request.method === "GET" && pathname === "/auth/login" && isAuthenticated) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
+    return NextResponse.redirect(new URL(isClientAccount ? HELPDESK_HOME : "/dashboard", request.url));
+  }
+  // Same rule for the Helpdesk sign-in (GET only, so its Server Action isn't hijacked — task 269). A signed-in staff
+  // member is left on the page: signing in there refuses them with a message instead.
+  if (request.method === "GET" && pathname === HELPDESK_LOGIN && isClientAccount) {
+    return NextResponse.redirect(new URL(HELPDESK_HOME, request.url));
+  }
+  // A client opening any Hub page goes to the Helpdesk (pages only; API routes check roles themselves).
+  if (request.method === "GET" && isClientAccount && isHubRoute && !isHelpdeskRoute && !isServerAction) {
+    return NextResponse.redirect(new URL(HELPDESK_HOME, request.url));
   }
 
   // Unauthenticated users can't reach hub routes — bounce to login with a returnTo so the
   // post-login gate (postLoginGate) can send them back to what they asked for.
   if (isHubRoute && !isAuthenticated && !isServerAction) {
-    return NextResponse.redirect(new URL(`/auth/login?returnTo=${encodeURIComponent(pathnameValue)}`, request.url));
+    const login = isHelpdeskRoute ? HELPDESK_LOGIN : "/auth/login";
+    return NextResponse.redirect(new URL(`${login}?returnTo=${encodeURIComponent(pathnameValue)}`, request.url));
   }
 
   if (isHubRoute && !isServerAction) {
     if (request.cookies.get("change_password_required")?.value) {
-      return NextResponse.redirect(new URL("/auth/change-password", request.url));
+      return NextResponse.redirect(new URL(isHelpdeskRoute ? HELPDESK_SET_PASSWORD : "/auth/change-password", request.url));
     }
     if (request.cookies.get("mfa_pending")?.value) {
-      return NextResponse.redirect(new URL("/auth/verify", request.url));
+      return NextResponse.redirect(new URL(isHelpdeskRoute ? HELPDESK_VERIFY : "/auth/verify", request.url));
     }
   }
 
