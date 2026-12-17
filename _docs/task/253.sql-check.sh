@@ -167,7 +167,7 @@ eq "baseline: restoring the keys after pass B gives back the pass-A matrix" "$(d
 # ── extra before/after probes: compat views, move_task, apply_programme_dates, the 251 guard bypass ──
 T1=cccccccc-0000-0000-0000-000000000001
 P -v ON_ERROR_STOP=1 >/dev/null 2>"$S/task.err" <<SQL
-insert into tasks (id, project_id, title, tasklist_id) values ('$T1','$P1','probe task','$DVM');
+insert into tasks (id, project_id, title, deliverable_id) values ('$T1','$P1','probe task','$DVM');
 SQL
 [ -s "$S/task.err" ] && bad "task seed failed: $(head -2 "$S/task.err")"
 probes() { # $1 = output file
@@ -180,7 +180,7 @@ probes() { # $1 = output file
     echo "$r|guard_bypass_programme_name_P1|$(tr_ "$u" "update project_phases set name='bypass' where id='$PH2'")" >> "$1"
     echo "$r|guard_bypass_deliv_PT|$(tr_ "$u" "update project_deliverables set name='bypass' where id='$DVT'")" >> "$1"
   done
-  echo "service_role|move_task_P1|$(printf "begin; set local role service_role; select public.t_try(\$q\$select * from move_task('$T1','$DVM',null,null,null)\$q\$); select tasklist_id::text from tasks where id='$T1'; rollback;\n" | P 2>&1 | /usr/bin/grep -E "^(ok|err|[0-9a-f-]{36})" | tr '\n' ' ')" >> "$1"
+  echo "service_role|move_task_P1|$(printf "begin; set local role service_role; select public.t_try(\$q\$select * from move_task('$T1','$DVM',null,null,null)\$q\$); select deliverable_id::text from tasks where id='$T1'; rollback;\n" | P 2>&1 | /usr/bin/grep -E "^(ok|err|[0-9a-f-]{36})" | tr '\n' ' ')" >> "$1"
   echo "service_role|svc_rows|$(printf "begin; set local role service_role; select (select count(*) from project_phases)||'/'||(select count(*) from project_deliverables)||'/'||(select count(*) from phase_programme_state)||'/'||(select count(*) from milestones)||'/'||(select count(*) from tasklists); rollback;\n" | P 2>&1 | /usr/bin/grep -E '^[0-9]+/')" >> "$1"
 }
 # pm gets programme.reschedule for the probes only (default is none), so apply_programme_dates is allowed for pm and for a Test User acting as pm; restored after the second probe run
