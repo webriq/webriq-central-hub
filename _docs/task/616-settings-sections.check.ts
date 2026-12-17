@@ -7,12 +7,12 @@ let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", name); };
 
 ok("order and keys", () => {
-  assert.deepEqual(SETTINGS_SECTIONS.map((s) => s.key), ["test-data", "permissions", "escalation", "projects", "desk-triage", "ticket-check", "ai-reply", "stackshift"]);
+  assert.deepEqual(SETTINGS_SECTIONS.map((s) => s.key), ["test-data", "permissions", "escalation", "projects", "desk-triage", "ticket-check", "sla-deadlines", "ai-reply", "stackshift"]);
   for (const s of SETTINGS_SECTIONS) assert.ok(SECTION_DESCRIPTION[s.key], s.key);
   assert.equal(sectionHref("projects"), "/settings?section=projects");
 });
 ok("admins see every section; a non-admin Test User sees Test data only", () => {
-  assert.equal(visibleSections(true).length, 8);
+  assert.equal(visibleSections(true).length, 9);
   assert.deepEqual(visibleSections(false).map((s) => s.key), ["test-data"]);
 });
 ok("resolveSection: requested, missing, unknown, array, and admin-only for a non-admin", () => {
@@ -21,7 +21,7 @@ ok("resolveSection: requested, missing, unknown, array, and admin-only for a non
   assert.equal(resolveSection("", true), "test-data");
   assert.equal(resolveSection("nope", true), "test-data", "unknown: the first");
   assert.equal(resolveSection(["desk-triage", "escalation"], true), "desk-triage", "repeated param: the first");
-  for (const k of ["permissions", "escalation", "projects", "desk-triage", "ticket-check", "ai-reply", "stackshift"]) assert.equal(resolveSection(k, false), "test-data", `non-admin asking for ${k}`);
+  for (const k of ["permissions", "escalation", "projects", "desk-triage", "ticket-check", "sla-deadlines", "ai-reply", "stackshift"]) assert.equal(resolveSection(k, false), "test-data", `non-admin asking for ${k}`);
   assert.equal(resolveSection("test-data", false), "test-data");
 });
 ok("page: only the active section's loader runs, and admin sections are guarded twice", () => {

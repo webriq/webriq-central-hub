@@ -4847,6 +4847,26 @@ export interface Database {
         Update: { priority?: "low" | "normal" | "high" | "critical"; hours?: number; updated_at?: string };
         Relationships: [];
       };
+      sla_policy_versions: {
+        Row: {
+          id: number;
+          severity: "low" | "normal" | "high" | "critical";
+          reply_days: number;
+          close_days: number;
+          effective_from: string;
+          set_by: string | null;
+          set_at: string;
+          based_on: number | null;
+        };
+        Insert: {
+          severity: "low" | "normal" | "high" | "critical";
+          reply_days: number;
+          close_days: number;
+          based_on: number;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       sla_policies: {
         Row: {
           severity: "low" | "normal" | "high" | "critical";

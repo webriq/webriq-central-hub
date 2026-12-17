@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { requirePerformanceViewer } from "../_lib/page-guard";
-import { GUIDE, GUIDE_BUCKET, guideImageKeys, imagePath } from "../_lib/guide-content";
+import { GUIDE_BUCKET, guideFor, guideImageKeys, imagePath } from "../_lib/guide-content";
+import { loadSlaLimits } from "@/lib/scorecard/sla-policies";
+import type { SlaLimits } from "@/lib/scorecard/sla-versions";
 import { GuideView } from "../_components/guide-view";
 
 export const metadata: Metadata = { title: "Guide · Team Performance" };
@@ -20,12 +22,18 @@ async function presentImages(): Promise<Set<string>> {
   return new Set(guideImageKeys().filter((k) => names.has(imagePath(k))));
 }
 
+// Task 638: the SLA step shows the days in force today. If they cannot be read the step names the setting instead of showing numbers that might be wrong.
+async function currentLimits(): Promise<SlaLimits | null> {
+  try { return await loadSlaLimits(); } catch (e) { console.error("[performance/guide] SLA days could not be read:", e instanceof Error ? e.message : e); return null; }
+}
+
 export default async function GuidePage() {
   await requirePerformanceViewer();
-  const present = await presentImages();
+  const [present, limits] = await Promise.all([presentImages(), currentLimits()]);
+  const guide = guideFor(limits);
   return (
     <div className="mx-auto w-full max-w-4xl p-4 md:p-6">
-      <GuideView guide={GUIDE} present={[...present]} />
+      <GuideView guide={guide} present={[...present]} />
     </div>
   );
 }

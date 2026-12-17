@@ -55,7 +55,7 @@ export const MEASURE_COPY: Readonly<Record<MeasureKey, MeasureCopy>> = {
     example: "A ticket is paused 2 days while we wait for the client's login details.",
     howPoints: "The target is 95% of the tickets closed this quarter. Points are 20 × the tickets within SLA ÷ the target, up to 20.",
     dataUsed:
-      `For each Desk ticket: its created time, priority, status and first response time (inbox.created_at, priority, status, first_response_at, with resolved_at / updated_at as a fallback), hold reasons and reopen history (status_events), the SLA policy for its priority (sla_policies) and HR holidays (hr_holidays). ${SLA_CLOCK_TEXT} Not counted: deleted tickets, ${NON_TICKET_TEXT} and test customers. December 2026 trial only: a ticket closed later than its last reply from us is judged at that last reply, because Team Performance was new.`,
+      `For each Desk ticket: its created time, priority, status and first response time (inbox.created_at, priority, status, first_response_at, with resolved_at / updated_at as a fallback), hold reasons and reopen history (status_events), the days set for its priority when it was created (Settings › SLA deadlines, sla_policy_versions; sla_policies before that setting existed) and HR holidays (hr_holidays). ${SLA_CLOCK_TEXT} Not counted: deleted tickets, ${NON_TICKET_TEXT} and test customers. December 2026 trial only: a ticket closed later than its last reply from us is judged at that last reply, because Team Performance was new.`,
   },
   firstpass: {
     counts: "The client accepts the work without a major correction.",

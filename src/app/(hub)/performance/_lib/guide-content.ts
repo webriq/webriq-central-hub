@@ -8,33 +8,29 @@ import { ESCALATION_DATA_USED, ESCALATION_RULES } from "@/lib/scorecard/escalati
 import { MEASURE_COPY, MEASURE_TARGET_TEXT } from "./measure-copy";
 import { DEFAULT_THRESHOLD, MOOD_LABEL, REASON_LABEL } from "@/lib/desk/triage";
 import { KIND_LABEL, TICKET_KINDS } from "@/lib/desk/ticket-kind";
-import { SLA_DEADLINE_MODE, slaCalendarDays, slaPolicyText, type SlaUnit } from "@/lib/scorecard/sla-deadline";
+import { SLA_DEADLINE_MODE, slaPolicyText } from "@/lib/scorecard/sla-deadline";
+import { SLA_SEVERITY_LABEL, SLA_SEVERITY_ORDER, type SlaLimits } from "@/lib/scorecard/sla-versions";
 
 export type GuideStep = { text: string; image: string | null };
 
-// Task 624 — the SLA list's priority column in words. The limits mirror the production sla_policies rows (2026-12-11); the wording follows
-// the SLA clock switch (task 605), so it stays right if SLA_DEADLINE_MODE flips back to business time.
-type SlaLimit = readonly [number, SlaUnit];
-const SLA_PRIORITY_LIMITS: readonly (readonly [string, SlaLimit, SlaLimit])[] = [
-  ["Critical", [60, "window_minutes"], [240, "window_minutes"]],
-  ["High", [240, "window_minutes"], [1, "business_days"]],
-  ["Normal", [1, "business_days"], [3, "business_days"]],
-  ["Low", [1, "business_days"], [5, "business_days"]],
-];
-function slaLimitText([value, unit]: SlaLimit): string {
-  if (SLA_DEADLINE_MODE !== "calendar_days") return `within ${slaPolicyText(value, unit)}`;
-  const n = slaCalendarDays(value, unit);
-  return n === 0 ? "the same day" : `within ${n} day${n === 1 ? "" : "s"}`;
+// Task 624 / 638 — the SLA list's priority column in words. The days are the ones in force today (Settings › SLA deadlines, task 638), passed in by the Guide page;
+// this file holds no numbers of its own. With no limits (not set up, or they could not be read) the step names the setting instead of guessing. The wording follows
+// the SLA clock switch (task 605).
+function slaLimitText(days: number): string {
+  if (SLA_DEADLINE_MODE !== "calendar_days") return `within ${slaPolicyText(days, "business_days")}`;
+  return days === 0 ? "the same day" : `within ${days} day${days === 1 ? "" : "s"}`;
 }
-function slaPriorityStepText(): string {
-  const limits = SLA_PRIORITY_LIMITS.map(([word, reply, fix]) => {
-    const r = slaLimitText(reply), f = slaLimitText(fix);
+function slaPriorityStepText(limits: SlaLimits | null): string {
+  const clock = SLA_DEADLINE_MODE === "calendar_days"
+    ? "Days are calendar days in Manila time (weekends count), and a ticket is on time if it's answered or fixed by the end of that day. A ticket keeps the days that were in force when it was created."
+    : "The clock counts business hours only, 07:00–19:00 Mon–Fri Manila time.";
+  if (!limits) return `On the SLA page each ticket also shows its priority, which sets its deadlines. The days for each priority are set by an admin in Settings › SLA deadlines. ${clock}`;
+  const text = SLA_SEVERITY_ORDER.map((s) => {
+    const r = slaLimitText(limits[s].reply), f = slaLimitText(limits[s].close);
+    const word = SLA_SEVERITY_LABEL[s];
     return r === f ? `${word}: first reply and fix ${r}.` : `${word}: first reply ${r}, fixed ${f}.`;
   }).join(" ");
-  const clock = SLA_DEADLINE_MODE === "calendar_days"
-    ? "Days are calendar days in Manila time (weekends count), and a ticket is on time if it's answered or fixed by the end of that day."
-    : "The clock counts business hours only, 07:00–19:00 Mon–Fri Manila time.";
-  return `On the SLA page each ticket also shows its priority, which sets its deadlines. ${limits} ${clock}`;
+  return `On the SLA page each ticket also shows its priority, which sets its deadlines. These are today's days; an admin can change them in Settings › SLA deadlines, and a change applies only to tickets created after it. ${text} ${clock}`;
 }
 export type GuideWalkthrough = { id: string; title: string; summary?: string; steps: readonly GuideStep[] };
 
@@ -102,7 +98,8 @@ export const DESK_TICKET_STEPS: readonly GuideStep[] = [
 export const PAGES_FOLLOW_SCOPE_TEXT =
   "Every Team Performance page (Overview, the measures, Escalations, Exceptions) shows only the counted projects. Escalations, Exceptions and Waiting on a decision also say how many more sit on projects that don't count. Escalation alerts, the daily digests and the risk chips on Tasks and in the Desk still cover every project.";
 
-export const GUIDE: readonly GuideWalkthrough[] = [
+function buildGuide(limits: SlaLimits | null): readonly GuideWalkthrough[] {
+  return [
   {
     id: "open", title: "Open Team Performance", summary: "For PMs and admins. It tracks the team, never individuals.",
     steps: [
@@ -122,7 +119,7 @@ export const GUIDE: readonly GuideWalkthrough[] = [
     id: "measure", title: "Check one measure",
     steps: [
       { text: "A measure page shows the calculation in plain numbers, a What if? row showing how many points one more or one fewer item would give, what counts and what isn't held against us, and the items counted this quarter with their outcome.", image: "measure.detail" },
-      { text: slaPriorityStepText(), image: null },
+      { text: slaPriorityStepText(limits), image: null },
     ],
   },
   {
@@ -176,11 +173,12 @@ export const GUIDE: readonly GuideWalkthrough[] = [
   {
     id: "settings", title: "Admins: Settings",
     steps: [
-      { text: "Admins only. Settings has a sidebar on the left with one section at a time: Test data, Role permissions, Escalation, Projects that count, Desk triage, Ticket check, AI reply and StackShift tools (on a phone, a row of buttons at the top). Open Escalation for the run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live), the email cap per run, and Send emails to: the normal recipients, or only up to 5 addresses (for testing; every email is then marked \"[TEST for <name>]\"). Send emails to applies to escalation emails, the AI triage digest and mood alerts. In-app notices are not affected by the email mode or Send emails to: they always go to the real people. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. For a Desk ticket, Assigned PMs are the PMs on that customer's projects. If the customer has no PM, the setting \"If a ticket's customer has no PM, alert\" decides: All PMs (the default), Nobody, or named people. Add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
+      { text: "Admins only. Settings has a sidebar on the left with one section at a time: Test data, Role permissions, Escalation, Projects that count, Desk triage, Ticket check, SLA deadlines, AI reply and StackShift tools (on a phone, a row of buttons at the top). Open Escalation for the run settings: the go-live date (only items due on or after it escalate), the email mode (Off, Dry run that logs who would be emailed, or Live), the email cap per run, and Send emails to: the normal recipients, or only up to 5 addresses (for testing; every email is then marked \"[TEST for <name>]\"). Send emails to applies to escalation emails, the AI triage digest and mood alerts. In-app notices are not affected by the email mode or Send emails to: they always go to the real people. Below, each level has who hears about it (Assignees, Assigned PMs, or named people) and its channels. For a Desk ticket, Assigned PMs are the PMs on that customer's projects. If the customer has no PM, the setting \"If a ticket's customer has no PM, alert\" decides: All PMs (the default), Nobody, or named people. Add a named person, such as the desk lead, to reach someone about every ticket.", image: "settings.escalation" },
       { text: "Ticket check (Settings › Ticket check): every morning at 05:00 Manila the Hub looks at every ticket in Desk › Tickets that is not closed (Open, On hold, Escalated, In progress, Ready for QA) and tells people about the ones that need a look: no one assigned, no severity, past due, no due date, no update for 3 days, on hold for more than 7 days, or escalated. It only reports; it never changes a ticket. Each person gets one digest with only the tickets they may see, as a bell notice and an email, and nothing if they have none. In Settings, an admin turns the check On or Off, picks Mon–Fri or every day, sets the 3 and 7 days, switches each check on or off, and chooses who is told: Assignees (their own tickets), Project PMs (their projects), All PMs, Admins and named people. The AI suggestions switch adds an \"AI suggests\" severity for tickets with none and a one-line \"what is needed\" for stale and on-hold tickets; they are never saved to the ticket, so set the severity by hand. Emails follow Settings › Escalation (the email mode and Send emails to), and test-data tickets only reach Test Users.", image: null },
       { text: "AI reply (Settings › AI reply): controls the Suggest reply button in the Desk Reply box. An admin can switch Suggest reply off for everyone (the button disappears; role permissions still decide who has it when it is on), write tone and house rules of up to 1,000 characters that are used in every draft, choose whether the AI reads knowledge base articles and the team's past replies to the same customer (and how many days back, 7 to 365), and pick the draft length: short (about 80 words), medium (about 180, the default) or long (about 300). The house rules shape style and wording only: they cannot override the fixed rules or a staff member's own instruction, and everyone who can use Suggest reply can read them. Customers excluded from AI, test-data rules and the rule that internal articles are never quoted or linked always apply. When our reply is already the latest message on the ticket, the button shows a short note and, without an instruction, writes a short follow-up (about 60 words) instead of repeating the answer; with an instruction it does what the instruction says, and the draft length above applies. Drafts never state a cause nobody confirmed. The AI never sends anything; it only writes a draft.", image: null },
       { text: `Which projects count: admins choose the projects Team Performance scores for each quarter (Settings → Projects that count). Tickets count when their customer has at least one counted project. With no list for a quarter, every project counts. A change after the quarter starts needs a reason and shows on the Exceptions page, and a project added mid-quarter counts from the next quarter. ${PAGES_FOLLOW_SCOPE_TEXT}`, image: null },
       { text: "Count a ticket as Met (December 2026 trial only): on the SLA page an admin can open Count as Met on a late or missed ticket, write a reason of at least 10 characters and save. The ticket then counts as Met, and the row shows the reason. Remove undoes it. Every override is listed on the Exceptions page. Escalation and the Desk are not affected.", image: null },
+      { text: "SLA deadlines (Settings › SLA deadlines): set how many days each severity (Critical, High, Normal, Low) gets for the first reply and for closing a Desk ticket. Days are Manila calendar days, weekends and holidays count, and 0 means the same day. Change a number, click Save changes and confirm; Save stays off until something differs. A change applies only to tickets created after you save it: earlier tickets keep the days they started with, so past results and finished quarters don't change. The change history under the numbers shows who changed what and when.", image: null },
     ],
   },
   {
@@ -194,6 +192,12 @@ export const GUIDE: readonly GuideWalkthrough[] = [
     ],
   },
 ];
+}
+
+/** The Guide with no SLA numbers (checks, and any page that has no limits). The Guide page uses guideFor(limits). */
+export const GUIDE: readonly GuideWalkthrough[] = buildGuide(null);
+/** The Guide with the SLA days in force today (task 638). */
+export const guideFor = (limits: SlaLimits | null): readonly GuideWalkthrough[] => buildGuide(limits);
 
 /** An image key: lowercase words joined by "-", then "." and a step slug, e.g. "overview.score". */
 export const IMAGE_KEY_RE = /^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$/;
