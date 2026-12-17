@@ -5,6 +5,7 @@ import { addProjectMember } from "@/lib/programme/phase-membership";
 import { buildTicketAssigneeSync } from "@/lib/tickets/assignee-sync";
 import { notifyCustomerTicketCreated } from "@/lib/desk/customer-view-access";
 import { touchProject } from "@/lib/projects/touch-project";
+import { localizeDeskInlineImages } from "@/lib/desk/localize-inline-images";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_SEVERITY = ["Show stopper", "Critical", "Major", "Minor", "None"] as const;
@@ -63,12 +64,19 @@ export async function POST(
     ? await buildTicketAssigneeSync(supabase, body.assignees)
     : { assignees: [], assignee_id: null, assignee_name: body.assignee_name?.trim() || null, assignee_email: body.assignee_email?.trim() || null };
 
+  // Task 664 — Desk inline images (e.g. "File a Ticket from message") get copied into the ticket's own image storage,
+  // so people without Desk access (Developers) can see them. Never fails the create.
+  const [localDescription, localNotes] = await Promise.all([
+    localizeDeskInlineImages(supabase, body.description?.trim() || null, project.id),
+    localizeDeskInlineImages(supabase, body.notes?.trim() || null, project.id),
+  ]);
+
   const { data, error } = await supabase
     .from("tickets")
     .insert({
       project_id: project.id,
       title: body.title.trim(),
-      description: body.description?.trim() || null,
+      description: localDescription.html,
       status: body.status || "open",
       severity: body.severity || null,
       assignees: sync.assignees.length > 0 ? sync.assignees : null,
@@ -77,7 +85,7 @@ export async function POST(
       assignee_email: sync.assignee_email,
       due_date: body.due_date || null,
       due_time: body.due_time || null,
-      notes: body.notes?.trim() || null,
+      notes: localNotes.html,
       // Task 363 — set when this ticket was filed from a Desk ticket thread message (the "File a
       // Ticket" flow). The FK constraint (migration 137, retargeted at `inbox` by migration 147)
       // rejects a bad/nonexistent ticket id.
