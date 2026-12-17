@@ -1,6 +1,7 @@
 // Task 629 — pure context selection for Desk "Suggest reply": which KB articles and earlier staff replies go into the prompt, how the thread is trimmed,
 // the budgets, and the prompt text. No I/O here (the server half is suggest-reply.ts), so _docs/task/629-desk-suggest-reply-ai.check.ts can run it.
 // Budgets are characters (about 4 per token): the input stays near 20k chars (~5k tokens), the output is capped at MAX_OUTPUT_TOKENS.
+import { stripTags } from "../text/strip-tags";
 import { htmlToText } from "./triage";
 import { greetingName } from "./contact-name";
 
@@ -29,7 +30,7 @@ function clipEscaped(text: string, maxRaw: number, maxEscaped: number): string {
 /** Lowercased distinct word stems (length >= 3, no stop words, trailing s/es/ing/ed trimmed) of a text. */
 export function keywords(text: string): Set<string> {
   const out = new Set<string>();
-  for (const w of text.toLowerCase().replace(/<[^>]*>/g, " ").split(/[^a-z0-9]+/)) {
+  for (const w of stripTags(text.toLowerCase(), " ", true).split(/[^a-z0-9]+/)) {
     if (w.length < 3 || STOP.has(w)) continue;
     out.add(w.length > 5 ? w.replace(/(ing|ed|es|s)$/, "") : w.replace(/s$/, ""));
   }
