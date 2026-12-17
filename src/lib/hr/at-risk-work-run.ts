@@ -65,7 +65,7 @@ export async function loadAtRiskWork(today: string): Promise<LeaveHit[]> {
     .from("hr_leave_work_alerts")
     .select("leave_request_id, item_kind, item_id, alert_kind")
     .in("leave_request_id", hits.map((h) => h.leave.id));
-  if (sentErr) throw sentErr; // PGRST205 = migration 240 not applied → the route logs it and still sends "Out today"
+  if (sentErr) throw sentErr; // PGRST205 = migration 258 (formerly 240) not applied → the route logs it and still sends "Out today"
   return withoutSent(hits, new Set((sentRows ?? []).map((r) => alertKey(r.leave_request_id, r.item_kind, r.item_id, r.alert_kind))));
 }
 

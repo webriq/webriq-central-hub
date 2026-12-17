@@ -1,6 +1,8 @@
 # 661 — Daily alert: open work assigned to people on leave
 
 **Type:** feature · **Priority:** HIGH · **Migration:** `240_hr_leave_work_alerts.sql` (written, not applied) · **Date:** 2026-12-10
+
+> **Renumbered 2026-12-17:** the migration is now `258_hr_leave_work_alerts.sql` (rollback `supabase/rollbacks/258_hr_leave_work_alerts_down.sql`). It shared 240 with `240_escalation_email_recipients.sql`, which stopped `supabase db push`. "Migration 240" below means this file.
 **Recommended Tier:** balanced
 **Status:** Planned — awaiting review
 
