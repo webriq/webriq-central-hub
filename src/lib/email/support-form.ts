@@ -23,6 +23,7 @@
 // null for anything else (a spoofed no-reply@webriq.me with no form body, a future template
 // change, etc.), which the poll route treats as "ingest with the raw envelope + a warning".
 
+import { stripTags } from "../text/strip-tags";
 import type { ParsedInboundEmail } from "./inbound";
 
 export type SupportFormSubmission = {
@@ -38,22 +39,21 @@ export type SupportFormSubmission = {
 // Present in every form email; its absence means this isn't a form submission.
 const FORM_MARKER = /details of form submission/i;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const NAME_LABEL = /^\s*full\s*name\s*:\s*(.*)$/i;
-const EMAIL_LABEL = /^\s*e-?mail\s*:\s*(.*)$/i;
-const COMPANY_LABEL = /^\s*company\s*:\s*(.*)$/i;
-const CATEGORY_LABEL = /^\s*category\s*:\s*(.*)$/i;
-const SUBJECT_LABEL = /^\s*subject\s*:\s*(.*)$/i;
+// Task 636: the label patterns used to end in `\s*(.*)$` and the address pattern was /^[^\s@]+@[^\s@]+\.[^\s@]+$/. Both backtracked quadratically on odd
+// input (a long run of spaces, or of dots, followed by a failure). The label patterns now match only up to the colon and labelValue() reads the rest; isEmail()
+// states the address rule directly. Results are the same as before (the 636 check compares them with the old regexes).
+const NAME_LABEL = /^\s*full\s*name\s*:/i;
+const EMAIL_LABEL = /^\s*e-?mail\s*:/i;
+const COMPANY_LABEL = /^\s*company\s*:/i;
+const CATEGORY_LABEL = /^\s*category\s*:/i;
+const SUBJECT_LABEL = /^\s*subject\s*:/i;
 const CONCERN_LABEL = /^\s*concern\s*:/i;
 const ATTACHMENT_LABEL = /^\s*attachment\s*:/i;
 
 // The body arrives as HTML (a banner image + the field list). Collapse it to text: turn block
 // boundaries into newlines, drop remaining tags, decode the handful of entities that show up.
 function htmlToText(html: string): string {
-  return html
-    .replace(/<\s*(?:br|\/p|\/div|\/tr|\/li|\/h[1-6])\s*\/?\s*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
+  return stripTags(blockTagsToNewlines(html), "")
     .replace(/&nbsp;/gi, " ")
     .replace(/&#0?39;|&apos;/gi, "'")
     .replace(/&quot;/gi, '"')
@@ -62,13 +62,64 @@ function htmlToText(html: string): string {
     .replace(/&amp;/gi, "&");
 }
 
+// What /^\s*label\s*:\s*(.*)$/ captured: null when the line does not start with the label; otherwise the text after the colon without its leading
+// whitespace. `.` never matches a line break (\n, \r, U+2028, U+2029), so a rest that still contains one is no match (the leading whitespace run
+// is taken first, as `\s*` did; every line break is whitespace, so none can be left in front of the first character).
+function labelValue(line: string, label: RegExp): string | null {
+  const m = label.exec(line);
+  if (!m) return null;
+  const rest = line.slice(m[0].length).trimStart();
+  return /[\n\r\u2028\u2029]/.test(rest) ? null : rest;
+}
+
+// Same as /^[^\s@]+@[^\s@]+\.[^\s@]+$/: no whitespace, exactly one "@" with something before it, and in the domain a "." with a character on each side.
+function isEmail(s: string): boolean {
+  if (/\s/.test(s)) return false;
+  const at = s.indexOf("@");
+  if (at < 1 || s.lastIndexOf("@") !== at) return false;
+  const domain = s.slice(at + 1);
+  const dot = domain.indexOf(".", 1);
+  return dot !== -1 && dot <= domain.length - 2;
+}
+
+const isSpace = (c: string) => /\s/.test(c);
+
+// Task 636: does what .replace(/<\s*(?:br|\/p|\/div|\/tr|\/li|\/h[1-6])\s*\/?\s*>/gi, "\n") did, in one pass. The regex backtracked through a long run
+// of spaces ("<br" + 80,000 spaces took seconds); here each run of spaces is read once. Tag names are matched case-insensitively.
+const BLOCK_TAG_NAMES = ["br", "/p", "/div", "/tr", "/li"];
+function blockTagEnd(s: string, lt: number): number {
+  let i = lt + 1;
+  while (i < s.length && isSpace(s[i])) i++;
+  let nameEnd = -1;
+  for (const n of BLOCK_TAG_NAMES) if (s.slice(i, i + n.length).toLowerCase() === n) { nameEnd = i + n.length; break; }
+  if (nameEnd === -1 && s[i] === "/" && (s[i + 1] === "h" || s[i + 1] === "H") && s[i + 2] >= "1" && s[i + 2] <= "6") nameEnd = i + 3;
+  if (nameEnd === -1) return -1;
+  i = nameEnd;
+  while (i < s.length && isSpace(s[i])) i++;
+  if (s[i] === "/") i++;
+  while (i < s.length && isSpace(s[i])) i++;
+  return s[i] === ">" ? i + 1 : -1;
+}
+function blockTagsToNewlines(s: string): string {
+  let out = "";
+  let copied = 0;
+  for (let i = s.indexOf("<"); i !== -1; i = s.indexOf("<", i + 1)) {
+    const end = blockTagEnd(s, i);
+    if (end === -1) continue;
+    out += s.slice(copied, i) + "\n";
+    copied = end;
+    i = end - 1; // the loop adds 1
+  }
+  return copied === 0 ? s : out + s.slice(copied);
+}
+
 // Value on the label line; if that's empty (a template that wraps the value to the next line),
 // fall through to the next non-blank line.
 function fieldValue(lines: string[], label: RegExp): string | null {
   for (let i = 0; i < lines.length; i++) {
-    const m = lines[i].match(label);
-    if (!m) continue;
-    if (m[1].trim()) return m[1].trim();
+    const value = labelValue(lines[i], label);
+    if (value === null) continue;
+    if (value.trim()) return value.trim();
     for (let j = i + 1; j < lines.length; j++) {
       if (lines[j].trim()) return lines[j].trim();
     }
@@ -91,6 +142,13 @@ function concernValue(lines: string[]): string {
   return collected.join("\n").trim();
 }
 
+// Same as .replace(/[)>\].,;'"]+$/, ""): the regex re-scanned a long run of closing marks from every start. One walk back from the end.
+function trimTrailingPunctuation(s: string): string {
+  let end = s.length;
+  while (end > 0 && ")>].,;'\"".includes(s[end - 1])) end--;
+  return s.slice(0, end);
+}
+
 function attachmentUrl(text: string, html: string | null): string | null {
   // Prefer the anchor href — the mail client routinely wraps/truncates the visible URL text
   // (e.g. "https://…/1788…"), so the text match is only a fallback for plain-text bodies.
@@ -99,7 +157,7 @@ function attachmentUrl(text: string, html: string | null): string | null {
     if (nearLabel) return nearLabel[1];
   }
   const inText = text.match(/attachment\s*:\s*(https?:\/\/\S+)/i);
-  if (inText) return inText[1].replace(/[)>\].,;'"]+$/, "");
+  if (inText) return trimTrailingPunctuation(inText[1]);
   return null;
 }
 
@@ -112,7 +170,7 @@ export function parseSupportFormEmail(
   const lines = raw.split(/\r?\n/).map((l) => l.trim());
 
   const rawEmail = fieldValue(lines, EMAIL_LABEL);
-  const requesterEmail = rawEmail && EMAIL_RE.test(rawEmail) ? rawEmail.toLowerCase() : null;
+  const requesterEmail = rawEmail && isEmail(rawEmail) ? rawEmail.toLowerCase() : null;
   // Without a usable submitter address the whole point of parsing is lost — let the caller
   // fall back to the raw envelope.
   if (!requesterEmail) return null;

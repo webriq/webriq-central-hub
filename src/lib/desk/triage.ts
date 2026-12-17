@@ -3,6 +3,7 @@
 // value plus a short quote from the email as evidence. Everything fails open: when in doubt the email is a normal ticket, exactly as before 596.
 // Task 618 adds a fourth, display only: does the ticket need more information from the client before work can start (needs_info).
 import { z } from "zod";
+import { stripTags } from "../text/strip-tags";
 import type { TicketKind } from "./ticket-kind";
 
 export const TRIAGE_MODES = ["off", "dry_run", "live"] as const;
@@ -213,20 +214,6 @@ function dropComments(s: string): string {
     if (j === -1) break;
     out += s.slice(copied, i) + " ";
     copied = j + 3;
-  }
-  return out + s.slice(copied);
-}
-/** Replaces each "<" up to the next ">" (at least one character between) with a space; a "<" with no ">" after it stays. */
-function stripTags(s: string): string {
-  let out = "";
-  let copied = 0;
-  for (let i = s.indexOf("<"); i !== -1; ) {
-    const j = s.indexOf(">", i + 1);
-    if (j === -1) break;
-    if (j === i + 1) { i = s.indexOf("<", i + 1); continue; } // "<>" is not a tag
-    out += s.slice(copied, i) + " ";
-    copied = j + 1;
-    i = s.indexOf("<", copied);
   }
   return out + s.slice(copied);
 }
