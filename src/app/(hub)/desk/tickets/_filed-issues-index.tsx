@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ListFilterBar } from "@/components/list-filters/list-filter-bar";
+import { ExportMenu } from "@/components/list-export/export-menu";
 import { useListFilters } from "@/components/list-filters/use-list-filters";
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Bug, Search, X, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -211,6 +212,8 @@ export default function FiledIssuesIndex({
             />
 
             <ListFilterBar filters={filters} members={members} currentUserId={currentUserId} onClear={resetSearchInput} />
+
+            <ExportMenu kind="tickets" />
 
             <div className="flex-1 min-w-0" />
 
