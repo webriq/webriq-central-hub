@@ -11,6 +11,7 @@ import { parseDateChange } from "@/lib/scorecard/deadline";
 import { applyDueDate, loadCommittedDate } from "@/lib/scorecard/set-due-date";
 import { FOR_CLIENT_APPROVAL, parseAcceptance } from "@/lib/scorecard/acceptance";
 import { applyStatus } from "@/lib/scorecard/acceptance-rpc";
+import { localizeDeskInlineImages } from "@/lib/desk/localize-inline-images";
 
 const VALID_STATUS = ["open", "in_progress", "ready_for_qa", "testing_completed", "for_client_approval", "ready_to_merge", "post_live_qa", "closed"] as const;
 const VALID_SEVERITY = ["Show stopper", "Critical", "Major", "Minor", "None"] as const;
@@ -74,9 +75,14 @@ export async function PATCH(
 
   if (perm.canEditDetails) {
     if (typeof body.title === "string") patch.title = body.title.trim();
-    if ("description" in body) patch.description = body.description?.trim?.() || null;
+    // Task 664 — copies any Desk inline images into the ticket's own image storage (Developers can't load Desk's).
+    if ("description" in body) {
+      patch.description = (await localizeDeskInlineImages(supabase, body.description?.trim?.() || null, existingTicket.project_id)).html;
+    }
     if ("due_time" in body) patch.due_time = body.due_time || null;
-    if ("notes" in body) patch.notes = body.notes?.trim?.() || null;
+    if ("notes" in body) {
+      patch.notes = (await localizeDeskInlineImages(supabase, body.notes?.trim?.() || null, existingTicket.project_id)).html;
+    }
     if ("flag" in body) patch.flag = body.flag?.trim?.() || null;
     if ("severity" in body) {
       if (body.severity !== null && !(VALID_SEVERITY as readonly string[]).includes(body.severity)) {
