@@ -68,6 +68,13 @@
   --color-auth-late: var(--auth-late);
   --color-auth-late-bg: var(--auth-late-bg);
 
+  /* ─── WebriQ Helpdesk (task 666) — DESIGN.md v2.0 surface/text tokens for the client pages, light only ── */
+  --color-helpdesk-bg: #F4F6FB;
+  --color-helpdesk-ink: #0B1533;
+  --color-helpdesk-text: #3A4565;
+  --color-helpdesk-muted: #5F6A88;
+  --color-helpdesk-line: #E2E7F2;
+
   /* ─── Animation durations ───────────────────────────────────────────────── */
   --animate-aurora-1: aurora-drift-1 22s ease-in-out infinite;
   --animate-aurora-2: aurora-drift-2 28s ease-in-out infinite;
@@ -316,4 +323,26 @@
   select {
     font-size: 16px;
   }
+}
+
+/* ─── WebriQ Helpdesk (task 666) ─────────────────────────────────────────────
+   The Helpdesk is always light, but <html> carries `dark` for the Hub. Shared auth components (PasswordInput, OtpInput,
+   AuthErrorBanner) read these tokens, so the Helpdesk roots re-declare them with the Helpdesk palette. */
+.helpdesk-light {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #0B1533;
+  --card: #ffffff;
+  --card-foreground: #0B1533;
+  --popover: #ffffff;
+  --popover-foreground: #0B1533;
+  --muted: #F4F6FB;
+  --muted-foreground: #5F6A88;
+  --accent: #F4F6FB;
+  --accent-foreground: #0B1533;
+  --border: #E2E7F2;
+  --input: #D5DCEA;
+  --ring: #3358F4;
+  --auth-late: #C0392B;
+  --auth-late-bg: #FDE8E6;
 }

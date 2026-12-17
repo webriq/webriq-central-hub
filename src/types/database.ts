@@ -980,7 +980,7 @@ export interface Database {
         };
         Relationships: [];
       };
-      // Task 661 (migration 240): (leave, task/ticket) pairs the "Work to reassign" alert already reported.
+      // Task 661 (migration 258, formerly 240): (leave, task/ticket) pairs the "Work to reassign" alert already reported.
       hr_leave_work_alerts: {
         Row: {
           leave_request_id: string;
@@ -1833,6 +1833,13 @@ export interface Database {
           source_meta: Record<string, unknown>;
           display_id: string | null;
           source_inbox_id: string | null;
+          // Task 666 — WebriQ Helpdesk (migration 259, WRITTEN, NOT APPLIED: absent until applied).
+          client_visible?: boolean;
+          request_type?: "support" | "development" | "change" | null;
+          origin?: "hub" | "helpdesk" | "inbox" | null;
+          client_review?: "approved" | "changes" | null;
+          client_review_at?: string | null;
+          client_activity_at?: string | null;
           // Task 589 — generated sort ranks (migration 242); absent until it is applied.
           severity_rank?: number | null;
           status_rank?: number | null;
@@ -1862,6 +1869,13 @@ export interface Database {
           source_meta?: Record<string, unknown>;
           display_id?: string | null;
           source_inbox_id?: string | null;
+          // Task 666 — WebriQ Helpdesk (migration 259, WRITTEN, NOT APPLIED: absent until applied).
+          client_visible?: boolean;
+          request_type?: "support" | "development" | "change" | null;
+          origin?: "hub" | "helpdesk" | "inbox" | null;
+          client_review?: "approved" | "changes" | null;
+          client_review_at?: string | null;
+          client_activity_at?: string | null;
           severity_rank?: never; // migration 242 (task 589): generated
           status_rank?: never;
         };
@@ -1889,6 +1903,13 @@ export interface Database {
           source_meta?: Record<string, unknown>;
           display_id?: string | null;
           source_inbox_id?: string | null;
+          // Task 666 — WebriQ Helpdesk (migration 259, WRITTEN, NOT APPLIED: absent until applied).
+          client_visible?: boolean;
+          request_type?: "support" | "development" | "change" | null;
+          origin?: "hub" | "helpdesk" | "inbox" | null;
+          client_review?: "approved" | "changes" | null;
+          client_review_at?: string | null;
+          client_activity_at?: string | null;
           severity_rank?: never; // migration 242 (task 589): generated
           status_rank?: never;
         };
@@ -2426,6 +2447,7 @@ export interface Database {
           created_at: string;
           updated_at: string;
           source_meta: Record<string, unknown>;
+          visibility?: "internal" | "client"; // Task 666 (migration 259)
         };
         Insert: {
           id?: string;
@@ -2438,6 +2460,7 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
           source_meta?: Record<string, unknown>;
+          visibility?: "internal" | "client"; // Task 666 (migration 259)
         };
         Update: {
           id?: string;
@@ -2449,6 +2472,7 @@ export interface Database {
           external_id?: string | null;
           updated_at?: string;
           source_meta?: Record<string, unknown>;
+          visibility?: "internal" | "client"; // Task 666 (migration 259)
         };
         Relationships: [
           {
@@ -5030,6 +5054,37 @@ export interface Database {
         };
         Relationships: [];
       };
+      // Task 666 (migration 259): WebriQ Helpdesk. WRITTEN, NOT APPLIED: code degrades on 42P01 / PGRST205.
+      helpdesk_users: {
+        Row: { user_id: string; customer_id: string; email: string; added_by: string | null; added_at: string; joined_at: string | null; removed_at: string | null; removed_by: string | null; email_updates: boolean };
+        Insert: { user_id: string; customer_id: string; email: string; added_by?: string | null; added_at?: string; joined_at?: string | null; removed_at?: string | null; removed_by?: string | null; email_updates?: boolean };
+        Update: { user_id?: string; customer_id?: string; email?: string; added_by?: string | null; added_at?: string; joined_at?: string | null; removed_at?: string | null; removed_by?: string | null; email_updates?: boolean };
+        Relationships: [];
+      };
+      helpdesk_tags: {
+        Row: { id: string; customer_id: string; name: string; created_by: string | null; created_at: string };
+        Insert: { id?: string; customer_id: string; name: string; created_by?: string | null; created_at?: string };
+        Update: { id?: string; customer_id?: string; name?: string; created_by?: string | null; created_at?: string };
+        Relationships: [];
+      };
+      ticket_tags: {
+        Row: { ticket_id: string; tag_id: string; created_by: string | null; created_at: string };
+        Insert: { ticket_id: string; tag_id: string; created_by?: string | null; created_at?: string };
+        Update: { ticket_id?: string; tag_id?: string; created_by?: string | null; created_at?: string };
+        Relationships: [];
+      };
+      ticket_links: {
+        Row: { id: string; ticket_id: string; comment_id: string | null; url: string; label: string | null; created_by: string | null; created_at: string };
+        Insert: { id?: string; ticket_id: string; comment_id?: string | null; url: string; label?: string | null; created_by?: string | null; created_at?: string };
+        Update: { id?: string; ticket_id?: string; comment_id?: string | null; url?: string; label?: string | null; created_by?: string | null; created_at?: string };
+        Relationships: [];
+      };
+      helpdesk_reads: {
+        Row: { user_id: string; ticket_id: string; seen_at: string };
+        Insert: { user_id: string; ticket_id: string; seen_at?: string };
+        Update: { user_id?: string; ticket_id?: string; seen_at?: string };
+        Relationships: [];
+      };
       // Task 631 (migration 256): Settings › AI reply singleton. WRITTEN, NOT APPLIED: code degrades on 42P01.
       desk_reply_settings: {
         Row: { id: boolean; enabled: boolean; house_rules: string; use_kb: boolean; use_past_replies: boolean; past_reply_days: number; draft_length: "short" | "medium" | "long"; updated_by: string | null; updated_at: string };
@@ -5552,6 +5607,21 @@ export interface Database {
     };
     Views: Record<string, never>;
     Functions: {
+      // Task 666 — migration 259 (WebriQ Helpdesk client RPCs). WRITTEN, NOT APPLIED: callers degrade on 42883 / PGRST202.
+      helpdesk_rls_applied: { Args: Record<string, never>; Returns: boolean };
+      helpdesk_my_projects: { Args: Record<string, never>; Returns: { id: string; name: string; status: string }[] };
+      helpdesk_create_request: {
+        Args: { p_project_id: string; p_title: string; p_details: string; p_request_type: string; p_urgent: boolean; p_tag_ids: string[] | null; p_links: Json | null };
+        Returns: string;
+      };
+      helpdesk_add_comment: { Args: { p_ticket_id: string; p_body: string; p_links: Json | null }; Returns: string };
+      helpdesk_reopen: { Args: { p_ticket_id: string; p_reason: string }; Returns: undefined };
+      helpdesk_review: { Args: { p_ticket_id: string; p_outcome: string; p_note: string | null }; Returns: undefined };
+      helpdesk_create_tag: { Args: { p_name: string }; Returns: string };
+      helpdesk_set_tags: { Args: { p_ticket_id: string; p_tag_ids: string[] }; Returns: undefined };
+      helpdesk_mark_seen: { Args: { p_ticket_id: string }; Returns: undefined };
+      helpdesk_set_email_updates: { Args: { p_on: boolean }; Returns: undefined };
+      helpdesk_my_contacts: { Args: Record<string, never>; Returns: { project_id: string; project_name: string; contact_name: string | null; contact_email: string }[] };
       // Task 512 — migration 219.
       set_due_date: {
         Args: { p_entity_type: string; p_entity_id: string; p_due_date: string | null; p_reason?: string | null; p_note?: string | null; p_linked_task_id?: string | null; p_require_reason?: boolean };
