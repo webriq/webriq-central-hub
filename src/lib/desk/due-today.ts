@@ -12,7 +12,7 @@ export const RECIPIENT_KINDS = ["admins", "all_pm"] as const;
 export type RecipientKind = (typeof RECIPIENT_KINDS)[number];
 export const RECIPIENT_LABEL: Record<RecipientKind, string> = { admins: "All admins", all_pm: "All PMs" };
 export const MAX_NAMED = 50;
-export const RUN_TIME_TEXT = "08:00 Manila, every day";
+export const RUN_TIME_TEXT = "06:00 Manila, every day";
 
 export type DueTodaySettings = { enabled: boolean; recipientRoles: RecipientKind[]; recipientProfileIds: string[]; lastRunAt: string | null };
 export const DEFAULT_SETTINGS: DueTodaySettings = { enabled: false, recipientRoles: [], recipientProfileIds: [], lastRunAt: null };
