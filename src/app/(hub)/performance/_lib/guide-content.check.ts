@@ -10,6 +10,14 @@ import { DESK_TICKET_STEPS, GUIDE, IMAGE_KEY_RE, PAGES_FOLLOW_SCOPE_TEXT, guideI
 
 let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", name); };
+// Task 639: find a step by a phrase it starts with or contains, never by position, so adding a step
+// elsewhere in a walkthrough can't break the check. Fails with a clear message on zero or several matches.
+const walk = (id: string) => { const x = GUIDE.find((g) => g.id === id); assert.ok(x, `walkthrough "${id}" is missing`); return x!; };
+const stepWith = (id: string, phrase: string, atStart = false): string => {
+  const hits = walk(id).steps.filter((s) => (atStart ? s.text.startsWith(phrase) : s.text.includes(phrase)));
+  assert.equal(hits.length, 1, `walkthrough "${id}": expected exactly one step ${atStart ? "starting with" : "containing"} "${phrase}", found ${hits.length}`);
+  return hits[0].text;
+};
 const w = (o: Partial<GuideWalkthrough> = {}): GuideWalkthrough => ({ id: "a", title: "A", steps: [{ text: "x", image: "a.one" }], ...o });
 
 ok("the shipped content is valid", () => { assert.deepEqual(guideProblems(GUIDE), []); });
@@ -59,8 +67,8 @@ ok("task 611: SLA (and On-time when it counts tickets) leaves out non-tickets", 
 });
 ok("task 611: checklists add the daily digest check and the weekly Filtered look", () => {
   const steps = GUIDE.find((x) => x.id === "checklists")!.steps;
-  assert.ok(steps[0].text.includes("08:00 AI triage digest"));
-  assert.ok(steps[2].text.includes("Filtered view"));
+  assert.ok(stepWith("checklists", "Every day (PMs", true).includes("08:00 AI triage digest"));
+  assert.ok(stepWith("checklists", "Every week:", true).includes("Filtered view"));
   assert.ok(steps.every((s) => s.image === null));
 });
 ok("task 588: the score walkthrough sits right after the overview, text only", () => {
@@ -69,11 +77,22 @@ ok("task 588: the score walkthrough sits right after the overview, text only", (
   assert.equal(GUIDE[i + 1].title, "How the score is calculated");
   assert.ok(GUIDE[i + 1].steps.every((s) => s.image === null));
 });
+ok("task 588: the score walkthrough keeps its order: total, each measure in MEASURES order, periods, escalation", () => {
+  const expected = [
+    "The six measures' points are added",
+    ...MEASURES.map((m) => `${m.label} · `),
+    "If a measure has nothing to count",
+    "Escalation levels don't change the score.",
+  ];
+  const steps = walk("score").steps;
+  assert.equal(steps.length, expected.length, "score walkthrough step count");
+  expected.forEach((phrase, i) => assert.ok(steps[i].text.startsWith(phrase), `score step ${i + 1} should start with "${phrase}", starts with "${steps[i].text.slice(0, 40)}"`));
+});
 ok("task 588: one step per measure, with its weight, target and how the points work", () => {
   const steps = GUIDE.find((x) => x.id === "score")!.steps;
   assert.equal(steps.length, 1 + MEASURES.length + 2);
-  MEASURES.forEach((m, k) => {
-    const t = steps[1 + k].text;
+  MEASURES.forEach((m) => {
+    const t = stepWith("score", `${m.label} · `, true);
     assert.ok(t.startsWith(m.label), m.key);
     assert.ok(t.includes(`${m.weight} points`), m.key);
     assert.ok(t.toLowerCase().includes(MEASURE_TARGET_TEXT[m.key].toLowerCase()), m.key);
@@ -84,11 +103,10 @@ ok("task 588: one step per measure, with its weight, target and how the points w
   assert.equal(MEASURES.reduce((s, m) => s + m.weight, 0), 100);
 });
 ok("task 588: the total, periods and escalation steps name the constants", () => {
-  const steps = GUIDE.find((x) => x.id === "score")!.steps;
-  const total = steps[0].text;
+  const total = stepWith("score", "The six measures' points are added", true);
   for (const n of [TARGET_SCORE, WATCH_SCORE, MINIMUM_SCORE]) assert.ok(total.includes(String(n)), String(n));
-  assert.ok(steps[steps.length - 2].text.includes(`${PROVISIONAL_BUSINESS_DAYS} business days`));
-  const esc = steps[steps.length - 1].text;
+  assert.ok(stepWith("score", "If a measure has nothing to count", true).includes(`${PROVISIONAL_BUSINESS_DAYS} business days`));
+  const esc = stepWith("score", "Escalation levels don't change the score.", true);
   for (const r of ESCALATION_RULES) assert.ok(esc.includes(r.guide), r.level);
   assert.ok(esc.includes("2 business days") && esc.includes("1 business day") && esc.includes("2 hours"));
   assert.ok(esc.includes("alerted once"));
@@ -96,7 +114,7 @@ ok("task 588: the total, periods and escalation steps name the constants", () =>
   assert.ok(total.includes(`every ${SCORECARD_CACHE_SECONDS / 60} minutes`) && total.includes("daily snapshot"));
 });
 ok("task 588: the escalation walkthrough no longer restates the level rules", () => {
-  const t = GUIDE.find((x) => x.id === "escalation")!.steps[0].text;
+  const t = stepWith("escalation", "You're told in the bell", true);
   assert.ok(t.includes("How the score is calculated"));
   assert.equal(/business days?|2 hours/.test(t), false);
 });
@@ -129,10 +147,10 @@ ok("alt text names the walkthrough and step, and is capped", () => {
 ok("task 612: pages show counted projects only; alerts and chips still cover every project", () => {
   const all = GUIDE.flatMap((w) => w.steps.map((s) => s.text)).join(" ");
   assert.equal(all.includes("Escalation alerts are not affected"), false);
-  const settings = GUIDE.find((x) => x.id === "settings")!.steps[1].text;
+  const settings = stepWith("settings", "Which projects count:", true);
   assert.ok(settings.includes(PAGES_FOLLOW_SCOPE_TEXT));
   assert.ok(PAGES_FOLLOW_SCOPE_TEXT.includes("risk chips") && PAGES_FOLLOW_SCOPE_TEXT.includes("every project"));
-  const esc = GUIDE.find((x) => x.id === "escalations-page")!.steps[0].text;
+  const esc = stepWith("escalations-page", "Team Performance › Escalations lists the escalated items that count", true);
   assert.ok(esc.includes("tasks on counted projects") && esc.includes("no customer") && esc.includes("projects that don't count"));
 });
 console.log(`${n} ok`);
