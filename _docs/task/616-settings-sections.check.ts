@@ -7,12 +7,12 @@ let n = 0;
 const ok = (name: string, fn: () => void) => { fn(); n++; console.log("PASS", name); };
 
 ok("order and keys", () => {
-  assert.deepEqual(SETTINGS_SECTIONS.map((s) => s.key), ["test-data", "permissions", "escalation", "projects", "desk-triage", "ticket-check", "sla-deadlines", "ai-reply", "stackshift"]);
+  assert.deepEqual(SETTINGS_SECTIONS.map((s) => s.key), ["test-data", "permissions", "escalation", "projects", "desk-triage", "ticket-check", "desk-reminder", "sla-deadlines", "ai-reply", "stackshift"]);
   for (const s of SETTINGS_SECTIONS) assert.ok(SECTION_DESCRIPTION[s.key], s.key);
   assert.equal(sectionHref("projects"), "/settings?section=projects");
 });
 ok("admins see every section; a non-admin Test User sees Test data only", () => {
-  assert.equal(visibleSections(true).length, 9);
+  assert.equal(visibleSections(true).length, 10);
   assert.deepEqual(visibleSections(false).map((s) => s.key), ["test-data"]);
 });
 ok("resolveSection: requested, missing, unknown, array, and admin-only for a non-admin", () => {
@@ -21,13 +21,13 @@ ok("resolveSection: requested, missing, unknown, array, and admin-only for a non
   assert.equal(resolveSection("", true), "test-data");
   assert.equal(resolveSection("nope", true), "test-data", "unknown: the first");
   assert.equal(resolveSection(["desk-triage", "escalation"], true), "desk-triage", "repeated param: the first");
-  for (const k of ["permissions", "escalation", "projects", "desk-triage", "ticket-check", "sla-deadlines", "ai-reply", "stackshift"]) assert.equal(resolveSection(k, false), "test-data", `non-admin asking for ${k}`);
+  for (const k of ["permissions", "escalation", "projects", "desk-triage", "ticket-check", "desk-reminder", "sla-deadlines", "ai-reply", "stackshift"]) assert.equal(resolveSection(k, false), "test-data", `non-admin asking for ${k}`);
   assert.equal(resolveSection("test-data", false), "test-data");
 });
 ok("page: only the active section's loader runs, and admin sections are guarded twice", () => {
   const page = readFileSync("src/app/(hub)/settings/page.tsx", "utf8");
   const main = page.slice(page.indexOf("export default async function SettingsPage"), page.indexOf("async function ActiveSection"));
-  for (const fn of ["loadSelections(", "loadRolePermissions(", "loadEscalation(", "loadDeskTriage(", "loadTicketCheck(", "rlsConvertedAreas("]) {
+  for (const fn of ["loadSelections(", "loadRolePermissions(", "loadEscalation(", "loadDeskTriage(", "loadTicketCheck(", "loadDeskDueToday(", "rlsConvertedAreas("]) {
     assert.ok(!main.includes(fn), `${fn} is not called by the page itself`);
     assert.equal(page.split(fn).length - 1, fn === "rlsConvertedAreas(" ? 1 : 2, `${fn} called once (plus its definition)`);
   }

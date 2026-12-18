@@ -193,7 +193,7 @@ async function main() {
     const comp = read("src/app/(hub)/desk/inbox/[inboxId]/_reply-composer.tsx");
     assert.ok(/suggest_reply_off/.test(comp) && /settings_unavailable/.test(comp));
     const guide = read("src/app/(hub)/performance/_lib/guide-content.ts");
-    assert.ok(/AI reply \(Settings › AI reply\)/.test(guide) && /Ticket check, SLA deadlines, AI reply and StackShift tools/.test(guide));
+    assert.ok(/AI reply \(Settings › AI reply\)/.test(guide) && /Ticket check, Desk reminder, SLA deadlines, AI reply and StackShift tools/.test(guide));
   });
   await t("form: dirty is worked out, never stored", () => {
     assert.ok(!rulesDirty("  Be brief.  ", "Be brief.") && rulesDirty("Be brief!", "Be brief.") && rulesDirty("", "x") && !rulesDirty("", ""));

@@ -17,6 +17,10 @@ import { ROLE_PERMISSIONS_MISSING, TABLE_MISSING, rlsConvertedAreas } from "@/li
 import type { Scope } from "@/lib/permissions/catalog";
 import { DeskTriage } from "./_desk-triage";
 import { TicketCheckSettings } from "./_ticket-check";
+import { DeskDueTodaySettings } from "./_desk-due-today";
+import { getInactiveHubUserIds } from "@/lib/users/status";
+import { deskCan } from "@/lib/desk/permissions";
+import { parseSettingsRow as parseDueToday, SETTINGS_COLS as DUE_TODAY_COLS, type DueTodaySettings as DueTodayValue } from "@/lib/desk/due-today";
 import { DeskReplySettings } from "./_desk-reply";
 import { SlaDeadlines, type SlaDeadlinesState } from "./_sla-deadlines";
 import { loadSlaVersions } from "@/lib/scorecard/sla-policies";
@@ -97,6 +101,10 @@ async function ActiveSection({ section, isAdmin, migrated }: { section: SectionK
     case "ticket-check": {
       const check = await loadTicketCheck();
       return <TicketCheckSettings initial={check.settings} people={check.people} migrated={check.migrated} missingText="Needs migration 245 (ticket check)." />;
+    }
+    case "desk-reminder": {
+      const due = await loadDeskDueToday();
+      return <DeskDueTodaySettings initial={due.settings} people={due.people} blocked={due.blocked} migrated={due.migrated} missingText="Needs migration 260 (Desk reminder)." />;
     }
     case "ai-reply": {
       // Task 631 — Settings › AI reply. Session client (migration 256: admins read). Before 256 the controls show the defaults, disabled.
@@ -305,3 +313,33 @@ async function loadTicketCheck(): Promise<{ settings: TicketCheckValue; people: 
     })),
   };
 }
+
+// Task 641 — Desk reminder settings (admins only). Session client: desk_due_today_settings is readable by admins (migration 260 RLS). Before 260 the section shows
+// "Needs migration 260" with every control disabled. People for the Share Picker as in Ticket check (adminClient: id, name, role, avatar only); deactivated staff are
+// marked inactive (never offered), and `blocked` lists people the run skips: deactivated (hub_users.status, as the run reads it) or a role that can't open Desk › Inbox (can(), through loadPermissions);
+// the section says so next to their name.
+async function loadDeskDueToday(): Promise<{ settings: DueTodayValue; people: SharePerson[]; blocked: Record<string, "deactivated" | "no_access">; migrated: boolean }> {
+  const supabase = await createClient();
+  const { data, error } = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: { code: string; message: string } | null }> } } })
+    .from("desk_due_today_settings").select(DUE_TODAY_COLS).maybeSingle();
+  if (error) {
+    if (!["42P01", "42703", "PGRST205", "PGRST204"].includes(error.code)) console.warn("[settings] desk reminder read failed:", error.message);
+    return { settings: parseDueToday(null), people: [], blocked: {}, migrated: false };
+  }
+  const { data: profiles } = await adminClient.from("profiles").select("id, full_name, role, avatar_url").neq("role", "client").order("full_name");
+  const inactive = await getInactiveHubUserIds();
+  const canByRole = new Map<string, boolean>();
+  for (const role of new Set((profiles ?? []).map((p) => p.role))) canByRole.set(role, await deskCan(role, "desk.view_inbox"));
+  return {
+    settings: parseDueToday(data as Record<string, unknown> | null),
+    migrated: true,
+    blocked: Object.fromEntries((profiles ?? []).flatMap((p): [string, "deactivated" | "no_access"][] => inactive.has(p.id) ? [[p.id, "deactivated"]] : canByRole.get(p.role) !== true ? [[p.id, "no_access"]] : [])),
+    people: (profiles ?? []).map((p) => ({
+      id: p.id, name: p.full_name ?? "Unnamed user", role: DUE_TODAY_ROLE[p.role]?.role ?? p.role, roleLabel: DUE_TODAY_ROLE[p.role]?.label ?? p.role, avatarUrl: p.avatar_url, inactive: inactive.has(p.id),
+    })),
+  };
+}
+const DUE_TODAY_ROLE: Record<string, { role: string; label: string }> = {
+  pm: { role: "all_pm", label: "PM" }, developer: { role: "developer", label: "Developer" }, admin: { role: "admins", label: "Admin" },
+  super_admin: { role: "admins", label: "Super Admin" }, hr: { role: "hr", label: "HR" }, marketing: { role: "marketing", label: "Marketing" },
+};
