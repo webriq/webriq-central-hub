@@ -164,6 +164,29 @@ async function main() {
     assert.equal(skipReason({ ...on, lastRunAt: "2026-12-17T16:00:00Z" }, new Date("2026-12-18T00:05:00Z")), "already sent today", "a claim at Manila midnight is today's");
   });
 
+  // Task 643: the job moved to 06:00 Manila = 22:00 UTC the day before. The claim is by Manila calendar day, so nothing in the code changes; prove the edges.
+  await ok("task 643: the 06:00 Manila run (22:00 UTC) is the next Manila day, and still once a day around both midnights", () => {
+    const on: DueTodaySettings = { enabled: true, recipientRoles: [], recipientProfileIds: [], lastRunAt: null };
+    assert.equal(manilaYmd("2026-12-17T21:59:59Z"), "2026-12-18");
+    assert.equal(manilaYmd("2026-12-17T22:00:00Z"), "2026-12-18", "a 22:00 UTC run counts as the next Manila day");
+    assert.equal(manilaYmd("2026-12-17T15:59:59.999Z"), "2026-12-17");
+    assert.equal(manilaYmd("2026-12-17T16:00:00Z"), "2026-12-18");
+    // yesterday's 06:00 run (Dec 16 22:00Z = Dec 17 Manila) never blocks today's (Dec 17 22:00Z = Dec 18 Manila)
+    assert.equal(skipReason({ ...on, lastRunAt: "2026-12-16T22:00:00Z" }, new Date("2026-12-17T22:00:00Z")), null, "the next day's 06:00 run goes ahead");
+    // two runs in one Manila day send once: 21:59:59Z and 22:00:00Z are both Dec 18 Manila
+    assert.equal(skipReason({ ...on, lastRunAt: "2026-12-17T21:59:59Z" }, new Date("2026-12-17T22:00:00Z")), "already sent today");
+    assert.equal(skipReason({ ...on, lastRunAt: "2026-12-17T22:00:00Z" }, new Date("2026-12-17T22:00:30Z")), "already sent today", "a retry 30 s later");
+    assert.equal(skipReason({ ...on, lastRunAt: "2026-12-17T22:00:00Z" }, new Date("2026-12-18T15:59:59.999Z")), "already sent today", "same Manila day up to its last millisecond");
+    assert.equal(skipReason({ ...on, lastRunAt: "2026-12-17T22:00:00Z" }, new Date("2026-12-18T16:00:00Z")), null, "Manila midnight starts a new day");
+    assert.equal(skipReason({ ...on, lastRunAt: "2026-12-17T15:59:59.999Z" }, new Date("2026-12-17T16:00:00Z")), null, "a claim in the last ms of Dec 17 does not block Dec 18");
+    // at 22:00Z Dec 17 it is already Dec 18 in Manila: a ticket due at the end of Dec 18 is "due today" (not yet overdue), one due Dec 17 is overdue
+    const now = "2026-12-17T22:00:00Z";
+    const due18 = groupDue([item(row("t18", { created_at: "2026-12-17T02:00:00Z" }), now)], now);
+    const over = groupDue([item(row("t17", { created_at: "2026-12-15T02:00:00Z" }), now)], now);
+    assert.deepEqual(ids(due18.reply_today), ["t18"], "reply due Dec 18 Manila is due today at 22:00Z Dec 17");
+    assert.deepEqual(ids(over.overdue), ["t17"], "reply due Dec 16 is overdue");
+  });
+
   // ── who gets it ──
   await ok("recipients: admins, PMs and named people; never clients, inactive staff or roles without Desk Inbox access", () => {
     const staff = [
@@ -317,6 +340,13 @@ async function main() {
     assert.ok(sql.includes("'0 0 * * *'") && sql.includes("'app_base_url'") && sql.includes("'cron_secret_key'") && sql.includes("/api/cron/desk-due-today"));
     assert.ok(sql.includes("where s.url is not null and s.secret is not null"), "cron does nothing quietly when a Vault secret is gone");
     assert.ok(/revoke all on public\.desk_due_today_settings from public, anon, authenticated/.test(sql) && /get_my_role\(\)\) in \('admin', 'super_admin'\)/.test(sql));
+    // 261 (task 643): schedule only, guarded, no command; the rollback goes back to 08:00; the wording says 06:00
+    const m261 = readFileSync("supabase/migrations/261_desk_reminder_0600.sql", "utf8");
+    assert.ok(m261.includes("schedule := '0 22 * * *'") && !/command\s*:=/.test(m261) && !m261.includes("net.http_post") && m261.includes("raise notice") && m261.includes("jobname = 'desk-due-today'"));
+    assert.ok(!m261.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n").includes("0 0 * * *"), "261's code sets 06:00 only (08:00 appears only in comments)");
+    const d261 = readFileSync("supabase/rollbacks/261_down.sql", "utf8");
+    assert.ok(d261.includes("schedule := '0 0 * * *'") && !/command\s*:=/.test(d261));
+    assert.ok(readFileSync("src/lib/desk/due-today.ts", "utf8").includes('RUN_TIME_TEXT = "06:00 Manila, every day"'));
     assert.ok(readFileSync("supabase/rollbacks/260_down.sql", "utf8").includes("drop table if exists public.desk_due_today_settings"));
     const api = readFileSync("src/app/api/v2/settings/desk-due-today/route.ts", "utf8");
     assert.ok(api.includes("isAdmin") && api.includes("status: 403") && api.includes("not_migrated"));

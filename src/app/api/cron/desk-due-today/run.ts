@@ -1,4 +1,4 @@
-// Task 641 — the morning "due today" Desk reminder run (08:00 Manila, every day). Reads the still-open Desk tickets (due-today-data.ts: the SLA page's exclusions and
+// Task 641 — the morning "due today" Desk reminder run (06:00 Manila, every day). Reads the still-open Desk tickets (due-today-data.ts: the SLA page's exclusions and
 // the same per-ticket helper as the ticket card), groups them into Reply due today / Close due today / Overdue, and sends the SAME full list to everyone chosen in
 // Settings › Desk reminder: in-app (type desk_due_today, no push) plus email following the escalation email mode and "Send emails to" (615). Nothing is sent when the
 // list is empty. Clients, inactive staff and roles without Desk › Inbox access get nothing. It never changes a ticket. adminClient: cron service job under

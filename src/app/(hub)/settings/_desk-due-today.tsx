@@ -49,7 +49,7 @@ export function DeskDueTodaySettings({ initial, people, blocked, migrated, missi
     <section aria-labelledby="desk-due-today" className="rounded-xl border border-[#E2E7F2] bg-white p-5">
       <h2 id="desk-due-today" className="text-[15px] font-semibold text-[#0B1533]">Desk reminder</h2>
       <p className="mt-1 text-[13px] text-[#5F6A88]">
-        Every day at 08:00 Manila, weekends included, the Hub sends one list of Desk tickets that are still open: <strong className="font-semibold text-[#3A4565]">Reply due today</strong>, <strong className="font-semibold text-[#3A4565]">Close due today</strong> and <strong className="font-semibold text-[#3A4565]">Overdue</strong> (the first reply or the close is past due). It only reports: it never changes a ticket.
+        Every day at 06:00 Manila, weekends included, the Hub sends one list of Desk tickets that are still open: <strong className="font-semibold text-[#3A4565]">Reply due today</strong>, <strong className="font-semibold text-[#3A4565]">Close due today</strong> and <strong className="font-semibold text-[#3A4565]">Overdue</strong> (the first reply or the close is past due). It only reports: it never changes a ticket.
       </p>
       {!migrated && (
         <p role="alert" className="mt-3 rounded-lg border border-[#FFE3A3] bg-[#FFF3D6] px-4 py-3 text-[13px] text-[#8A5A00]">{missingText}</p>
