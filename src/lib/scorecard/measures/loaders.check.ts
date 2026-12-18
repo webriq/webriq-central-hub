@@ -306,6 +306,27 @@ async function main() {
   tables.sla_policy_versions = [];
   missing = new Set([PRE_257]);
 
+  // ── Task 640: tickets closed inside the 21-day horizon whose updated_at is old ──
+  const savedInbox = tables.inbox, savedEvents2 = tables.status_events;
+  const old = (o: Row): Row => inbox({ created_at: M("2026-10-01T09:00"), updated_at: M("2026-10-02T09:00"), first_response_at: M("2026-10-01T10:00"), ...o });
+  tables.inbox = [
+    old({ id: "H1", ticket_id: "TKT-H1", subject: "closed in the period, only resolved_at is recent (no event row, so only the resolved_at filter can find it)", resolved_at: M("2027-01-05T10:00") }),
+    old({ id: "H2", ticket_id: "TKT-H2", subject: "closed in the period, only status_events says so", resolved_at: null }),
+    old({ id: "H3", ticket_id: "TKT-H3", subject: "closed long before the horizon", resolved_at: M("2026-11-20T10:00") }),
+    old({ id: "H4", ticket_id: "TKT-H4", subject: "deleted ticket closed in the period", resolved_at: M("2027-01-05T10:00"), deleted_at: M("2027-01-06T00:00") }),
+  ];
+  tables.status_events = [
+    { id: 91, entity_type: "inbox", entity_id: "H2", to_status: "closed", reason: null, at: M("2027-01-06T10:00") },
+    { id: 92, entity_type: "inbox", entity_id: "H3", to_status: "closed", reason: null, at: M("2026-11-20T10:00") },
+    { id: 93, entity_type: "inbox", entity_id: "H4", to_status: "closed", reason: null, at: M("2027-01-05T10:00") },
+  ];
+  const hs = await loadSla(period, now);
+  if (hs.unavailable) throw new Error("sla unavailable");
+  eq("640: a ticket closed in the period is counted although its updated_at is old (resolved_at in the horizon)", hs.items.some((i) => i.id === "H1"), true);
+  eq("640: a close recorded only in status_events is found by its own read", hs.items.some((i) => i.id === "H2"), true);
+  eq("640: a ticket closed before the horizon, or deleted, stays out", [hs.items.some((i) => i.id === "H3"), hs.items.some((i) => i.id === "H4")], [false, false]);
+  tables.inbox = savedInbox; tables.status_events = savedEvents2;
+
   if (failed) { console.error(`${failed} failed`); process.exit(1); }
   console.log("loaders: all checks passed");
 }

@@ -108,7 +108,9 @@ ok("wiring: the pages use the one loader and split; alerts never do", () => {
   assert.ok(exc.includes("if (!pageScope.scope.listed) {"), "no list: the database pages exactly as before");
   const dec = read("src/lib/scorecard/decisions.ts");
   assert.ok(dec.includes("loadPageScope(scopeQuarterOf(period.end))"), "decision counts follow the card's period");
-  assert.ok(read("src/lib/scorecard/overview.ts").includes('["scorecard-v4"]'), "cache key bumped for the new decisions shape");
+  // 612 bumped the key to v4 for the new decisions shape; 638 bumped it to v5 (migration 257). Any key at v4 or later keeps this assertion true.
+  const cacheKey = /\["scorecard-v(\d+)"\]/.exec(read("src/lib/scorecard/overview.ts"));
+  assert.ok(cacheKey && Number(cacheKey[1]) >= 4, "cache key bumped (at least v4) for the new decisions shape");
   // The project-scope change log is never filtered.
   assert.equal(read("src/app/api/performance/project-scope/changes/route.ts").includes("loadPageScope"), false);
   // Alerts and chips: the run and its helpers never read the page scope.

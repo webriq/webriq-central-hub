@@ -13,6 +13,7 @@ import { parseDuplicateOf } from "../_duplicate";
 import { deskCan, loadDeskAbilities } from "@/lib/desk/permissions";
 import { alreadyAnswered } from "@/lib/desk/suggest-reply-context";
 import { loadReplySettings } from "@/lib/desk/reply-settings";
+import { loadTicketSlaView } from "@/lib/scorecard/ticket-sla-server";
 import {
   resolveContactName,
   resolveOwnerName,
@@ -41,7 +42,7 @@ type TicketDetailRow = {
   created_at: string;
   resolved_at: string | null;
   first_response_at: string | null;
-  sla_due_at: string | null;
+  updated_at: string;
   customer_id: string | null;
   customers: { company_name: string; llm_excluded: boolean } | null;
 };
@@ -115,7 +116,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   const { data: ticketData, error } = await supabase
     .from("inbox")
     .select(
-      "id, ticket_number, ticket_id, subject, status, priority, channel, requester_email, external_contact_id, source_meta, created_at, resolved_at, first_response_at, sla_due_at, customer_id, customers(company_name, llm_excluded)"
+      "id, ticket_number, ticket_id, subject, status, priority, channel, requester_email, external_contact_id, source_meta, created_at, resolved_at, first_response_at, updated_at, customer_id, customers(company_name, llm_excluded)"
     )
     .eq("id", inboxId)
     .maybeSingle();
@@ -157,6 +158,12 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     supabase.from("inbox_triage").select(withNeedsInfo ? TRIAGE_SELECT_WITH_NEEDS_INFO : TRIAGE_SELECT).eq("inbox_id", inboxId).maybeSingle(),
   );
   if (triageError && !isTriageMissing(triageError)) console.error("[desk/inbox/[inboxId]] triage lookup failed:", triageError.message);
+  // Task 640 — whether this ticket's customer is test data (the score leaves it out). A failed read makes the Deadlines card say "unavailable".
+  let customerIsTest: boolean | null = false;
+  if (t.customer_id) {
+    const { data, error: testError } = await supabase.from("customers").select("is_test").eq("customer_id", t.customer_id).maybeSingle();
+    customerIsTest = testError ? null : (data as { is_test?: boolean } | null)?.is_test === true;
+  }
   let deletedByName: string | null = null;
   if (deletedRow?.deleted_by) {
     const { data } = await supabase.from("profiles").select("full_name").eq("id", deletedRow.deleted_by).maybeSingle();
@@ -195,6 +202,14 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
   });
   const messageRows = (messagesData ?? []) as MessageRow[];
   const messageIds = messageRows.map((m) => m.id);
+
+  // Task 640 — the Deadlines card: the score's own per-ticket code, filtered for the viewer's role on the server. Never throws; clients get nothing.
+  const slaView = await loadTicketSlaView({
+    supabase: supabase as never, role,
+    ticket: { id: t.id, ticket_id: t.ticket_id, subject: t.subject, priority: t.priority, status: t.status, created_at: t.created_at, updated_at: t.updated_at, first_response_at: t.first_response_at, resolved_at: t.resolved_at, customer_id: t.customer_id },
+    deleted: !!deletedRow?.deleted_at, kindTagged: !!(kindRow as { not_a_ticket_kind?: string | null } | null)?.not_a_ticket_kind,
+    customerIsTest, messages: messageRows,
+  });
 
   // Task 328 — resolve each message's author to a Hub user for the exact display name + avatar.
   // The importers persist the raw Zoho identity in source_meta: `author` (threads) OR
@@ -303,7 +318,7 @@ export default async function TicketDetailPage({ params }: { params: Promise<{ i
     createdAt: t.created_at,
     resolvedAt: t.resolved_at,
     firstResponseAt: t.first_response_at,
-    slaDueAt: t.sla_due_at,
+    slaView,
     zohoTicketNumber,
     whiteLabel,
     stackShiftSite,

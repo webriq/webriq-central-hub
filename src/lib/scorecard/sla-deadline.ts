@@ -120,12 +120,20 @@ export const SLA_DEADLINE_MODE: SlaDeadlineMode = "calendar_days";
 export const slaCalendarDays = (value: number, unit: SlaUnit): number => (unit === "business_days" ? Math.max(0, Math.round(value)) : 0);
 
 /** Task 605 — the calendar-day deadline: end of the Manila day N (+ pause) days after the Manila creation date. Holidays and window ignored. */
+/** Task 605/640 — THE pause rule: a pause moves the deadline only when it starts on or before the deadline day in force (Manila days). */
+const pauseStartsInTime = (startLocal: number, dueDay: number): boolean => dayIndex(startLocal) <= dueDay;
+
+/** Task 640 — the same rule for a caller holding the deadline instant: does a pause that starts at `pauseStart` move `deadlineIso`? */
+export function pauseMovesDeadline(pauseStart: string, deadlineIso: string): boolean {
+  return pauseStartsInTime(toLocal(pauseStart), dayIndex(toLocal(deadlineIso)));
+}
+
 export function slaDeadlineByDay(input: Pick<SlaDeadlineInput, "createdAt" | "value" | "unit" | "pauses">): string {
   const { createdAt, value, unit, pauses = [] } = input;
   let dueDay = dayIndex(toLocal(createdAt)) + slaCalendarDays(value, unit);
   const spans = pauses.map(([s, e]) => [toLocal(s), toLocal(e)] as const).filter(([s, e]) => e > s).sort((a, b) => a[0] - b[0]);
   for (const [s, e] of spans) {
-    if (dayIndex(s) > dueDay) continue; // starts after the deadline day in force: cannot move it
+    if (!pauseStartsInTime(s, dueDay)) continue; // starts after the deadline day in force: cannot move it
     dueDay += dayIndex(e) - dayIndex(s);
   }
   return fromLocal((dueDay + 1) * DAY - 1);
