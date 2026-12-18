@@ -306,7 +306,7 @@ ok("Guide: no hard-coded numbers; the step shows the days passed in, or names th
 ok("every reader goes through the one loader; the cache key changed; the route saves with the session and clears the cache only after the insert", () => {
   const facts = readFileSync("src/lib/scorecard/measures/inbox-facts.ts", "utf8");
   assert.ok(facts.includes("loadSlaRules(adminClient)") && !/policies\[|loadSlaPolicies|\.response_value|\.resolution_value/.test(facts));
-  assert.ok(readFileSync("src/lib/scorecard/overview.ts", "utf8").includes('["scorecard-v5"]'));
+  assert.ok(Number(/\["scorecard-v(\d+)"\]/.exec(readFileSync("src/lib/scorecard/overview.ts", "utf8"))?.[1]) >= 5); // 638 bumped it to v5; 640 to v6
   const route = readFileSync("src/app/api/v2/settings/sla-deadlines/route.ts", "utf8");
   assert.ok(!route.includes("adminClient") && route.includes("getSettingsViewer(user.id)).isAdmin"));
   assert.ok(route.indexOf("from(\"sla_policy_versions\").insert") < route.indexOf("revalidateTag(\"scorecard\""), "cache cleared after the write");

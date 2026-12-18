@@ -8,6 +8,8 @@ import { ArrowLeft, ChevronDown, Forward, Loader2, MessageSquare, Reply, RotateC
 import { toast } from "sonner";
 import { Chip } from "../../../dashboard/_components/dashboard-shared";
 import { DATE_TIME_FULL, LocalDateTime } from "@/components/local-date-time";
+import { SlaCard } from "./_sla-card";
+import type { SlaView } from "@/lib/scorecard/ticket-sla-card";
 import { V2_ROUTES } from "@/config/constants";
 import { cn } from "@/lib/utils";
 import { RichTextEditor } from "./_rich-text-editor";
@@ -73,7 +75,8 @@ export type TicketDetailData = {
   createdAt: string;
   resolvedAt: string | null;
   firstResponseAt: string | null;
-  slaDueAt: string | null;
+  /** Task 640: the Deadlines card, built and role-filtered on the server (null for clients). */
+  slaView: SlaView | null;
   zohoTicketNumber: string | null;
   whiteLabel: string | null; // Zoho cf_white_label — shown in the UI as "Business Name"
   stackShiftSite: string | null;
@@ -735,10 +738,6 @@ export default function TicketDetail({
                   <div className="text-[#0B1533]">{ticket.stackShiftSite ?? "-"}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-[#5F6A88] mb-0.5">SLA Due</div>
-                  <div className="text-[#0B1533]"><LocalDateTime iso={ticket.slaDueAt} options={DATE_TIME_FULL} /></div>
-                </div>
-                <div>
                   <div className="text-[11px] text-[#5F6A88] mb-0.5">First Response</div>
                   <div className="text-[#0B1533]"><LocalDateTime iso={ticket.firstResponseAt} options={DATE_TIME_FULL} /></div>
                 </div>
@@ -750,6 +749,8 @@ export default function TicketDetail({
                 )}
               </div>
             </div>
+
+            <SlaCard view={ticket.slaView} />
 
           </div>
 

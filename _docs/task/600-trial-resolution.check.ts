@@ -35,7 +35,10 @@ const facts = src("src/lib/scorecard/measures/inbox-facts.ts");
 ok("facts: the lookup runs only for the trial and only for closed tickets", /appliesTrialResolution\(period\) \? await loadLastStaffReplies\(inScope\.filter\(\(r\) => r\.status === "closed"\)/.test(facts));
 ok("facts: public, staff, not deleted, paged by ids", /\.eq\("author_type", "staff"\)\.eq\("visibility", "public"\)\.is\("deleted_at", null\)/.test(facts) && facts.includes("fetchByIds<"));
 ok("facts: a failure falls back to the real close", /catch \(e\)[\s\S]*return new Map\(\)/.test(facts));
-ok("facts: both finalClose and firstClose go through the rule", facts.includes("resolutionTimeForTrial(realFinal,") && facts.includes("resolutionTimeForTrial(realFirst,"));
+// Task 640: the per-ticket part moved from inbox-facts.ts into ticket-sla.ts (shared with the Desk ticket page); the loader hands it the looked-up last reply.
+const perTicket = src("src/lib/scorecard/ticket-sla.ts");
+ok("facts: both finalClose and firstClose go through the rule", perTicket.includes("resolutionTimeForTrial(realFinal,") && perTicket.includes("resolutionTimeForTrial(realFirst,"));
+ok("facts: the loader passes the looked-up last reply into the shared per-ticket code", /ticketFacts\(\{[\s\S]*lastReply: lastReplies\.get\(r\.id\) \?\? null/.test(facts));
 ok("SLA counts the ticket in the month of its real close and notes the rule", src("src/lib/scorecard/measures/sla.ts").includes("t.realFinalClose ?? t.finalClose") && src("src/lib/scorecard/measures/sla.ts").includes("TRIAL_RESOLUTION_NOTE"));
 ok("On-time notes the rule", src("src/lib/scorecard/measures/ontime.ts").includes("t.trialResolution ? TRIAL_RESOLUTION_NOTE"));
 ok("note text", TRIAL_RESOLUTION_NOTE === "resolution counted at the last staff reply (trial rule)");

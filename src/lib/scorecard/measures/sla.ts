@@ -1,6 +1,7 @@
 import { manilaDate } from "../deadline";
 import { guardUnavailable } from "../paginate";
-import { loadTicketFacts, type TicketFacts } from "./inbox-facts";
+import { loadTicketFacts } from "./inbox-facts";
+import { slaLegs, type TicketFacts } from "../ticket-sla";
 import { TRIAL_RESOLUTION_NOTE } from "../trial-resolution";
 import { overrideNote, slaMetWith } from "../ticket-override";
 import { inboxHref } from "./data";
@@ -30,8 +31,7 @@ export async function loadSla(period: MeasurePeriod, now: Date = new Date(), sha
       else if (nowMs > resolutionDue) countedOn = manilaDate(t.resolutionDeadline);
       if (!countedOn || countedOn < period.start || countedOn > period.end) continue;
 
-      const responseMet = t.first_response_at != null && Date.parse(t.first_response_at) <= Date.parse(t.responseDeadline);
-      const resolutionMet = t.finalClose != null && Date.parse(t.finalClose) <= resolutionDue;
+      const { responseMet, resolutionMet } = slaLegs(t);
       const met = slaMetWith(responseMet, resolutionMet, t.override);
       if (met) good++;
       const notes: string[] = [];

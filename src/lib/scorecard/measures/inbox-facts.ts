@@ -5,45 +5,19 @@ import { loadProjectScope } from "../project-scope-data";
 import { scopeQuarterOf, withinCustomerScope } from "../project-scope";
 import { loadProjects } from "./data";
 import { manilaDate } from "../deadline";
-import { firstDelivered } from "../ontime";
 import { fetchAll, fetchByIds, MeasureUnavailable } from "../paginate";
 import { overrideApplies, type TicketOverride } from "../ticket-override";
 import { loadTicketOverrides } from "../ticket-override-data";
-import { appliesTrialResolution, isAutoReply, resolutionTimeForTrial } from "../trial-resolution";
-import { finalClose, pausesFromEvents, slaDeadlineFor, type SlaStatusEvent } from "../sla-deadline";
+import { appliesTrialResolution, isAutoReply } from "../trial-resolution";
 import { loadSlaRules } from "../sla-policies";
-import { toSlaSeverity, type SlaSeverity } from "../severity";
+import { ticketFacts, type TicketFacts } from "../ticket-sla";
 import { loadHolidaySet, loadStatusEvents } from "./data";
 import type { MeasurePeriod } from "./types";
 
 // Task 519 — one pass over the Desk Inbox tickets that both the SLA and the on-time loaders read (D2: the same ticket feeds both).
 // Only `inbox` rows count (D11); the Zoho-era `tickets` table is not an item.
 
-export type TicketFacts = {
-  id: string;
-  ticket_id: string;
-  subject: string;
-  severity: SlaSeverity;
-  status: string;
-  created_at: string;
-  first_response_at: string | null;
-  responseDeadline: string;
-  /** Resolution deadline with every pause applied up to the final close (SLA, R9). */
-  resolutionDeadline: string;
-  /** Resolution deadline with the pauses that began before the FIRST close (on-time, R5, R11). */
-  firstCloseDeadline: string;
-  firstClose: string | null;
-  finalClose: string | null;
-  /** Task 600: the real final close (finalClose may be moved back to the last staff reply in the trial); the SLA period test uses this one. */
-  realFinalClose: string | null;
-  noHistory: boolean;
-  /** Task 600: the trial rule moved the resolution time back to the last staff reply (note it on the item). */
-  trialResolution: boolean;
-  /** Task 601: an admin counted this ticket as Met / on time (trial only). Never set for escalation (no period key). */
-  override: TicketOverride | null;
-  /** Open ticket whose latest on_hold carries no reason (needs attention). */
-  holdWithoutReason: boolean;
-};
+export type { TicketFacts };
 
 type InboxRow = {
   id: string; ticket_id: string; subject: string; priority: string; status: string; created_at: string; updated_at: string;
@@ -65,16 +39,29 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
 
   const horizon = new Date(Date.parse(`${period.start}T00:00:00+08:00`) - 21 * dayMs).toISOString();
   const base = "id, ticket_id, subject, priority, status, created_at, updated_at, first_response_at, resolved_at, customer_id";
-  const all = await withKindFallback((withKind) => fetchAll<InboxRow & { customer_id: string | null }>("inbox", (from, to) =>
-    adminClient
-      .from("inbox")
-      .select(withKind ? `${base}, not_a_ticket_kind` : base)
-      .is("deleted_at", null)
-      .lte("created_at", `${period.end}T23:59:59+08:00`)
-      .or(`created_at.gte.${horizon},status.neq.closed,updated_at.gte.${horizon}`)
-      .order("id")
-      .range(from, to) as never,
-  ));
+  const periodEnd = `${period.end}T23:59:59+08:00`;
+  const all = await withKindFallback(async (withKind) => {
+    const cols = withKind ? `${base}, not_a_ticket_kind` : base;
+    // Task 640: closing a ticket does not always bump updated_at, so a ticket closed inside the horizon could drop out; resolved_at is kept in the filter too.
+    const main = await fetchAll<InboxRow & { customer_id: string | null }>("inbox", (from, to) =>
+      adminClient
+        .from("inbox")
+        .select(cols)
+        .is("deleted_at", null)
+        .lte("created_at", periodEnd)
+        .or(`created_at.gte.${horizon},status.neq.closed,updated_at.gte.${horizon},resolved_at.gte.${horizon}`)
+        .order("id")
+        .range(from, to) as never,
+    );
+    // ... and a close recorded only in status_events (resolved_at and updated_at both old) is found by id: one narrow, paged read of the closes inside the horizon.
+    const seen = new Set(main.map((r) => r.id));
+    const closes = await fetchAll<{ entity_id: string }>("status_events", (from, to) =>
+      adminClient.from("status_events").select("entity_id").eq("entity_type", "inbox").eq("to_status", "closed").gte("at", horizon).lte("at", periodEnd).order("id").range(from, to));
+    const missing = [...new Set(closes.map((c) => c.entity_id))].filter((id) => !seen.has(id));
+    const extra = await fetchByIds<InboxRow & { customer_id: string | null }>("inbox", missing, (chunk, from, to) =>
+      adminClient.from("inbox").select(cols).in("id", chunk).is("deleted_at", null).lte("created_at", periodEnd).order("id").range(from, to) as never);
+    return [...main, ...extra];
+  });
   const rows = withoutNonTickets(all); // task 594: tagged tickets are not scored (before 233 nothing is tagged)
   const testCustomers = new Set(scope.customerIds);
   const notTest = rows.filter((r) => !(r.customer_id && testCustomers.has(r.customer_id)));
@@ -92,40 +79,10 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
   const overrides = overrideApplies(period) ? await loadTicketOverrides() : new Map<string, TicketOverride>();
   const holidays = await loadHolidaySet(period.start, manilaDate(nowIso) > period.end ? manilaDate(nowIso) : period.end);
 
-  return inScope.map((r) => {
-    const ev: (SlaStatusEvent & { to_status: string | null })[] = (events.get(r.id) ?? []).map((e) => ({ at: e.at, to: e.to_status, to_status: e.to_status, reason: e.reason }));
-    const severity = toSlaSeverity("inbox", r.priority);
-    const { response, resolution, window } = rules.forTicket(severity, r.created_at);
-    const dl = (value: number, unit: "window_minutes" | "business_days", evs: SlaStatusEvent[]) =>
-      // Task 605: calendar-day deadlines (end of the Manila day), behind SLA_DEADLINE_MODE; holidays/window only matter for the old rule.
-      slaDeadlineFor({ createdAt: r.created_at, value, unit, holidays, window, pauses: pausesFromEvents(evs, nowIso) });
-
-    const hasHistory = ev.length > 0;
-    const closedNow = r.status === "closed";
-    const closeByEvents = hasHistory ? finalClose(ev) : null;
-    const resolvedFallback = r.resolved_at ?? r.updated_at;
-    const noHistory = closedNow && closeByEvents == null;
-    const realFinal = closedNow ? (closeByEvents ?? resolvedFallback) : null;
-    const realFirst = firstDelivered(ev, "ticket") ?? (noHistory ? resolvedFallback : null);
-    // Task 600 (trial): the resolution time is the last public staff reply when that is earlier than the close.
-    const lastReply = lastReplies.get(r.id) ?? null;
-    const final = resolutionTimeForTrial(realFinal, lastReply, r.first_response_at);
-    const first = resolutionTimeForTrial(realFirst, lastReply, r.first_response_at);
-    const upToFirst = first ? ev.filter((e) => Date.parse(e.at) <= Date.parse(first)) : ev;
-    const lastHold = [...ev].reverse().find((e) => e.to === "on_hold");
-
-    return {
-      id: r.id, ticket_id: r.ticket_id, subject: r.subject, severity, status: r.status, created_at: r.created_at,
-      first_response_at: r.first_response_at,
-      responseDeadline: slaDeadlineFor({ createdAt: r.created_at, value: response.value, unit: response.unit, holidays, window }),
-      resolutionDeadline: dl(resolution.value, resolution.unit, ev),
-      firstCloseDeadline: dl(resolution.value, resolution.unit, upToFirst),
-      firstClose: first, finalClose: final, realFinalClose: realFinal, noHistory,
-      trialResolution: final !== realFinal || first !== realFirst,
-      override: overrides.get(r.id) ?? null,
-      holdWithoutReason: r.status === "on_hold" && !!lastHold && !lastHold.reason,
-    };
-  });
+  return inScope.map((r) => ticketFacts({
+    row: r, events: events.get(r.id) ?? [], forTicket: rules.forTicket, holidays, nowIso,
+    lastReply: lastReplies.get(r.id) ?? null, override: overrides.get(r.id) ?? null,
+  }));
 }
 
 /**

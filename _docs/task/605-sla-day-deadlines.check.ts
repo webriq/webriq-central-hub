@@ -66,15 +66,18 @@ ok("…All hands still fires 2 h after creation (unchanged)", riskLevel(ticket("
 ok("…once past midnight it is overdue, under All hands", riskLevel(ticket("2027-01-11T09:00", crit2, "normal"), new Date(m("2027-01-12T00:10")), none) === "overdue");
 
 // ── Callers go through the switch ────────────────────────────────────────────
-const facts = readFileSync("src/lib/scorecard/measures/inbox-facts.ts", "utf8");
-ok("inbox-facts: both SLA deadlines via slaDeadlineFor, no direct slaDeadline(", (facts.match(/slaDeadlineFor\(/g) ?? []).length === 2 && !/[^r]slaDeadline\(/.test(facts.replace(/slaDeadlineFor\(/g, "")));
+// Task 640: the per-ticket part moved from measures/inbox-facts.ts into ticket-sla.ts (shared with the Desk ticket page); the loader calls it.
+const facts = readFileSync("src/lib/scorecard/ticket-sla.ts", "utf8");
+ok("ticket-sla (the loader's per-ticket facts): both SLA deadlines via slaDeadlineFor, no direct slaDeadline(", (facts.match(/slaDeadlineFor\(/g) ?? []).length === 3 && /* response, resolution (dl), and runningHold (task 640: the deadline in force when a hold began) */  !/[^r]slaDeadline\(/.test(facts.replace(/slaDeadlineFor\(/g, "")));
+const loaderSrc = readFileSync("src/lib/scorecard/measures/inbox-facts.ts", "utf8");
+ok("inbox-facts.ts has no direct slaDeadline( call (and none to slaDeadlineFor( either: it goes through ticketFacts)", !/[^r]slaDeadline\(/.test(loaderSrc.replace(/slaDeadlineFor\(/g, "")) && !/slaDeadlineFor\(/.test(loaderSrc));
 const esc = readFileSync("src/lib/scorecard/escalation.ts", "utf8");
 ok("escalation's stale rule stays on business days (not an SLA deadline)", esc.includes('slaDeadline({ createdAt: since, value: STALE_AFTER_BUSINESS_DAYS, unit: "business_days", holidays })'));
 const copy = readFileSync("src/app/(hub)/performance/_lib/measure-copy.ts", "utf8");
 ok("measure copy uses SLA_CLOCK_TEXT, old 07:00–19:00 sentence gone", copy.includes("${SLA_CLOCK_TEXT}") && !copy.includes("07:00–19:00 Mon–Fri Manila time by default"));
 ok("clock text says calendar days, weekends included, same day", SLA_CLOCK_TEXT.includes("calendar days") && SLA_CLOCK_TEXT.includes("weekends") && SLA_CLOCK_TEXT.includes("same day"));
 const sla = readFileSync("src/lib/scorecard/measures/sla.ts", "utf8");
-ok("the SLA measure still compares instants (end-of-day works unchanged)", sla.includes("Date.parse(t.first_response_at) <= Date.parse(t.responseDeadline)") && sla.includes("Date.parse(t.finalClose) <= resolutionDue"));
+ok("the SLA measure still compares instants (end-of-day works unchanged), through the shared slaLegs", facts.includes("Date.parse(t.first_response_at) <= Date.parse(t.responseDeadline)") && facts.includes("Date.parse(t.finalClose) <= Date.parse(t.resolutionDeadline)") && sla.includes("slaLegs(t)") && readFileSync("src/lib/scorecard/measures/inbox-facts.ts", "utf8").includes("ticketFacts("));
 
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log("all ok");
