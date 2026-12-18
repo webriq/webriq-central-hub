@@ -148,7 +148,7 @@ export function slaPolicyText(value: number, unit: SlaUnit, mode: SlaDeadlineMod
 /** Task 605 — the SLA clock in words, for the measure copy and the Guide. */
 export const SLA_CLOCK_TEXT: string =
   SLA_DEADLINE_MODE === "calendar_days"
-    ? "Deadlines are calendar days in Manila time, weekends and holidays included, with no time of day: the deadline is the end of the Manila day N days after the ticket was created (the policy's business days read as calendar days; the 60-minute and 4-hour limits are the same day). A response or close on the deadline date, at any hour, is on time. Each pause waiting on the client adds the calendar days it spans."
+    ? "Deadlines are calendar days in Manila time, weekends and holidays included, with no time of day: the deadline is the end of the Manila day N days after the ticket was created, where N is the number of days set for the ticket's severity in Settings › SLA deadlines (0 means the same day). A ticket keeps the days that were in force when it was created; a later change applies only to tickets created after it. A response or close on the deadline date, at any hour, is on time. Each pause waiting on the client adds the calendar days it spans."
     : "The clock runs on business days and hours from the policy, 07:00–19:00 Mon–Fri Manila time by default.";
 
 // ── Status timeline → pauses and final close ─────────────────────────────────────────────────────────────────────────

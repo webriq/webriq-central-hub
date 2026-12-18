@@ -18,6 +18,10 @@ import type { Scope } from "@/lib/permissions/catalog";
 import { DeskTriage } from "./_desk-triage";
 import { TicketCheckSettings } from "./_ticket-check";
 import { DeskReplySettings } from "./_desk-reply";
+import { SlaDeadlines, type SlaDeadlinesState } from "./_sla-deadlines";
+import { loadSlaVersions } from "@/lib/scorecard/sla-policies";
+import { historyLines, latestVersion, type SlaVersion } from "@/lib/scorecard/sla-versions";
+import { SLA_SEVERITIES } from "@/lib/scorecard/severity";
 import { DEFAULT_SETTINGS as DEFAULT_REPLY_SETTINGS, loadReplySettings } from "@/lib/desk/reply-settings";
 import { parseSettingsRow as parseTicketCheck, SETTINGS_COLS as TICKET_CHECK_COLS, type TicketCheckSettings as TicketCheckValue } from "@/lib/desk/ticket-check";
 import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseSwitch, parseThreshold, readTriageSettingsRow, type TriageMode } from "@/lib/desk/triage";
@@ -99,6 +103,8 @@ async function ActiveSection({ section, isAdmin, migrated }: { section: SectionK
       const reply = await loadReplySettings(await createClient() as never);
       return <DeskReplySettings initial={reply.state === "unavailable" ? DEFAULT_REPLY_SETTINGS : reply.settings} status={reply.state} missingText={reply.state === "unavailable" ? "The AI reply settings could not be read. Reload to try again." : "Needs migration 256 (AI reply settings)."} />;
     }
+    case "sla-deadlines":
+      return <SlaDeadlines state={await loadSlaDeadlines()} />;
     case "stackshift":
       return <StackShiftTools />;
   }
@@ -190,6 +196,25 @@ async function loadRolePermissions(): Promise<{ values: GridValues; history: His
     })),
     migrated: true,
   };
+}
+
+// Task 638 — Settings › SLA deadlines. Session client (migration 257 RLS: staff read). A missing table = "not set up yet"; any other read error is shown as an
+// error, never as the starting values.
+async function loadSlaDeadlines(): Promise<SlaDeadlinesState> {
+  const supabase = await createClient();
+  let versions: SlaVersion[] | null;
+  try { versions = await loadSlaVersions(supabase as never); } catch (e) {
+    console.error("[settings] sla_policy_versions read failed:", e instanceof Error ? e.message : e);
+    return { kind: "unavailable" };
+  }
+  if (versions === null) return { kind: "not_migrated" };
+  const current = SLA_SEVERITIES.map((s) => latestVersion(versions, s));
+  if (current.some((v) => v === null)) return { kind: "unavailable" };
+  const ids = [...new Set(versions.map((v) => v.set_by).filter((id): id is string => !!id))];
+  const { data: people } = ids.length ? await supabase.from("profiles").select("id, full_name").in("id", ids) : { data: [] as { id: string; full_name: string | null }[] };
+  const names = new Map((people ?? []).filter((p) => p.full_name?.trim()).map((p) => [p.id, p.full_name as string]));
+  const lines = historyLines(versions, names);
+  return { kind: "ok", current: current as SlaVersion[], history: lines.slice(0, 50), historyTotal: lines.length };
 }
 
 // Task 524 — Escalation rules (admins only). Session client: escalation_rules / escalation_settings are readable by staff (migration 228 RLS).

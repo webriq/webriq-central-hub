@@ -6,7 +6,9 @@ import path from "node:path";
 
 type Row = Record<string, unknown>;
 const tables: Record<string, Row[]> = {};
-let missing = new Set<string>();
+const PRE_257 = "sla_policy_versions"; // task 638: the loaders check runs before migration 257 unless a test seeds the table
+let missing = new Set<string>([PRE_257]);
+let broken = new Set<string>();
 
 function builder(table: string) {
   type Err = { code: string; message: string } | null;
@@ -44,6 +46,7 @@ function builder(table: string) {
     limit: (n: number) => { if (n === 0) limit0 = true; return self(); },
     range: (a: number, z: number) => { lo = a; hi = z; return self(); },
     then: (res: (v: { data: Row[] | null; error: Err }) => unknown) => {
+      if (broken.has(table)) return res({ data: null, error: { code: "XX000", message: `boom ${table}` } });
       if (missing.has(table)) return res({ data: null, error: { code: "42P01", message: `relation ${table} does not exist` } });
       const rows = limit0 ? [] : (tables[table] ?? []).filter((r) => filters.every((f) => f(r))).slice(lo, hi + 1);
       return res({ data: rows, error: null });
@@ -216,10 +219,10 @@ async function main() {
     tables.deadline_changes = [];
     const none = await loadDecisions();
     eq("decisions: none pending", [none.exceptions_pending, none.exceptions_awaiting_reason], [0, 0]);
-    missing = new Set(["deadline_changes"]);
+    missing = new Set(["deadline_changes", PRE_257]);
     const gone = await loadDecisions();
     eq("decisions: missing table is null (not measured), never zero", [gone.exceptions_pending, gone.exceptions_awaiting_reason], [null, null]);
-    missing = new Set();
+    missing = new Set([PRE_257]);
 
     // 579: "logged after the deadline" = the reason was set after the deadline in force (T2's baseline is 2027-01-10).
     tables.deadline_changes = [dc(120, "T2", "client_delay")];
@@ -257,23 +260,51 @@ async function main() {
     eq("decisions: improvements verified in the period, live not yet verified (test rows excluded)", more.improvements, { verified: 1, live: 1 });
     const before = await loadDecisions(period, new Date(M("2026-12-20T00:00")));
     eq("decisions: no spot-check drawn yet is \"none\" (not unavailable)", before.spot_check, "none");
-    missing = new Set(["spot_checks", "improvements", "status_events"]);
+    missing = new Set(["spot_checks", "improvements", "status_events", PRE_257]);
     const gone2 = await loadDecisions(period, now);
     eq("decisions: missing tables are null, never zero", [gone2.spot_check, gone2.improvements, gone2.outcomes_missing, gone2.outcomes_missing_week], [null, null, null, null]);
-    missing = new Set();
+    missing = new Set([PRE_257]);
     delete tables.spot_checks; delete tables.spot_check_items; delete tables.improvements;
     tables.deadline_changes = saved;
   }
 
   // ── unavailable, never "nothing due" ──
-  missing = new Set(["project_deliverables"]);
+  missing = new Set(["project_deliverables", PRE_257]);
   const un = await loadOnTime(period, now);
   eq("on-time: a missing table gives unavailable, not zero", [un.unavailable, "reason" in un && un.reason.includes("project_deliverables")], [true, true]);
-  missing = new Set();
+  missing = new Set([PRE_257]);
   const policies = tables.sla_policies; tables.sla_policies = [];
   const un2 = await loadSla(period, now);
   eq("SLA: no sla_policies rows gives unavailable", un2.unavailable, true);
   tables.sla_policies = policies;
+
+  // ── Task 638: migration 257 applied ──
+  const before = JSON.stringify(sla.items.map((i) => [i.id, i.outcome, i.outcome_note, i.done]));
+  const seed = (sev: string, r: number, c: number, id: number) => ({ id, severity: sev, reply_days: r, close_days: c, effective_from: "1970-01-01T00:00:00+00:00", set_by: null, set_at: "2026-12-18T00:00:00+00:00", based_on: null });
+  missing = new Set(); // the table exists now
+  tables.sla_policy_versions = [seed("critical", 0, 0, 1), seed("high", 0, 1, 2), seed("normal", 1, 3, 3), seed("low", 1, 5, 4)];
+  const withSeed = await loadSla(period, now);
+  if (withSeed.unavailable) throw new Error(`sla unavailable with the 257 seed: ${withSeed.reason}`);
+  eq("638: with the 257 seed every SLA result is the same as before 257", JSON.stringify(withSeed.items.map((i) => [i.id, i.outcome, i.outcome_note, i.done])), before);
+  const out = (r: Awaited<ReturnType<typeof loadSla>>) => (r.unavailable ? "" : JSON.stringify(r.items.map((i) => [i.id, i.outcome, i.outcome_note, i.done])));
+  // a change that takes effect after every ticket was created must not move any result; one that took effect before them must (new tickets use the new days)
+  tables.sla_policy_versions = [...tables.sla_policy_versions, ...(["critical", "high", "normal", "low"] as const).map((sv, i) => seed(sv, 30, 40, 10 + i))];
+  for (const v of tables.sla_policy_versions.slice(4)) v.effective_from = "2099-01-01T00:00:00+00:00";
+  eq("638: a LATER change leaves every existing ticket's result as it was", out(await loadSla(period, now)), before);
+  for (const v of tables.sla_policy_versions.slice(4)) v.effective_from = "2020-01-01T00:00:00+00:00";
+  const early = out(await loadSla(period, now));
+  eq("638: a change in force at creation is used (results move)", early !== before && early !== "", true);
+  tables.sla_policy_versions = [];
+  const throws = async () => { try { await loadSla(period, now); return false; } catch { return true; } };
+  eq("638: table applied but empty throws, never the old policies and never a quiet skip", await throws(), true);
+  tables.sla_policy_versions = [seed("critical", 0, 0, 1), seed("high", 0, 1, 2), seed("normal", 1, 3, 3)];
+  eq("638: a severity with no version throws", await throws(), true);
+  tables.sla_policy_versions = [seed("critical", 0, 0, 1), seed("high", 0, 1, 2), seed("normal", 1, 3, 3), seed("low", 1, 5, 4)];
+  broken = new Set(["sla_policy_versions"]);
+  eq("638: a read error on the versions throws (the measure, escalation run and spot-check draw fail visibly)", await throws(), true);
+  broken = new Set();
+  tables.sla_policy_versions = [];
+  missing = new Set([PRE_257]);
 
   if (failed) { console.error(`${failed} failed`); process.exit(1); }
   console.log("loaders: all checks passed");

@@ -11,7 +11,7 @@ import { overrideApplies, type TicketOverride } from "../ticket-override";
 import { loadTicketOverrides } from "../ticket-override-data";
 import { appliesTrialResolution, isAutoReply, resolutionTimeForTrial } from "../trial-resolution";
 import { finalClose, pausesFromEvents, slaDeadlineFor, type SlaStatusEvent } from "../sla-deadline";
-import { loadSlaPolicies } from "../sla-policies";
+import { loadSlaRules } from "../sla-policies";
 import { toSlaSeverity, type SlaSeverity } from "../severity";
 import { loadHolidaySet, loadStatusEvents } from "./data";
 import type { MeasurePeriod } from "./types";
@@ -58,8 +58,10 @@ const dayMs = 86_400_000;
 export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { projectScope?: boolean } = {}): Promise<TicketFacts[]> {
   const scope = await loadTestScope();
   const nowIso = now.toISOString();
-  const policies = await loadSlaPolicies(adminClient);
-  if (!policies) throw new MeasureUnavailable("sla_policies: not set up (migration 218)");
+  // Task 638: the days come from the version of the ticket's severity in force when it was created (migration 257); before 257, from sla_policies as before.
+  // A missing table is the only quiet fallback; any other read error throws, so the measure, the escalation run and the spot-check draw fail visibly.
+  const rules = await loadSlaRules(adminClient);
+  if (!rules) throw new MeasureUnavailable("sla_policies: not set up (migration 218)");
 
   const horizon = new Date(Date.parse(`${period.start}T00:00:00+08:00`) - 21 * dayMs).toISOString();
   const base = "id, ticket_id, subject, priority, status, created_at, updated_at, first_response_at, resolved_at, customer_id";
@@ -93,8 +95,7 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
   return inScope.map((r) => {
     const ev: (SlaStatusEvent & { to_status: string | null })[] = (events.get(r.id) ?? []).map((e) => ({ at: e.at, to: e.to_status, to_status: e.to_status, reason: e.reason }));
     const severity = toSlaSeverity("inbox", r.priority);
-    const policy = policies[severity];
-    const window = { startMinute: toMinute(policy.window_start), endMinute: toMinute(policy.window_end) };
+    const { response, resolution, window } = rules.forTicket(severity, r.created_at);
     const dl = (value: number, unit: "window_minutes" | "business_days", evs: SlaStatusEvent[]) =>
       // Task 605: calendar-day deadlines (end of the Manila day), behind SLA_DEADLINE_MODE; holidays/window only matter for the old rule.
       slaDeadlineFor({ createdAt: r.created_at, value, unit, holidays, window, pauses: pausesFromEvents(evs, nowIso) });
@@ -116,9 +117,9 @@ export async function loadTicketFacts(period: MeasurePeriod, now: Date, opts: { 
     return {
       id: r.id, ticket_id: r.ticket_id, subject: r.subject, severity, status: r.status, created_at: r.created_at,
       first_response_at: r.first_response_at,
-      responseDeadline: slaDeadlineFor({ createdAt: r.created_at, value: policy.response_value, unit: policy.response_unit, holidays, window }),
-      resolutionDeadline: dl(policy.resolution_value, policy.resolution_unit, ev),
-      firstCloseDeadline: dl(policy.resolution_value, policy.resolution_unit, upToFirst),
+      responseDeadline: slaDeadlineFor({ createdAt: r.created_at, value: response.value, unit: response.unit, holidays, window }),
+      resolutionDeadline: dl(resolution.value, resolution.unit, ev),
+      firstCloseDeadline: dl(resolution.value, resolution.unit, upToFirst),
       firstClose: first, finalClose: final, realFinalClose: realFinal, noHistory,
       trialResolution: final !== realFinal || first !== realFirst,
       override: overrides.get(r.id) ?? null,
@@ -148,10 +149,4 @@ async function loadLastStaffReplies(ids: string[]): Promise<Map<string, string>>
     return new Map();
   }
   return out;
-}
-
-/** "07:00:00" → minutes after midnight. */
-function toMinute(t: string): number {
-  const [h, m] = t.split(":").map(Number);
-  return h * 60 + (m || 0);
 }

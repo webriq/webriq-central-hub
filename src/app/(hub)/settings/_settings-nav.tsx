@@ -1,19 +1,20 @@
 // Task 616 — the Settings sidebar (md and up: a sticky list; phones: a scrollable row of pills). Links only, so the URL holds the section
 // and back/forward and reload keep it. Server Component (no state).
 import Link from "next/link";
-import { FlaskConical, KeyRound, BellRing, FolderCheck, Sparkles, ClipboardCheck, MessageSquareText, Cable, type LucideIcon } from "lucide-react";
+import { FlaskConical, KeyRound, BellRing, FolderCheck, Sparkles, ClipboardCheck, MessageSquareText, Cable, Timer, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PillRow } from "./_pill-row";
 import { sectionHref, type SectionKey, type SettingsSection } from "./_sections";
 
 const ICON: Record<SectionKey, LucideIcon> = {
-  "test-data": FlaskConical, permissions: KeyRound, escalation: BellRing, projects: FolderCheck, "desk-triage": Sparkles, "ticket-check": ClipboardCheck, "ai-reply": MessageSquareText, stackshift: Cable,
+  "test-data": FlaskConical, permissions: KeyRound, escalation: BellRing, projects: FolderCheck, "desk-triage": Sparkles, "ticket-check": ClipboardCheck, "sla-deadlines": Timer, "ai-reply": MessageSquareText, stackshift: Cable,
 };
 
 export function SettingsNav({ sections, active }: { sections: readonly SettingsSection[]; active: SectionKey }) {
   return (
     <nav aria-label="Settings sections" className="md:sticky md:top-6 md:w-60 md:shrink-0 md:self-start">
       {/* Phones: one row of pills, scrolled sideways inside itself (never the page). */}
-      <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-light sm:-mx-8 sm:px-8 md:hidden">
+      <PillRow active={active} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-light sm:-mx-8 sm:px-8 md:hidden">
         {sections.map((s) => {
           const Icon = ICON[s.key];
           const on = s.key === active;
@@ -33,7 +34,7 @@ export function SettingsNav({ sections, active }: { sections: readonly SettingsS
             </li>
           );
         })}
-      </ul>
+      </PillRow>
       {/* md and up: the sidebar. */}
       <ul className="hidden space-y-1 rounded-xl border border-[#E2E7F2] bg-white p-2 md:block">
         {sections.map((s) => {
