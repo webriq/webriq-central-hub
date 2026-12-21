@@ -201,6 +201,10 @@ export function sendErrorText(reason: unknown, to: string | readonly string[] | 
 /** Fixed text when an error cannot be read (a throwing getter or Proxy): never throws, never an address. */
 const UNREADABLE = "[send error could not be read]";
 
+/** Task 653 — the one way every failed-send log prints an error when there is no test-mode redirect: any address in it (message, SMTP response,
+ *  rejected list, envelope, nested cause) is masked; an error with no address is returned as it was. */
+export const emailErrorForLog = (reason: unknown): unknown => sendErrorForConsole(reason, null);
+
 /** Task 613 QA fix + task 652 — the console line for a failed send. Never prints an email address (not from the message, the SMTP .response, .rejected,
  *  .envelope, nor a nested .cause / AggregateError member). Test mode: always the scrubbed string, never the error object. Normal mode: the error as before
  *  when no address is anywhere in it; otherwise the scrubbed string (provider code, short reason, causes). */

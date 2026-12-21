@@ -5,6 +5,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { adminClient } from "@/lib/supabase/admin";
 import { sendTicketCreatedEmail } from "@/lib/email/ticket-created-notification";
 import { resolveContactName, type ContactRow } from "@/app/(hub)/desk/inbox/_resolve";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 export const MAX_VIEW_ATTEMPTS = 5;
 export const VIEW_LOCK_DURATION_MS = 15 * 60 * 1000; // 15 minutes
@@ -160,7 +161,7 @@ export async function notifyCustomerTicketCreated(params: {
       .eq("id", params.ticketId);
     return true;
   } catch (e) {
-    console.error("[notifyCustomerTicketCreated] failed:", e);
+    console.error("[notifyCustomerTicketCreated] failed:", emailErrorForLog(e));
     return false;
   }
 }

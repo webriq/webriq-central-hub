@@ -3,6 +3,7 @@ import { createNotification } from "@/lib/notifications";
 import { transporter, FROM } from "@/lib/email/mailer";
 import { V2_ROUTES } from "@/config/constants";
 import { formatRange } from "./dates";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 /**
  * A13 — on approval, tell the teammates the requester listed: an in-app notification for any
@@ -47,7 +48,7 @@ export async function notifyTeamOfLeave(args: {
           subject: `${args.employeeName} will be out — ${range}`,
           text: `${args.employeeName} has approved leave (${args.typeName}) for ${range}.\n\nThis is an automated heads-up from WebriQ Central Hub.`,
         })
-        .catch((err: unknown) => console.error("[hr] team email failed:", err))
+        .catch((err: unknown) => console.error("[hr] team email failed:", emailErrorForLog(err)))
     )
   );
 }

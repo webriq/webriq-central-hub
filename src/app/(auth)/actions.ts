@@ -9,6 +9,7 @@ import { setGateCookie, clearGateCookie } from "@/lib/auth/gate-cookies";
 import { checkOtpLockout, registerOtpFailure, resetOtpAttempts } from "@/lib/auth/otp-lockout";
 import { getDepartmentHome, isPathAllowedForDepartment } from "@/lib/auth/department-map";
 import { isHubUserActive } from "@/lib/users/status";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 // device_sessions and otp_codes are not yet in generated types — use untyped alias until supabase gen types is re-run
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -127,7 +128,7 @@ export async function postLoginGate(
     try {
       await sendOtpEmail(user.email!, code);
     } catch (emailErr) {
-      console.error("[postLoginGate] OTP email FAILED:", emailErr);
+      console.error("[postLoginGate] OTP email FAILED:", emailErrorForLog(emailErr));
       warning = "We couldn't send the verification email. Use \"Resend code\" to try again.";
     }
 
@@ -239,7 +240,7 @@ export async function requestPasswordReset(email: string): Promise<{ ok: true }>
       try {
         await sendPasswordResetOtpEmail(target.email, code);
       } catch (e) {
-        console.error("[requestPasswordReset] email failed:", e);
+        console.error("[requestPasswordReset] email failed:", emailErrorForLog(e));
       }
     }
   }

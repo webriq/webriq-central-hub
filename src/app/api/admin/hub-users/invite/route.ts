@@ -4,6 +4,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { sendHubInviteEmail } from "@/lib/email/mailer";
 import { VALID_ROLES, ROLE_DISPLAY, PROFILE_ROLE, type ValidRole } from "@/lib/auth/hub-role-map";
 import { DEPARTMENT_INVITE_ROLES, type DepartmentName } from "@/lib/auth/department-map";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -153,7 +154,7 @@ export async function POST(req: NextRequest) {
   try {
     await sendHubInviteEmail(email, firstName ?? email.split("@")[0], inviteUrl);
   } catch (emailErr) {
-    console.error("[hub-users/invite] sendHubInviteEmail failed:", emailErr);
+    console.error("[hub-users/invite] sendHubInviteEmail failed:", emailErrorForLog(emailErr));
     return NextResponse.json(
       { error: "User created, but the invite email failed to send. Use \"Send Invite\" on their row to retry." },
       { status: 500 }
