@@ -9,6 +9,7 @@ import { V2_ROUTES } from "@/config/constants";
 import { STATUS_LABEL, STATUS_STYLE, normalizeStatus, type TaskStatus } from "@/app/(hub)/projects-old/_pm-shared";
 import { AssigneeMultiSelect, type AssigneeMember } from "@/app/(hub)/projects/_shared/_assignee-multi-select";
 import { ListFilterBar } from "@/components/list-filters/list-filter-bar";
+import { ExportMenu } from "@/components/list-export/export-menu";
 import { useListFilters } from "@/components/list-filters/use-list-filters";
 import { ListSortHeader, listAriaSort } from "@/components/list-filters/list-sort-header";
 import { SORT_PARAM, TASK_SORT_KEYS, parseListSort, serializeListSort, type ListSort, type ListSortKey } from "@/lib/list-filters/sort";
@@ -183,6 +184,8 @@ export default function AllTasksIndex({
               currentUserId={currentUserId}
               onClear={resetSearchInput}
             />
+
+            <ExportMenu kind="tasks" />
 
             <div className="flex-1 min-w-0" />
 

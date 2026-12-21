@@ -19,7 +19,7 @@ import { adminClient } from "@/lib/supabase/admin";
 // GoTrue has no "ban forever" sentinel, so a large finite duration is the documented idiom
 // (~100 years). Reactivation must pass "none" explicitly — omitting ban_duration on an
 // updateUserById call leaves any existing ban untouched.
-const BAN_FOREVER = "876000h";
+export const BAN_FOREVER = "876000h";
 
 export interface DeactivationImpact {
   projectMemberships: number;

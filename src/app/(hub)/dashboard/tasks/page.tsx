@@ -5,7 +5,8 @@ import { V2_ROUTES } from "@/config/constants";
 import { buildProjectHref, buildItemHref } from "@/lib/projects/deep-links";
 import AllTasksIndex, { type AllTasksPaginationMeta, type AllTaskListItem } from "./_all-tasks-index";
 import { excludingChecklist } from "@/lib/tasks/exclude-checklist";
-import { applyListFilters, hasListFilters, parseListFilters, toDateKey } from "@/lib/list-filters/params";
+import { hasListFilters, parseListFilters, toDateKey } from "@/lib/list-filters/params";
+import { applyTaskListFilters } from "@/lib/list-filters/list-query";
 import { TASK_SORT_KEYS, parseListSort } from "@/lib/list-filters/sort";
 import { orderBySpec, withRankFallback, type SortColumns } from "@/lib/list-filters/apply-sort";
 
@@ -75,11 +76,7 @@ export default async function TasksPage({
         { count: "exact" }
       );
     if (exclude) query = query.eq("kind", "task");
-    if (searchQ) {
-      const esc = searchQ.replace(/[%,()]/g, "");
-      query = query.or(`title.ilike.%${esc}%,display_id.ilike.%${esc}%`);
-    }
-    query = applyListFilters(query, listFilters, { today });
+    query = applyTaskListFilters(query, { search: searchQ, listFilters, today });
     return orderBySpec(query, sort, TASK_SORT_COLUMNS).range(from, to);
   }));
   // A failed query used to render as "0 tasks / No tasks yet" — log it and show an error state.

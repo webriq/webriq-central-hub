@@ -1,5 +1,5 @@
 import { adminClient } from "@/lib/supabase/admin";
-import { sendAccountLockedEmail } from "@/lib/email/mailer";
+import { sendAccountLockedEmail, type AuthEmailBrand } from "@/lib/email/mailer";
 import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 export const MAX_OTP_ATTEMPTS = 4;
@@ -30,7 +30,8 @@ export async function checkOtpLockout(
 
 export async function registerOtpFailure(
   userId: string,
-  email: string
+  email: string,
+  brand: AuthEmailBrand = "hub"
 ): Promise<{ attemptsRemaining: number; locked: boolean; lockedUntil: string | null }> {
   const { data: profile } = await adminClient
     .from("profiles")
@@ -47,7 +48,7 @@ export async function registerOtpFailure(
       .update({ otp_failed_attempts: nextCount, otp_locked_until: lockedUntil })
       .eq("id", userId);
     try {
-      await sendAccountLockedEmail(email);
+      await sendAccountLockedEmail(email, brand);
     } catch (e) {
       console.error("[registerOtpFailure] lockout email failed:", emailErrorForLog(e));
     }

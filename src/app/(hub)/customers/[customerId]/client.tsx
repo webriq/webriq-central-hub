@@ -16,6 +16,7 @@ import { getIncompleteSections, getOnboardingSchema, computeCompletionPercentage
 import { V2_ROUTES } from "@/config/constants";
 import { uploadViaSignedUrl } from "@/app/(hub)/projects/[classification]/[projectId]/onboarding-workspace/_upload-queue";
 import ProgrammeTab from "./_programme-tab";
+import HelpdeskUsersTab from "./_helpdesk-users-tab";
 
 type ClassificationRow = Database["public"]["Tables"]["classification_records"]["Row"];
 type AssetRow = Database["public"]["Tables"]["customer_assets"]["Row"] & { uploader_name?: string | null };
@@ -23,7 +24,7 @@ type CustomerDeskContact = Pick<
   Database["public"]["Tables"]["contacts"]["Row"],
   "id" | "first_name" | "last_name" | "email" | "secondary_email" | "phone" | "mobile" | "title"
 >;
-type NavSection = "company" | "contact" | "products" | "programme" | "assets" | "activity" | "projects" | "settings";
+type NavSection = "company" | "contact" | "products" | "programme" | "assets" | "helpdesk" | "activity" | "projects" | "settings";
 
 interface CustomerProfileClientProps {
   customer: CustomerRow & { customer_products: CustomerProductRow[] };
@@ -164,6 +165,7 @@ export default function CustomerProfileClient({ customer, zohoPortalName, role }
   const canManageProjects = hasPermission(perms, "customers.manage_projects");
   const canReopen = hasPermission(perms, "customers.reopen_onboarding");
   const canManageAssets = hasPermission(perms, "customers.manage_assets");
+  const canManageHelpdesk = hasPermission(perms, "helpdesk.manage_client_users"); // task 666
   // Fixed-light — previously read a `theme` preference from usePMSettings/localStorage whose
   // only writer (the pre-migration hub's Settings tab) was retired by task 255, leaving any
   // browser with a stale "dark" value permanently stuck dark here with no way to switch back.
@@ -793,6 +795,7 @@ export default function CustomerProfileClient({ customer, zohoPortalName, role }
     { id: "products", label: `Products (${totalProductCount})` },
     { id: "programme", label: "120-Day Programme" },
     { id: "assets", label: "Assets" },
+    ...(canManageHelpdesk ? [{ id: "helpdesk" as const, label: "Helpdesk users" }] : []),
     { id: "projects", label: `Projects (${projects.length})` },
     { id: "activity", label: `Activity (${classifications.length})` },
     { id: "settings", label: "Settings" },
@@ -2226,6 +2229,11 @@ export default function CustomerProfileClient({ customer, zohoPortalName, role }
           {/* 120-Day Programme */}
           {activeSection === "programme" && (
             <ProgrammeTab customerId={customer.customer_id} isDark={isDark} />
+          )}
+
+          {/* WebriQ Helpdesk users + tags (task 666) */}
+          {activeSection === "helpdesk" && canManageHelpdesk && (
+            <HelpdeskUsersTab customerId={customer.customer_id} />
           )}
 
           {/* Assets */}

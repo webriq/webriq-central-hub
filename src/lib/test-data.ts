@@ -34,7 +34,10 @@ export async function getSettingsViewer(userId: string): Promise<SettingsViewer>
   return {
     role,
     isAdmin: role === "admin" || role === "super_admin",
-    isTestUser: row?.is_test_user === true,
+    // Task 666 — a Helpdesk client of a test customer is flagged is_test_user so test-data RLS shows them their own
+    // test requests, but must never get a Test User's staff powers (pm on test data, Settings, sidebar): client isolation
+    // is a locked rule. Migration 259's restrictive client policies do the same in the database.
+    isTestUser: row?.is_test_user === true && role !== "client",
     migrated,
   };
 }
@@ -78,7 +81,8 @@ export async function projectRoleFor(userId: string, projectId: string): Promise
 // Drop-in for routes that read `profile.role` and gate on it: returns the profile with role "pm"
 // when the caller is a Test User and the target is test data (D4); otherwise the profile unchanged.
 export async function asTestRole<T extends { role: string }>(profile: T | null, userId: string, target: TestTarget): Promise<T | null> {
-  if (!profile || ["admin", "super_admin", "pm"].includes(profile.role)) return profile;
+  // A client is never promoted (task 666); getSettingsViewer() already answers isTestUser = false for them.
+  if (!profile || ["admin", "super_admin", "pm", "client"].includes(profile.role)) return profile;
   if (!(await getSettingsViewer(userId)).isTestUser || !(await isTestTarget(target))) return profile;
   return { ...profile, role: "pm" as T["role"] };
 }

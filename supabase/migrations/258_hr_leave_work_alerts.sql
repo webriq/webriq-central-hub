@@ -1,4 +1,7 @@
--- 240_hr_leave_work_alerts.sql  (task 661 — written, not applied)
+-- 258_hr_leave_work_alerts.sql  (task 661)
+-- Renumbered from 240 on 2026-12-17: it shared 240 with 240_escalation_email_recipients.sql, which stopped `supabase db push`.
+-- Already applied on tgjpky (the remote history records it as version 240); every statement is idempotent, so applying it
+-- again as 258 changes nothing.
 --
 --   * hr_leave_work_alerts — which (leave, task/ticket) pairs the 07:00 "Work to reassign" alert
 --     already reported. Each pair is reported at most twice: 'ahead' (first run the leave is inside
