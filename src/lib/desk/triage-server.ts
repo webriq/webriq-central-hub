@@ -205,13 +205,19 @@ async function loadAlertRecipients(): Promise<AlertRecipients> {
  * projects, else the Settings fallback), minus deactivated people, clients and roles without desk.view_inbox; in-app plus email. A whole-group role pushes to everyone in it. Email follows escalation_settings.email_mode (off / dry_run / live) and, task 615, its "Send emails
  * to" redirect (loadEmailDelivery: test mode sends to the redirect list, marked "[TEST for <name>]"). At most once per ticket
  * (inbox_triage.alerted_at is claimed first). A test customer's ticket tells Test Users only, in-app only. Never throws.
+ * Task 649 PR4: when a read fails BEFORE any delivery (settings, test-customer, directory, thread staff, reachable or Test User lookups; the PM fallback read never throws, it defaults) the claim is released
+ * (alerted_at back to null, guarded to the value claimed), so alerted_at only marks alerts that went out (the digest's "Mood alerts sent" stays honest); nothing re-sends it today; once the first in-app notice goes out the claim stays, so nothing is
+ * sent twice. "Nobody picked" and "nobody reachable" are not failures: the claim stays.
  */
 export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { ticketNumber: number; subject: string }): Promise<void> {
+  const claimedAt = new Date().toISOString();
+  let claimHeld = false;
+  let delivering = false;
   if (!t.route.alert || !t.triage) return;
   try {
     const { data: claimed, error: claimError } = await adminClient
       .from("inbox_triage")
-      .update({ alerted_at: new Date().toISOString() })
+      .update({ alerted_at: claimedAt })
       .eq("inbox_id", inboxId)
       .is("alerted_at", null)
       .select("inbox_id");
@@ -219,17 +225,18 @@ export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { tick
       if (claimError && !isTriageMissing(claimError)) console.error(`[triage] mood alert claim for ${inboxId} failed:`, claimError.message);
       return;
     }
+    claimHeld = true;
 
     const customerId = t.customerId;
     const isTest = customerId ? await customerIsTest(customerId) : false;
+    if (isTest === null) throw new Error("customer test lookup failed"); // fail closed: tell nobody, and release the claim below
     const chosen = await loadAlertRecipients();
     const roles = normalizeRoles(chosen.roles);
     const dir = await loadDeskDirectory([], roles.some((r) => r === "assigned_pm" || r === "project_owner_pm") && customerId ? [customerId] : []); // reads only what a chosen role needs; a read error is caught below: nobody is told
     const fallback = await loadTicketPmFallback();
     const assignees = roles.includes("assignees") ? (await loadThreadStaff([inboxId])).get(inboxId) ?? [] : [];
     let recipients = await loadReachable(alertAudience(chosen, { customerId, assignees }, dir, fallback));
-    if (isTest === null) recipients = []; // lookup failed: tell nobody (R15)
-    else if (isTest) recipients = await testUsersAmong(recipients);
+    if (isTest) recipients = await testUsersAmong(recipients); // throws on a read error: nobody is told and the claim is released
     if (recipients.length === 0) {
       console.warn(`[triage] mood alert for ${inboxId}: no recipients`);
       return;
@@ -241,6 +248,7 @@ export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { tick
     const href = `${V2_ROUTES.DESK_INBOX}/${inboxId}`;
     const title = `${mood} client: ${label}`;
     const body = `${ticket.subject}${quote ? ` — “${quote}”` : ""}`;
+    delivering = true; // from here on the claim stays: a second call must not send it twice
     for (const id of recipients) {
       await createNotification(id, { type: "desk_mood_alert", title, body: body.slice(0, 500), url: href });
     }
@@ -264,6 +272,17 @@ export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { tick
     }
   } catch (err) {
     console.error(`[triage] mood alert for ${inboxId} threw:`, err);
+    if (claimHeld && !delivering) await releaseAlertClaim(inboxId, claimedAt);
+  }
+}
+
+/** Task 649 PR4: puts alerted_at back to null, only if it still holds the value this call claimed, so alerted_at only marks alerts that went out. Nothing re-sends the released alert today. Never throws (a failed release is logged: the ticket then keeps a mark for an alert nobody got). */
+async function releaseAlertClaim(inboxId: string, claimedAt: string): Promise<void> {
+  try {
+    const { error } = await adminClient.from("inbox_triage").update({ alerted_at: null }).eq("inbox_id", inboxId).eq("alerted_at", claimedAt);
+    if (error) console.error(`[triage] mood alert claim release for ${inboxId} failed:`, error.message);
+  } catch (err) {
+    console.error(`[triage] mood alert claim release for ${inboxId} threw:`, err);
   }
 }
 
@@ -280,10 +299,7 @@ async function customerIsTest(customerId: string): Promise<boolean | null> {
 async function testUsersAmong(ids: readonly string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const { data, error } = await adminClient.from("profiles").select("id").eq("is_test_user", true).in("id", ids as string[]);
-  if (error) {
-    console.error("[triage] test-user lookup failed:", error.message);
-    return [];
-  }
+  if (error) throw new Error(`test-user lookup failed: ${error.message}`); // the caller (alertMood) fails closed and releases its claim
   return (data ?? []).map((r) => r.id);
 }
 

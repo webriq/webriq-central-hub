@@ -11,6 +11,7 @@ import { buildDigest, type DigestItem } from "../../src/lib/desk/triage-digest";
 import type { DeskDirectory } from "../../src/lib/desk/recipients";
 
 let n = 0;
+let failBell = false;
 const ok = async (name: string, fn: () => void | Promise<void>) => { await fn(); n++; console.log("PASS", name); };
 const W = path.resolve(__dirname, "../..");
 const notes: { id: string; payload: { type: string; title: string; url?: string }; opts?: { push?: boolean } }[] = [];
@@ -20,8 +21,14 @@ function stub(rel: string, exports: Record<string, unknown>) {
   const m = new Module(file); m.filename = file; m.loaded = true; m.exports = exports;
   (Module as unknown as { _cache: Record<string, unknown> })._cache[file] = m;
 }
-stub("src/lib/supabase/admin.ts", { adminClient: fake });
-stub("src/lib/notifications/index.ts", { createNotification: async (id: string, payload: (typeof notes)[number]["payload"], opts?: { push?: boolean }) => { notes.push({ id, payload, opts }); } });
+let releaseFails = false;
+const failing = (): unknown => { const p: unknown = new Proxy(() => p, { get: (_t, k) => (k === "then" ? (res: (v: unknown) => unknown) => res({ data: null, error: { code: "XX000", message: "release down" } }) : () => p), apply: () => p }); return p; };
+stub("src/lib/supabase/admin.ts", { adminClient: { from: (t: string) => {
+  const b = fake.from(t) as Record<string, unknown>;
+  if (t !== "inbox_triage" || !releaseFails) return b;
+  return new Proxy(b, { get: (target, k) => (k === "update" ? (v: Row) => (v.alerted_at === null ? failing() : (target.update as (x: Row) => unknown)(v)) : target[k as string]) });
+} } });
+stub("src/lib/notifications/index.ts", { createNotification: async (id: string, payload: (typeof notes)[number]["payload"], opts?: { push?: boolean }) => { if (failBell) throw new Error("bell down"); notes.push({ id, payload, opts }); } });
 stub("src/lib/email/mood-alert-email.ts", { sendMoodAlertEmail: async (to: string) => { mails.push({ to }); } });
 stub("src/lib/escalation/email-delivery.ts", { loadEmailDelivery: async () => ({ mode: "live", redirect: null }), loadFullNames: async () => new Map<string, string | null>() });
 stub("src/lib/ai/model-config.ts", { getModelConfig: async () => null });
@@ -175,6 +182,47 @@ async function main() {
       // the claim itself needs desk_triage_settings only for the read, not inbox_triage
       await run("C1"); assert.equal(notes.length + mails.length, 0, table);
     }
+  });
+
+  // ── task 649 PR4: a failed read before any delivery releases the claim; once delivery has started it stays ──
+  const alertedAt = () => (tables.inbox_triage[0] as Row).alerted_at;
+  await ok("PR4: a failed read BEFORE delivery releases the claim and tells nobody; a direct second call then sends exactly once (nothing in production re-calls it today)", async () => {
+    for (const table of ["desk_triage_settings", "profiles", "hub_users", "project_members", "customers"]) {
+      setup({ alert_recipient_roles: ["assigned_pm"], alert_recipient_profile_ids: [] });
+      errors[table] = { code: "XX000", message: "down" };
+      await run("C1");
+      assert.equal(notes.length + mails.length, 0, table); assert.equal(alertedAt(), null, `${table}: the claim is released`);
+      delete errors[table];
+      await run("C1");
+      assert.deepEqual(told(), [PMA], `${table}: a direct second call sends once`); assert.notEqual(alertedAt(), null);
+      await run("C1");
+      assert.equal(notes.length, 1, `${table}: and a third call sends nothing more`);
+    }
+  });
+  await ok("PR4: a failed thread-staff read (Assignees) also releases the claim", async () => {
+    setup({ alert_recipient_roles: ["assignees"], alert_recipient_profile_ids: [] }); errors.inbox_messages = { code: "XX000", message: "down" };
+    await run("C1"); assert.equal(alertedAt(), null); assert.equal(notes.length, 0);
+  });
+  await ok("PR4: a failure while delivering keeps the claim (nothing is sent twice)", async () => {
+    setup({ alert_recipient_roles: ["all_pm"], alert_recipient_profile_ids: [] }); failBell = true;
+    await run("C1"); failBell = false;
+    assert.notEqual(alertedAt(), null, "the claim stays once delivery has started");
+    await run("C1"); assert.equal(notes.length, 0, "no second attempt");
+  });
+  await ok("PR4: nobody picked, or nobody reachable, is not a failure: the claim stays", async () => {
+    setup({ alert_recipient_roles: [], alert_recipient_profile_ids: [] }); await run("C1"); assert.notEqual(alertedAt(), null);
+    setup({ alert_recipient_roles: ["all_developers"], alert_recipient_profile_ids: [] }); tables.role_permissions = []; await run("C1");
+    assert.equal(notes.length, 0); assert.notEqual(alertedAt(), null, "developers have no Desk Inbox access: nobody reachable, claim kept");
+  });
+  await ok("PR4: a failed release is logged and never throws; the ticket keeps its mark and nothing re-sends it", async () => {
+    setup({ alert_recipient_roles: ["assigned_pm"], alert_recipient_profile_ids: [] }); errors.profiles = { code: "XX000", message: "down" }; releaseFails = true;
+    await assert.doesNotReject(run("C1")); releaseFails = false;
+    assert.equal(notes.length, 0); assert.notEqual(alertedAt(), null, "release failed: the claim is still held");
+  });
+  await ok("PR4: the release only clears the value this call claimed (a newer claim is untouched)", () => {
+    const src = readFileSync("src/lib/desk/triage-server.ts", "utf8");
+    assert.ok(/update\(\{ alerted_at: null \}\)\.eq\("inbox_id", inboxId\)\.eq\("alerted_at", claimedAt\)/.test(src) && src.includes("if (claimHeld && !delivering) await releaseAlertClaim"));
+    assert.ok(src.includes("throw new Error(`test-user lookup failed"), "a failed Test User lookup throws, so it releases too");
   });
 
   // ── the digest run, end to end against the stand-in ──
