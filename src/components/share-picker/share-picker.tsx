@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { PersonChip, RoleChip } from "./share-chips";
@@ -25,6 +25,8 @@ type Props = {
   "aria-label": string;
 };
 
+type PendingFocus = { kind: "role" | "user"; key: string; index: number; button: HTMLButtonElement };
+
 // Task 438 — the Share Picker: a searchable, multi-select combobox for people and roles. Controlled;
 // the surface decides what a selection means (Drive/Notes batch-share it, Project Files applies it
 // immediately). Rules live in share-picker-logic.ts, placement in use-anchored-menu.ts.
@@ -33,6 +35,9 @@ export function SharePicker({
   emptyLabel, disabled, autoFocus, "aria-label": ariaLabel,
 }: Props) {
   const listboxId = useId();
+  // Task 642 — set by a keyboard removal: the removed chip (kind + key), the index of the × to focus next
+  // (the same slot once the chip is gone) and the pressed × button itself (focus must still be on it, or on body).
+  const pendingFocus = useRef<PendingFocus | null>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
   const { anchorRef, menuRef, open, show, hide, placement, menuStyle } = useAnchoredMenu();
@@ -68,6 +73,7 @@ export function SharePicker({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    pendingFocus.current = null;
     if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
     else if (e.key === "Enter") { if (open && activeId) { e.preventDefault(); activate(activeId); } }
@@ -81,9 +87,37 @@ export function SharePicker({
   // Clicking anywhere in the field (but not on a chip's ×) focuses the input and opens the menu.
   const focusField = (e: React.MouseEvent<HTMLDivElement>) => {
     if (disabled || (e.target as HTMLElement).closest("button")) return;
+    pendingFocus.current = null;
     if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
     e.currentTarget.querySelector("input")?.focus();
     show();
+  };
+
+  // Keyboard removal (Enter/Space → click detail 0) would drop focus to <body> when the button unmounts:
+  // hand it to the next chip's ×, else the previous one, else the input. Mouse/touch leave focus alone
+  // (focusing the input after a tap would open the phone keyboard). The hand-off waits while the picker
+  // is disabled (callers disable it while saving) and while the removed chip is still in `value`
+  // (callers may update `value` only after their fetch); it is dropped if focus has moved elsewhere,
+  // so a failed save or a later re-render can never steal focus.
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    const field = anchorRef.current;
+    if (!field) { pendingFocus.current = null; return; }
+    const active = document.activeElement;
+    if (active && active !== document.body && active !== pending.button) { pendingFocus.current = null; return; }
+    if (disabled) return;
+    const stillThere = pending.kind === "role" ? value.roles.includes(pending.key) : value.userIds.includes(pending.key);
+    if (stillThere) return;
+    pendingFocus.current = null;
+    const buttons = field.querySelectorAll<HTMLButtonElement>("button[data-chip-remove]");
+    const target = buttons[Math.min(pending.index, buttons.length - 1)] ?? field.querySelector("input");
+    target?.focus();
+  }, [value, disabled, anchorRef]);
+
+  const removeAt = (pending: Omit<PendingFocus, "button">, e: React.MouseEvent<HTMLButtonElement>, next: ShareSelection) => {
+    pendingFocus.current = e.detail === 0 ? { ...pending, button: e.currentTarget } : null;
+    onChange(next);
   };
 
   const empty = value.roles.length === 0 && value.userIds.length === 0;
@@ -94,14 +128,14 @@ export function SharePicker({
       ref={anchorRef}
       onMouseDown={focusField}
       className={cn(
-        "flex max-h-28 min-h-11 w-full cursor-text flex-wrap content-start items-center gap-1.5 overflow-y-auto rounded-[10px] border bg-[#F4F6FB] px-2.5 py-1.5 transition-colors",
+        "flex max-h-28 min-h-11 w-full cursor-text flex-wrap content-start items-center gap-1.5 overflow-y-auto max-sm:gap-x-2 max-sm:gap-y-3 rounded-[10px] border bg-[#F4F6FB] px-2.5 py-1.5 transition-colors",
         open ? "border-[#007BFF] bg-white shadow-[0_0_0_3px_rgba(0,123,255,0.14)]" : "border-[#E2E7F2] hover:border-[#C7D2E8]",
         disabled && "cursor-not-allowed opacity-60",
       )}
     >
-      {value.roles.map((r) => <RoleChip key={r} label={roleLabel(r)} disabled={disabled} onRemove={() => onChange({ ...value, roles: value.roles.filter((x) => x !== r) })} />)}
-      {value.userIds.map((id) => (
-        <PersonChip key={id} id={id} name={peopleById.get(id)?.name ?? "Unknown"} avatarUrl={peopleById.get(id)?.avatarUrl} disabled={disabled} onRemove={() => onChange({ ...value, userIds: value.userIds.filter((x) => x !== id) })} />
+      {value.roles.map((r, i) => <RoleChip key={r} label={roleLabel(r)} disabled={disabled} onRemove={(e) => removeAt({ kind: "role", key: r, index: i }, e, { ...value, roles: value.roles.filter((x) => x !== r) })} />)}
+      {value.userIds.map((id, i) => (
+        <PersonChip key={id} id={id} name={peopleById.get(id)?.name ?? "Unknown"} avatarUrl={peopleById.get(id)?.avatarUrl} disabled={disabled} onRemove={(e) => removeAt({ kind: "user", key: id, index: value.roles.length + i }, e, { ...value, userIds: value.userIds.filter((x) => x !== id) })} />
       ))}
       {empty && emptyLabel && !query ? (
         <span className="rounded-full border border-dashed border-[#C7D2E8] px-2.5 py-0.5 text-[12px] font-semibold text-[#5F6A88]">{emptyLabel}</span>
@@ -109,7 +143,7 @@ export function SharePicker({
       <input
         value={query}
         onChange={(e) => { setQuery(e.target.value); setActiveIndex(-1); if (!open) show(); }}
-        onFocus={() => { if (!disabled && !open) show(); }}
+        onFocus={() => { pendingFocus.current = null; if (!disabled && !open) show(); }}
         onKeyDown={onKeyDown}
         disabled={disabled}
         autoFocus={autoFocus}

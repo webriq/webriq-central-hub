@@ -4,6 +4,7 @@ import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { DigestRecipientsPicker, type DigestProps } from "./_desk-triage-digest";
 import { TRIAGE_MODES, thresholdDecision, type TriageMode } from "@/lib/desk/triage";
 
 // Task 596 — Settings › Desk triage (admins only): the AI triage switch for new Desk email threads and the non-ticket confidence threshold.
@@ -29,7 +30,7 @@ const SWITCH_TEXT: Record<SwitchKey, { label: string; on: string; off: string }>
 };
 const SWITCHES_MISSING = "The two switches need migration 255, which is not applied yet. Until then both count as on.";
 
-export function DeskTriage({ initial, migrated, switchesReady, missingText }: { initial: { mode: TriageMode; threshold: number; aiPriority: boolean; moodAlerts: boolean }; migrated: boolean; switchesReady: boolean; missingText: string }) {
+export function DeskTriage({ initial, migrated, switchesReady, digest, missingText }: { initial: { mode: TriageMode; threshold: number; aiPriority: boolean; moodAlerts: boolean }; migrated: boolean; switchesReady: boolean; digest: DigestProps; missingText: string }) {
   const [mode, setMode] = useState<TriageMode>(initial.mode);
   const [threshold, setThreshold] = useState(String(initial.threshold));
   // savedRef = the last value the server confirmed (the prop `initial` never changes after load, so it can't be the comparison or the undo target).
@@ -203,6 +204,7 @@ export function DeskTriage({ initial, migrated, switchesReady, missingText }: { 
               ))}
             </div>
           </fieldset>
+          <DigestRecipientsPicker ready={migrated && digest.ready} value={digest.value} people={digest.people} blocked={digest.blocked} />
           {error && <p role="alert" className="text-[12px] text-[#C0392B]">{error}</p>}
       </div>
     </section>

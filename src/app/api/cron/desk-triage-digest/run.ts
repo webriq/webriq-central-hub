@@ -1,14 +1,16 @@
 // Task 603 — the AI triage daily review digest run. Reads 596's inbox_triage rows (and their inbox fields) since the last digest, builds the
-// digest (src/lib/desk/triage-digest.ts, pure) and sends it to admins and PMs: in-app (type desk_triage_digest) plus email following
+// digest (src/lib/desk/triage-digest.ts, pure) and sends it to the people chosen in Settings › Desk triage (task 646; default admins and PMs): in-app (type desk_triage_digest) plus email following
 // escalation_settings.email_mode. Test-customer tickets are left out of everyone's digest and go, in-app only, to the Test Users among the
 // recipients. No AI calls, no tagging. adminClient: cron service job under src/app/api/cron/** (documented exception).
 // Never throws. Triage off, migration 235/238 missing, nothing triaged, or already sent today → nothing sent.
 import { adminClient } from "@/lib/supabase/admin";
 import { createNotification } from "@/lib/notifications";
 import { loadTestScope } from "@/lib/test-data";
-import { getInactiveHubUserIds } from "@/lib/users/status";
-import { loadDirectory } from "@/lib/escalation/run";
-import { resolveRecipients, type Rule } from "@/lib/escalation/plan";
+import { loadPermissions } from "@/lib/permissions/load";
+import { hasPermission } from "@/lib/permissions/can";
+import { fetchAll, fetchByIds } from "@/lib/scorecard/paginate";
+import { pickRecipients, type StaffRow } from "@/lib/desk/due-today";
+import { DEFAULT_DIGEST_RECIPIENTS, DIGEST_COLS, isDigestColumnMissing, parseDigestRow, type DigestRecipients } from "@/lib/desk/digest-recipients";
 import {
   clampMissing, isTriageMissing, NEEDS_INFO_COLS, parseMode, parseMood, parseThreshold, senderDomainOf, SEVERITIES, TRIAGE_REASONS, withNeedsInfoFallback,
   type Severity, type TriageReason,
@@ -203,14 +205,38 @@ async function loadItems(since: string, testCustomers: ReadonlySet<string>): Pro
   return items;
 }
 
-/** Admins and super admins (named) plus every PM, through 592's resolver (the escalation directory knows PMs and developers only). */
-async function loadRecipients(): Promise<string[]> {
-  const { data: admins, error } = await adminClient.from("profiles").select("id").in("role", ["admin", "super_admin"]);
-  if (error) throw error;
-  const rule: Rule = { level: "critical", recipient_roles: ["all_pm"], recipient_profile_ids: (admins ?? []).map((a) => a.id), channels: ["in_app", "email"], is_active: true };
-  const [dir, inactive] = await Promise.all([loadDirectory([], []), getInactiveHubUserIds()]);
-  // Deactivated staff get nothing (the digest carries ticket subjects).
-  return resolveRecipients(rule, { projectId: null, assignees: [] }, dir).filter((id) => !inactive.has(id));
+/** The chosen audience (migration 262). NULL = never chosen = admins + all PMs. A missing column (262 not applied) also gives the default, so deploying first changes nothing; any other read error throws (fail closed). */
+async function loadDigestRecipients(): Promise<DigestRecipients> {
+  const { data, error } = await adminClient.from("desk_triage_settings").select(DIGEST_COLS as "id").maybeSingle();
+  if (error) {
+    if (isDigestColumnMissing(error)) return DEFAULT_DIGEST_RECIPIENTS;
+    throw error;
+  }
+  return parseDigestRow(data as unknown as Parameters<typeof parseDigestRow>[0]);
+}
+
+/** Inactive staff, read here so a failed read is a load failure (the shared helper answers "nobody" on error, which would reach deactivated people). */
+async function readInactive(): Promise<Set<string>> {
+  const { data, error } = await adminClient.from("hub_users").select("id").eq("status", "inactive");
+  if (error) throw new Error(`inactive lookup failed: ${error.message}`);
+  return new Set((data ?? []).map((r: { id: string }) => r.id));
+}
+
+/**
+ * Task 646: the people chosen in Settings › Desk triage (default: every admin, super admin and PM) through 641's pickRecipients: clients, deactivated staff and roles without
+ * desk.view_inbox (can(), through loadPermissions) get nothing. Nobody chosen → nobody (no fallback). Throws on a read error (fail closed).
+ */
+export async function loadRecipients(): Promise<string[]> {
+  const chosen = await loadDigestRecipients();
+  const settings = { recipientRoles: chosen.roles, recipientProfileIds: chosen.profileIds };
+  const roles = [...(chosen.roles.includes("admins") ? ["admin", "super_admin"] : []), ...(chosen.roles.includes("all_pm") ? ["pm"] : [])];
+  const byRole = roles.length ? await fetchAll<StaffRow>("profiles", (from, to) => adminClient.from("profiles").select("id, role").in("role", roles as never).order("id").range(from, to)) : [];
+  const named = await fetchByIds<StaffRow>("profiles", chosen.profileIds, (chunk, from, to) => adminClient.from("profiles").select("id, role").in("id", chunk).order("id").range(from, to));
+  const staff = [...new Map([...byRole, ...named].map((p) => [p.id, p])).values()];
+  const inactive = await readInactive();
+  const allowed = new Map<string, boolean>();
+  for (const role of new Set(staff.map((p) => p.role).filter((r): r is string => !!r))) allowed.set(role, hasPermission(await loadPermissions(role, adminClient), "desk.view_inbox")); // no session on pg_cron: read role_permissions with the service client
+  return pickRecipients(settings, staff, inactive, (role) => allowed.get(role) === true).ids;
 }
 
 async function testUsersAmong(ids: readonly string[]): Promise<string[]> {

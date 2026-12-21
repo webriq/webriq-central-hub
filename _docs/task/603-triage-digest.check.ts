@@ -122,10 +122,11 @@ ok("run: null customer is never test data", run.includes("isTest: !!i.customer_i
 ok("run: test rows go to Test Users among the recipients, in-app only", run.includes("testUsersAmong(recipients)") && run.includes('"AI triage digest (test data)"') && !/sendEmails\(testRecipients/.test(run));
 // Task 615: the mode (and the "Send emails to" redirect) now come from the shared loader in src/lib/escalation/email-delivery.ts.
 ok("run: email follows escalation_settings.email_mode", run.includes('await loadEmailDelivery("cron/desk-triage-digest")') && run.includes('mode === "off"') && run.includes('mode === "dry_run"'));
-ok("run: admins named + all PMs through resolveRecipients", run.includes('in("role", ["admin", "super_admin"])') && run.includes('recipient_roles: ["all_pm"]') && run.includes("resolveRecipients("));
+// Task 646: the audience is the one chosen in Settings (default admins + all PMs) through 641's pickRecipients; the cases are in 646-digest-recipients.check.ts.
+ok("run: admins and all PMs by default, through loadRecipients → pickRecipients", run.includes('["admin", "super_admin"]') && run.includes('chosen.roles.includes("all_pm")') && run.includes("pickRecipients(") && run.includes("loadDigestRecipients()") && readFileSync("src/lib/desk/digest-recipients.ts", "utf8").includes('DEFAULT_DIGEST_ROLES: readonly RecipientKind[] = ["admins", "all_pm"]'));
 ok("run: every select that can exceed 1000 rows pages with .range", (run.match(/\.range\(from, from \+ PAGE - 1\)/g) ?? []).length === 2);
 ok("run: in-app type desk_triage_digest, one try per recipient", (run.match(/type: "desk_triage_digest"/g) ?? []).length === 1 && /const notify = async[\s\S]*?try \{[\s\S]*?createNotification\(/.test(run));
-ok("run: deactivated staff are dropped", run.includes("getInactiveHubUserIds()") && run.includes("!inactive.has(id)"));
+ok("run: deactivated staff are dropped (a failed lookup throws, so nobody deactivated is reached)", run.includes("readInactive()") && run.includes('.eq("status", "inactive")') && run.includes("throw new Error(`inactive lookup failed"));
 
 if (fails) { console.log(`${fails} failed`); process.exit(1); }
 console.log("all ok");
