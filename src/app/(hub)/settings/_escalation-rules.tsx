@@ -107,7 +107,7 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
   const off = !run.go_live_date;
 
   return (
-    <section aria-labelledby="escalation-heading" className="space-y-4 rounded-xl border border-[#E2E7F2] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
+    <section aria-labelledby="escalation-heading" className="@container min-w-0 space-y-4 rounded-xl border border-[#E2E7F2] bg-white p-5 shadow-[0_1px_3px_rgba(0,0,0,0.05)]">
       <header>
         <h2 id="escalation-heading" className="text-[15px] font-semibold text-[#0B1533]">Escalation</h2>
         <p className="mt-1 text-[13px] text-[#5F6A88]">
@@ -121,7 +121,7 @@ export function EscalationRules({ rules, settings, people, migrated, missingText
 
       <div className="space-y-3 rounded-lg border border-[#E2E7F2] p-4">
         <h3 className="text-[13px] font-semibold text-[#0B1533]">Run settings</h3>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 @2xl:grid-cols-3">
           <label className="space-y-1 text-[12px] text-[#3A4565]">
             <span className="font-medium">Go-live date</span>
             <input type="date" value={run.go_live_date ?? ""} disabled={!migrated || saving === "run"} onChange={(e) => setRun({ ...run, go_live_date: e.target.value || null })}

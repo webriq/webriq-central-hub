@@ -64,7 +64,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <h1 className="text-xl font-bold text-[#0B1533]">Settings</h1>
         <p className="mt-1 text-[13px] text-[#5F6A88]">{SECTION_DESCRIPTION[active]}</p>
       </header>
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
         {sections.length > 1 && <SettingsNav sections={sections} active={active} />}
         <div className="min-w-0 flex-1 space-y-5">
           <ActiveSection section={active} isAdmin={viewer.isAdmin} migrated={viewer.migrated} />

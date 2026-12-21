@@ -10,6 +10,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 // only when it would not fit below AND there is more room above. The choice is then locked for that
 // open; coordinates keep following the field on scroll/resize, and max-height is clamped to the side
 // that was chosen so nothing is ever cut off by the viewport.
+//
+// Task 647: while the menu is open the anchor is polled each frame. A field that grows (chips added) or a
+// popover that moves because of it makes the stored rect stale, and the menu would cover the chips. That
+// re-measure keeps the chosen side and flips it only if that side has become too cramped (less than
+// MIN_HEIGHT) while the other has more room. Scroll/window resize re-position but never flip.
 
 // Marks a Share Picker menu so an enclosing anchored panel can tell nested menus from outside clicks.
 export const NESTED_MENU = "[data-share-picker-menu]";
@@ -29,6 +34,13 @@ type Options = {
   align?: "start" | "end";
 };
 
+const spaceOn = (side: Placement, r: { top: number; bottom: number }) => (side === "up" ? r.top - GAP - EDGE : window.innerHeight - r.bottom - GAP - EDGE);
+/** Keeps `side` unless it has less than MIN_HEIGHT of room and the opposite side has more. */
+function flipIfCramped(side: Placement, r: { top: number; bottom: number }): Placement {
+  const other: Placement = side === "up" ? "down" : "up";
+  return spaceOn(side, r) < MIN_HEIGHT && spaceOn(other, r) > spaceOn(side, r) ? other : side;
+}
+
 export function useAnchoredMenu({ width, align = "start" }: Options = {}) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -36,9 +48,23 @@ export function useAnchoredMenu({ width, align = "start" }: Options = {}) {
   const [rect, setRect] = useState<Rect | null>(null);
   const [placement, setPlacement] = useState<Placement | null>(null);
 
-  const measure = useCallback(() => {
+  // Skips a measure that changed nothing (no extra render). The viewport size counts as a change: menuStyle reads window.innerHeight on render
+  // (max-height, the up menu's bottom), so a window resize must re-render even when the anchor did not move. A flip needs the ANCHOR's own rect to
+  // change and `allowFlip` (the poll, except on a scroll/resize frame): the first frame after open compares against the rect show() stored, and a viewport-only change, never flip.
+  const lastRect = useRef<Rect | null>(null);
+  const lastViewport = useRef({ w: 0, h: 0 });
+  const measure = useCallback((allowFlip = false) => {
     const r = anchorRef.current?.getBoundingClientRect();
-    if (r) setRect({ left: r.left, width: r.width, top: r.top, bottom: r.bottom });
+    if (!r) return;
+    const prev = lastRect.current;
+    const rectChanged = !prev || prev.left !== r.left || prev.width !== r.width || prev.top !== r.top || prev.bottom !== r.bottom;
+    const viewportChanged = lastViewport.current.w !== window.innerWidth || lastViewport.current.h !== window.innerHeight;
+    if (!rectChanged && !viewportChanged) return;
+    lastViewport.current = { w: window.innerWidth, h: window.innerHeight };
+    const next = { left: r.left, width: r.width, top: r.top, bottom: r.bottom };
+    lastRect.current = next;
+    setRect(next);
+    if (allowFlip && rectChanged) setPlacement((p) => (p === null ? p : flipIfCramped(p, next)));
   }, []);
 
   const show = useCallback(() => { measure(); setPlacement(null); setOpen(true); }, [measure]);
@@ -55,8 +81,15 @@ export function useAnchoredMenu({ width, align = "start" }: Options = {}) {
 
   useEffect(() => {
     if (!open) return;
+    // Task 647: a pure MOVE of the anchor (the Notes popover grows upward when a chip is added, field height unchanged) fires no
+    // resize/scroll event and no ResizeObserver callback, so the anchor is polled once per frame while the menu is open. measure() skips an
+    // unchanged rect, so a still frame costs one getBoundingClientRect and no render. A scroll/resize event marks the next frame as
+    // non-flipping: the user moving the page must never flip the menu, only the field itself moving or resizing may.
     let frame = 0;
-    const sync = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure); };
+    let noFlip = false;
+    const tick = () => { const f = !noFlip; noFlip = false; measure(f); frame = requestAnimationFrame(tick); };
+    frame = requestAnimationFrame(tick);
+    const sync = () => { noFlip = true; };
     const onPointerDown = (e: MouseEvent) => {
       const t = e.target as Element;
       // A picker menu nested inside this one (portaled elsewhere) counts as inside.
