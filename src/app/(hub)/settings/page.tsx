@@ -28,6 +28,7 @@ import { historyLines, latestVersion, type SlaVersion } from "@/lib/scorecard/sl
 import { SLA_SEVERITIES } from "@/lib/scorecard/severity";
 import { DEFAULT_SETTINGS as DEFAULT_REPLY_SETTINGS, loadReplySettings } from "@/lib/desk/reply-settings";
 import { parseSettingsRow as parseTicketCheck, SETTINGS_COLS as TICKET_CHECK_COLS, type TicketCheckSettings as TicketCheckValue } from "@/lib/desk/ticket-check";
+import { DEFAULT_DIGEST_RECIPIENTS, DIGEST_COLS, isDigestColumnMissing, parseDigestRow, type DigestRecipients } from "@/lib/desk/digest-recipients";
 import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseSwitch, parseThreshold, readTriageSettingsRow, type TriageMode } from "@/lib/desk/triage";
 import { resolveSection, SECTION_DESCRIPTION, visibleSections, type SectionKey } from "./_sections";
 import { SettingsNav } from "./_settings-nav";
@@ -96,7 +97,7 @@ async function ActiveSection({ section, isAdmin, migrated }: { section: SectionK
       return <ProjectScopeEditor canEdit />;
     case "desk-triage": {
       const triage = await loadDeskTriage();
-      return <DeskTriage initial={triage.settings} migrated={triage.migrated} switchesReady={triage.switchesReady} missingText="Migration 235 (email triage) is not applied yet." />;
+      return <DeskTriage initial={triage.settings} migrated={triage.migrated} switchesReady={triage.switchesReady} digest={{ ready: triage.digestReady, value: triage.digest, people: triage.people, blocked: triage.blocked }} missingText="Migration 235 (email triage) is not applied yet." />;
     }
     case "ticket-check": {
       const check = await loadTicketCheck();
@@ -274,19 +275,30 @@ async function loadEscalation(): Promise<{ rules: RuleRow[]; settings: SettingsR
 // Task 630: the two Live switches come with migration 255. When their columns are missing the mode and threshold are still read and saved
 // (`switchesReady` false = the two switches are shown disabled, both on).
 type DeskTriageSettings = { mode: TriageMode; threshold: number; aiPriority: boolean; moodAlerts: boolean };
-async function loadDeskTriage(): Promise<{ settings: DeskTriageSettings; migrated: boolean; switchesReady: boolean }> {
+// Task 646: the digest recipients (migration 262) are read on their own; before 262 `digestReady` is false and the picker is disabled showing the default.
+type DigestState = { digestReady: boolean; digest: DigestRecipients; people: SharePerson[]; blocked: Record<string, "deactivated" | "no_access"> };
+async function loadDeskTriage(): Promise<{ settings: DeskTriageSettings; migrated: boolean; switchesReady: boolean } & DigestState> {
   const supabase = await createClient();
   const { row, error, switchesReady } = await readTriageSettingsRow(
     async (cols) => (await supabase.from("desk_triage_settings").select(cols).maybeSingle()) as unknown as { data: unknown; error: unknown },
   );
   if (error) {
     if (!isTriageMissing(error)) console.warn("[settings] desk triage read failed:", (error as { message?: string }).message);
-    return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD, aiPriority: true, moodAlerts: true }, migrated: false, switchesReady: false };
+    return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD, aiPriority: true, moodAlerts: true }, migrated: false, switchesReady: false, digestReady: false, digest: DEFAULT_DIGEST_RECIPIENTS, people: [], blocked: {} };
   }
+  const { data: digestRow, error: digestError } = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }> } } })
+    .from("desk_triage_settings").select(DIGEST_COLS).maybeSingle();
+  if (digestError && !isDigestColumnMissing(digestError)) console.warn("[settings] desk triage digest recipients read failed:", digestError.message);
+  const digestReady = !digestError;
+  const { people, blocked } = digestReady ? await loadDeskPeople() : { people: [], blocked: {} };
   return {
     settings: { mode: parseMode(row?.mode), threshold: parseThreshold(row?.nonticket_threshold), aiPriority: parseSwitch(row?.ai_priority), moodAlerts: parseSwitch(row?.mood_alerts) },
     migrated: true,
     switchesReady,
+    digestReady,
+    digest: digestReady ? parseDigestRow(digestRow as Record<string, unknown> | null) : DEFAULT_DIGEST_RECIPIENTS,
+    people,
+    blocked,
   };
 }
 
@@ -326,13 +338,16 @@ async function loadDeskDueToday(): Promise<{ settings: DueTodayValue; people: Sh
     if (!["42P01", "42703", "PGRST205", "PGRST204"].includes(error.code)) console.warn("[settings] desk reminder read failed:", error.message);
     return { settings: parseDueToday(null), people: [], blocked: {}, migrated: false };
   }
+  const { people, blocked } = await loadDeskPeople();
+  return { settings: parseDueToday(data as Record<string, unknown> | null), migrated: true, blocked, people };
+}
+// Task 646 — the Share Picker people and the "won't receive it" map, shared by Desk reminder (641) and Desk triage (the digest recipients). Moved out of loadDeskDueToday unchanged.
+async function loadDeskPeople(): Promise<{ people: SharePerson[]; blocked: Record<string, "deactivated" | "no_access"> }> {
   const { data: profiles } = await adminClient.from("profiles").select("id, full_name, role, avatar_url").neq("role", "client").order("full_name");
   const inactive = await getInactiveHubUserIds();
   const canByRole = new Map<string, boolean>();
   for (const role of new Set((profiles ?? []).map((p) => p.role))) canByRole.set(role, await deskCan(role, "desk.view_inbox"));
   return {
-    settings: parseDueToday(data as Record<string, unknown> | null),
-    migrated: true,
     blocked: Object.fromEntries((profiles ?? []).flatMap((p): [string, "deactivated" | "no_access"][] => inactive.has(p.id) ? [[p.id, "deactivated"]] : canByRole.get(p.role) !== true ? [[p.id, "no_access"]] : [])),
     people: (profiles ?? []).map((p) => ({
       id: p.id, name: p.full_name ?? "Unnamed user", role: DUE_TODAY_ROLE[p.role]?.role ?? p.role, roleLabel: DUE_TODAY_ROLE[p.role]?.label ?? p.role, avatarUrl: p.avatar_url, inactive: inactive.has(p.id),

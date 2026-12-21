@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSettingsViewer } from "@/lib/test-data";
 import { TRIAGE_MODES, triageWriteFailure, type TriageMode } from "@/lib/desk/triage";
+import { validateDigestPatch } from "@/lib/desk/digest-recipients";
 
 // Task 596 — Settings › Desk triage: PATCH { mode?: off|dry_run|live, nonticket_threshold?: 50-100, ai_priority?: boolean, mood_alerts?: boolean (task 630) }. admin / super_admin only; written with
 // the session client so migration 235's RLS (admin update) is the second gate. Before 235: 409 { error: "not_migrated" } (the section shows
 // its "not applied" note), never a 500. Task 630: before 255, a body with ai_priority / mood_alerts gets the same 409 (the update names a missing column);
-// mode and threshold alone still save.
+// mode and threshold alone still save. Task 646: digest_recipient_roles (admins | all_pm, or null = reset to the default audience) + digest_recipient_profile_ids
+// (user ids, at most 50) come together; before migration 262 they get the same 409.
 
 export async function PATCH(req: NextRequest) {
   const supabase = await createClient();
@@ -30,11 +32,13 @@ export async function PATCH(req: NextRequest) {
     if (typeof body[key] !== "boolean") return NextResponse.json({ error: `${key} must be true or false` }, { status: 400 });
     patch[key] = body[key];
   }
-  if (!Object.keys(patch).length) return NextResponse.json({ error: "Send mode, nonticket_threshold, ai_priority or mood_alerts" }, { status: 400 });
+  const digest = validateDigestPatch((body ?? {}) as Record<string, unknown>);
+  if (!digest.ok) return NextResponse.json({ error: digest.error }, { status: 400 });
+  if (!Object.keys(patch).length && !digest.set) return NextResponse.json({ error: "Send mode, nonticket_threshold, ai_priority, mood_alerts or the digest recipients" }, { status: 400 });
 
   const { data, error } = await supabase
     .from("desk_triage_settings")
-    .update({ ...patch, updated_by: user.id, updated_at: new Date().toISOString() })
+    .update({ ...patch, ...digest.set, updated_by: user.id, updated_at: new Date().toISOString() })
     .eq("id", true)
     .select("id");
   if (error) {
