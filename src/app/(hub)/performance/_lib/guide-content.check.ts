@@ -1,5 +1,8 @@
 // Run: npx tsx "src/app/(hub)/performance/_lib/guide-content.check.ts"
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { SETTINGS_SECTIONS } from "../../settings/_sections";
 import { MEASURES, MINIMUM_SCORE, SCORECARD_CACHE_SECONDS, TARGET_SCORE, WATCH_SCORE, PROVISIONAL_BUSINESS_DAYS } from "@/lib/scorecard/score";
 import { ESCALATION_DATA_USED, ESCALATION_RULES } from "@/lib/scorecard/escalation";
 import { MEASURE_COPY, MEASURE_TARGET_TEXT, NON_TICKET_TEXT } from "./measure-copy";
@@ -21,10 +24,14 @@ const stepWith = (id: string, phrase: string, atStart = false): string => {
 const w = (o: Partial<GuideWalkthrough> = {}): GuideWalkthrough => ({ id: "a", title: "A", steps: [{ text: "x", image: "a.one" }], ...o });
 
 ok("the shipped content is valid", () => { assert.deepEqual(guideProblems(GUIDE), []); });
-ok("the 13 walkthroughs are present, in order", () => {
-  assert.equal(GUIDE.length, 13);
+ok("the 14 walkthroughs are present, in order", () => {
+  assert.equal(GUIDE.length, 14);
   assert.equal(GUIDE[0].title, "Open Team Performance");
-  assert.equal(GUIDE[12].title, "Daily, weekly and monthly checklists");
+  assert.equal(GUIDE[13].title, "Daily, weekly and monthly checklists");
+  const si = GUIDE.findIndex((x) => x.id === "settings");
+  assert.equal(GUIDE[si].title, "Admins: Settings");
+  assert.equal(GUIDE[si + 1].id, "desk-settings");
+  assert.equal(GUIDE[si + 1].title, "Admins: Desk settings");
 });
 ok("task 611: the desk-tickets walkthrough sits right after the Escalations page, one screenshot key per step", () => {
   const i = GUIDE.findIndex((x) => x.id === "escalations-page");
@@ -147,7 +154,7 @@ ok("alt text names the walkthrough and step, and is capped", () => {
 ok("task 612: pages show counted projects only; alerts and chips still cover every project", () => {
   const all = GUIDE.flatMap((w) => w.steps.map((s) => s.text)).join(" ");
   assert.equal(all.includes("Escalation alerts are not affected"), false);
-  const settings = stepWith("settings", "Which projects count:", true);
+  const settings = stepWith("settings", "Projects that count (Settings", true);
   assert.ok(settings.includes(PAGES_FOLLOW_SCOPE_TEXT));
   assert.ok(PAGES_FOLLOW_SCOPE_TEXT.includes("risk chips") && PAGES_FOLLOW_SCOPE_TEXT.includes("every project"));
   const esc = stepWith("escalations-page", "Team Performance › Escalations lists the escalated items that count", true);
@@ -155,14 +162,14 @@ ok("task 612: pages show counted projects only; alerts and chips still cover eve
 });
 ok("task 649: the Settings steps name the six Desk recipient roles and the Mood alerts picker", () => {
   const roles = ["Assignees", "Assigned PMs", "Project owner PM", "All PMs", "All developers", "All admins"];
-  const tc = stepWith("settings", "Ticket check (Settings", true);
-  const reminder = stepWith("settings", "Desk reminder (Settings", true);
+  const tc = stepWith("desk-settings", "Ticket check (Settings", true);
+  const reminder = stepWith("desk-settings", "Desk reminder (Settings", true);
   for (const r of roles) { assert.ok(tc.includes(r), `ticket check: ${r}`); assert.ok(reminder.includes(r), `reminder: ${r}`); }
   assert.equal(tc.includes("Project PMs"), false, "the old Ticket check wording is gone");
   assert.ok(tc.includes("named people") && reminder.includes("named people"));
   assert.ok(reminder.includes("staff who replied in the thread") && reminder.includes("owner of the customer's projects"));
   assert.equal(reminder.includes("Everyone chosen gets the same full list"), false, "per-person lists");
-  const overview = stepWith("settings", "Admins only.", true);
+  const overview = stepWith("desk-settings", "Desk triage (Settings", true);
   assert.ok(overview.includes("Mood alerts go to") && overview.includes("phone push") && overview.includes("without Desk › Inbox access"));
   const digest = DESK_TICKET_STEPS.map((s) => s.text).find((t) => t.includes("AI triage digest arrives"))!;
   assert.ok(digest.includes("Settings › Desk triage") && digest.includes("all admins and all PMs") && digest.includes("only their own tickets") && digest.includes("only in the full digest"));
@@ -172,5 +179,49 @@ ok("task 649: the Settings steps name the six Desk recipient roles and the Mood 
   assert.equal(tc.includes("the PM roles") || reminder.includes("the PM roles"), false, "no PM-roles shorthand");
   assert.ok(DESK_TICKET_STEPS[3].text.includes("Settings › Desk triage"), "mood chip step points to the picker");
   assert.ok(DESK_TICKET_STEPS[3].text.includes('"Alert about upset clients"') && !DESK_TICKET_STEPS[3].text.includes("Alert PMs about"), "the switch label matches Settings (PR3 rename)");
+});
+ok("task 651: every quoted label in the Settings steps matches the Settings UI source, and the structure is complete", () => {
+  const read = (f: string) => readFileSync(resolve(process.cwd(), f), "utf8").replace(/&apos;|&lsquo;|&rsquo;|[‘’]/g, "'").replace(/[“”]/g, '"');
+  const S = "src/app/(hub)/settings/";
+  const sources: Record<string, [string, string[]]> = {
+    "Test data (Settings": ["settings", [S + "_settings-fields.tsx"]],
+    "Role permissions (Settings": ["settings", [S + "_role-permissions.tsx"]],
+    "Escalation (Settings": ["settings", [S + "_escalation-rules.tsx"]],
+    "Projects that count (Settings": ["settings", ["src/app/(hub)/performance/_components/project-scope-editor.tsx"]],
+    "Desk triage (Settings": ["desk-settings", [S + "_desk-triage.tsx", S + "_desk-triage-alerts.tsx", S + "_desk-triage-digest.tsx"]],
+    "Ticket check (Settings": ["desk-settings", [S + "_ticket-check.tsx"]],
+    "Desk reminder (Settings": ["desk-settings", [S + "_desk-due-today.tsx"]],
+    "SLA deadlines (Settings": ["desk-settings", [S + "_sla-deadlines.tsx"]],
+    "AI reply (Settings": ["desk-settings", [S + "_desk-reply.tsx"]],
+    "StackShift tools (Settings": ["desk-settings", [S + "page.tsx"]],
+  };
+  const NOT_UI = new Set(["saved", "Needs migration", "no PM"]); // plain wording in quotes, not a label
+  for (const [start, [wid, files]] of Object.entries(sources)) {
+    const text = stepWith(wid, start, true);
+    const src = files.map(read).join("\n");
+    const quoted = [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((q) => !NOT_UI.has(q));
+    assert.ok(quoted.length > 0, `${start}: quotes at least one label`);
+    for (const q of quoted) assert.ok(src.includes(q), `${start}: "${q}" is not in the UI source`);
+  }
+  // the section names in the overview are the sidebar's, in order
+  const overview = walk("settings").steps[0].text;
+  const labels = SETTINGS_SECTIONS.map((x) => x.label);
+  let at = overview.indexOf(labels[0]);
+  assert.ok(at >= 0, "first section named");
+  for (const l of labels.slice(1)) { const i = overview.indexOf(l, at); assert.ok(i > at, `section "${l}" in sidebar order`); at = i; }
+  // every section has its entry; the escalation levels are the code's; the retired wording is gone
+  const all = [...walk("settings").steps, ...walk("desk-settings").steps].map((x) => x.text).join(" ");
+  for (const r of ESCALATION_RULES) assert.ok(stepWith("settings", "Escalation (Settings", true).includes(r.label), r.label);
+  assert.equal(/Project PMs|alerts PMs|only groups push|Settings → /.test(all), false, "retired wording");
+  assert.ok(!/Alert PMs about/.test(all));
+  assert.ok(stepWith("desk-settings", "Desk triage (Settings", true).includes("Everyone picked gets the bell, an email and a phone push, so a whole-group role pushes to the whole group."));
+  assert.ok(stepWith("desk-settings", "Count a ticket as Met", true).includes("it is on the SLA page, not in Settings"));
+  assert.ok(stepWith("settings", "Admins only, except Test data", true).includes("Needs migration"));
+  assert.equal(walk("desk-settings").steps.at(-1)!.text.startsWith("Count a ticket as Met"), true);
+  assert.equal(readFileSync(resolve(process.cwd(), S + "_sections.ts"), "utf8").includes("alerts PMs"), false, "desk-triage section description");
+  assert.ok(read(S + "_desk-triage-alerts.tsx").includes("Everyone picked gets a phone push, so a whole-group role pushes to the whole group."));
+  assert.deepEqual(walk("settings").steps.map((x) => x.image), ["settings.sidebar", null, "settings.permissions", "settings.escalation", null], "Settings image keys (escalation kept)");
+  assert.equal(stepWith("desk-settings", "Desk triage (Settings", true) !== "" && walk("desk-settings").steps.find((x) => x.text.startsWith("Desk triage (Settings"))!.image, "desk-settings.triage", "the Desk triage shot (a key starts with its walkthrough id)");
+  assert.ok(stepWith("desk-settings", "Desk reminder (Settings", true).includes("It starts Off with nobody picked."), "Desk reminder default");
 });
 console.log(`${n} ok`);

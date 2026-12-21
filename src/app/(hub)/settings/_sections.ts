@@ -23,7 +23,7 @@ export const SECTION_DESCRIPTION: Record<SectionKey, string> = {
   permissions: "What each role can see and do across the Hub.",
   escalation: "Escalation levels, who is told about each, the email mode and where emails go.",
   projects: "Which projects Team Performance scores each quarter.",
-  "desk-triage": "How AI triage handles new Desk tickets: the mode, the not-a-ticket threshold, and whether Live sets the priority and alerts PMs.",
+  "desk-triage": "How AI triage handles new Desk tickets: the mode, the not-a-ticket threshold, and whether Live sets the priority and alerts the people picked under Mood alerts.",
   "ticket-check": "A daily check of open Desk tickets for missing severity, no assignee, overdue and stale work, and who is told about it.",
   "desk-reminder": "A morning list of Desk tickets whose first reply or close is due today, and those already overdue, and who gets it.",
   "sla-deadlines": "How many days each severity gets for the first reply and for closing a Desk ticket. A change applies only to tickets created after it.",
