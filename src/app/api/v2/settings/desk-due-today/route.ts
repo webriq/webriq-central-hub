@@ -7,6 +7,8 @@ import { parseSettingsRow, SETTINGS_COLS, validatePatch } from "@/lib/desk/due-t
 // RLS (admins read and update) is the second gate. Before 260 (42P01 / 42703 / PGRST205 / PGRST204): 409 { error: "not_migrated" } (the section shows
 // "Needs migration 260"), never a 500.
 const MISSING = new Set(["42P01", "42703", "PGRST205", "PGRST204"]);
+const CHECK_VIOLATION = "23514";
+const NEEDS_263 = "Needs migration 263 (the new recipient roles). Nothing was saved.";
 type Loose = { from: (t: string) => { select: (c: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: { code: string; message: string } | null }> }; update: (v: unknown) => { eq: (c: string, v: unknown) => { select: (c: string) => PromiseLike<{ data: unknown[] | null; error: { code: string; message: string } | null }> } } } };
 
 async function admin() {
@@ -37,6 +39,8 @@ export async function PATCH(req: NextRequest) {
   const { data, error } = await a.db.from("desk_due_today_settings").update({ ...v.set, updated_by: a.user.id, updated_at: new Date().toISOString() }).eq("id", true).select("id");
   if (error) {
     if (MISSING.has(error.code)) return NextResponse.json({ error: "not_migrated" }, { status: 409 });
+    // Task 649: the six roles need migration 263 (it widens the recipient_roles CHECK). A database without it refuses a new role here, not as a 500.
+    if (error.code === CHECK_VIOLATION && "recipient_roles" in v.set) return NextResponse.json({ error: NEEDS_263 }, { status: 409 });
     console.error("[api/v2/settings/desk-due-today] update failed:", error.message);
     return NextResponse.json({ error: "Failed to save the Desk reminder settings" }, { status: 500 });
   }

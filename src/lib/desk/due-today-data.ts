@@ -58,5 +58,5 @@ export async function loadOpenDueItems(now: Date): Promise<DueItem[]> {
   const customerIds = [...new Set(kept.map(({ row }) => row.customer_id).filter((c): c is string => !!c))];
   for (const c of await fetchByIds<{ customer_id: string; company_name: string | null }>("customers", customerIds, (chunk, from, to) =>
     adminClient.from("customers").select("customer_id, company_name").in("customer_id", chunk).order("customer_id").range(from, to))) names.set(c.customer_id, c.company_name);
-  return kept.map(({ row, f }) => ({ facts: f, customerName: row.customer_id ? names.get(row.customer_id) ?? null : null }));
+  return kept.map(({ row, f }) => ({ facts: f, customerName: row.customer_id ? names.get(row.customer_id) ?? null : null, customerId: row.customer_id }));
 }
