@@ -2,6 +2,7 @@
 // the digest and its rendering). No I/O and no AI calls here; the cron run (src/app/api/cron/ticket-daily-check/run.ts) loads the rows and
 // delivers. The check only reads and reports: it never changes a ticket. Run by _docs/task/625-ticket-check.check.ts.
 import { manilaDayStart } from "./triage-digest";
+import { DESK_RECIPIENT_ROLES, isAcceptedRole, normalizeRoles, resolveDeskRecipients, NO_PM_FALLBACK, type DeskDirectory, type DeskRecipientRole } from "./recipients";
 
 const DAY = 86_400_000;
 const MANILA_OFFSET = 8 * 3_600_000; // UTC+8, no DST
@@ -16,9 +17,8 @@ export const CHECK_LABEL: Record<CheckKey, string> = {
   unassigned: "Unassigned", no_severity: "No severity", overdue: "Overdue", no_due: "No due date", stale: "Stale", on_hold_long: "On hold too long", escalated: "Escalated",
 };
 
-export const RECIPIENT_KINDS = ["assignees", "project_pm", "all_pm", "admins"] as const;
-export type RecipientKind = (typeof RECIPIENT_KINDS)[number];
-export const RECIPIENT_LABEL: Record<RecipientKind, string> = { assignees: "Assignees", project_pm: "Project PMs", all_pm: "All PMs", admins: "Admins" };
+/** Task 649: the same six roles as every Desk section (src/lib/desk/recipients.ts). A saved `project_pm` (before 649) is read as `assigned_pm`. */
+export type RecipientKind = DeskRecipientRole;
 
 export const RUN_DAYS = ["weekdays", "daily"] as const;
 export type RunDays = (typeof RUN_DAYS)[number];
@@ -44,7 +44,7 @@ export type TicketCheckSettings = {
 export const DEFAULT_SETTINGS: TicketCheckSettings = {
   enabled: false, runDays: "weekdays", staleDays: STALE_DAYS.default, onHoldDays: ON_HOLD_DAYS.default,
   checks: { unassigned: true, no_severity: true, overdue: true, no_due: true, stale: true, on_hold_long: true },
-  recipientRoles: ["assignees", "project_pm", "admins"], recipientProfileIds: [], aiSuggestions: true, lastRunAt: null,
+  recipientRoles: ["assignees", "assigned_pm", "admins"], recipientProfileIds: [], aiSuggestions: true, lastRunAt: null,
 };
 
 /** The columns the run and the Settings page read from ticket_check_settings (migration 245). */
@@ -63,7 +63,7 @@ export function parseSettingsRow(row: Row | null | undefined): TicketCheckSettin
   const rawChecks = row.checks && typeof row.checks === "object" && !Array.isArray(row.checks) ? (row.checks as Record<string, unknown>) : {};
   const checks = { ...DEFAULT_SETTINGS.checks };
   for (const k of TOGGLE_CHECKS) if (typeof rawChecks[k] === "boolean") checks[k] = rawChecks[k] as boolean;
-  const roles = Array.isArray(row.recipient_roles) ? (row.recipient_roles.filter((r) => (RECIPIENT_KINDS as readonly unknown[]).includes(r)) as RecipientKind[]) : DEFAULT_SETTINGS.recipientRoles;
+  const roles = Array.isArray(row.recipient_roles) ? normalizeRoles(row.recipient_roles) : DEFAULT_SETTINGS.recipientRoles;
   const ids = Array.isArray(row.recipient_profile_ids) ? row.recipient_profile_ids.filter((x): x is string => typeof x === "string") : [];
   return {
     enabled: row.enabled === true,
@@ -107,8 +107,8 @@ export function validatePatch(body: unknown): { ok: true; set: Record<string, un
   }
   if (b.recipient_roles !== undefined) {
     const r = b.recipient_roles;
-    if (!Array.isArray(r) || !r.every((x) => (RECIPIENT_KINDS as readonly unknown[]).includes(x))) return { ok: false, error: `recipient_roles must be a list of: ${RECIPIENT_KINDS.join(", ")}` };
-    set.recipient_roles = [...new Set(r as string[])];
+    if (!Array.isArray(r) || !r.every(isAcceptedRole)) return { ok: false, error: `recipient_roles must be a list of: ${DESK_RECIPIENT_ROLES.join(", ")}` };
+    set.recipient_roles = normalizeRoles(r); // a posted project_pm is saved as assigned_pm
   }
   if (b.recipient_profile_ids !== undefined) {
     const r = b.recipient_profile_ids;
@@ -233,29 +233,18 @@ export function flagTickets(tickets: readonly TicketRow[], s: Pick<TicketCheckSe
 }
 
 // ── Who sees which ticket ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type Directory = {
-  adminIds: ReadonlySet<string>;
-  pmIds: ReadonlySet<string>;
-  /** project id → PMs who are members of it (loadDirectory().projectPmIds). */
-  projectPmIds: ReadonlyMap<string, readonly string[]>;
-};
+/** Task 649: the directory the roles resolve against (admins, PMs, developers, project PMs and owners). Optional parts are only needed by the roles that use them. */
+export type Directory = DeskDirectory;
 
-/** Everyone who may be told about this ticket: assignees (their own tickets), PMs on its project, all PMs, admins, named people. A ticket with no
- *  project reaches Project PMs nobody, but still reaches admins, all PMs and named people. */
-export function audienceFor(t: TicketRow, s: Pick<TicketCheckSettings, "recipientRoles" | "recipientProfileIds">, dir: Directory): Set<string> {
-  const out = new Set<string>();
-  for (const kind of s.recipientRoles) {
-    if (kind === "assignees") for (const id of t.assignees) out.add(id);
-    else if (kind === "project_pm") { if (t.projectId) for (const id of dir.projectPmIds.get(t.projectId) ?? []) out.add(id); }
-    else if (kind === "all_pm") for (const id of dir.pmIds) out.add(id);
-    else if (kind === "admins") for (const id of dir.adminIds) out.add(id);
-  }
-  for (const id of s.recipientProfileIds) out.add(id);
-  return out;
+/** Everyone who may be told about this ticket: the six roles resolved for it (assignees: its own; assigned PM: PMs on its project; project owner PM: its project's
+ *  owners; all PMs / all developers / all admins: everyone), plus named people. A project ticket has its own PMs, so the PM fallback never applies; a ticket with no
+ *  project reaches the project-scoped roles nobody, but still reaches the group roles and named people. A legacy `project_pm` counts as `assigned_pm`. */
+export function audienceFor(t: TicketRow, s: { recipientRoles: readonly (RecipientKind | "project_pm")[]; recipientProfileIds: readonly string[] }, dir: Directory): Set<string> {
+  return new Set(resolveDeskRecipients(s.recipientRoles, s.recipientProfileIds, { projectId: t.projectId, assignees: t.assignees, noFallback: true }, dir, NO_PM_FALLBACK));
 }
 
 /** recipient id → their flagged tickets, in the check order. Tickets with isTest are never part of the main map (the run builds them apart). */
-export function groupByRecipient(flagged: readonly Flagged[], s: Pick<TicketCheckSettings, "recipientRoles" | "recipientProfileIds">, dir: Directory): Map<string, Flagged[]> {
+export function groupByRecipient(flagged: readonly Flagged[], s: Parameters<typeof audienceFor>[1], dir: Directory): Map<string, Flagged[]> {
   const out = new Map<string, Flagged[]>();
   for (const f of flagged) for (const id of audienceFor(f.ticket, s, dir)) out.set(id, [...(out.get(id) ?? []), f]);
   return out;
@@ -265,7 +254,7 @@ export function groupByRecipient(flagged: readonly Flagged[], s: Pick<TicketChec
  *  filterRecipientsForProject: only Test Users stay on a test project). It fails closed: a throw from `allow` propagates (the run then sends nothing for
  *  test data and restores the marker). A ticket with no project (can't be test data, but guarded) reaches nobody. */
 export async function groupTestByRecipient(
-  flagged: readonly Flagged[], s: Pick<TicketCheckSettings, "recipientRoles" | "recipientProfileIds">, dir: Directory,
+  flagged: readonly Flagged[], s: Parameters<typeof audienceFor>[1], dir: Directory,
   allow: (ids: string[], projectId: string) => Promise<string[]>,
 ): Promise<Map<string, Flagged[]>> {
   const out = new Map<string, Flagged[]>();
