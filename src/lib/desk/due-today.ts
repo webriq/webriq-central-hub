@@ -6,15 +6,15 @@ import { runDue } from "./ticket-check";
 import { legOf, type Leg } from "@/lib/scorecard/ticket-sla-card";
 import type { TicketFacts } from "@/lib/scorecard/ticket-sla";
 import { SLA_SEVERITY_LABEL, SLA_SEVERITY_ORDER } from "@/lib/scorecard/sla-versions";
+import { isAcceptedRole, isTicketScoped, normalizeRoles, resolveDeskRecipients, DESK_RECIPIENT_ROLES, type DeskDirectory, type DeskRecipientRole } from "./recipients";
+import type { TicketPmFallback } from "@/lib/escalation/plan";
 
 // ── Settings ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-export const RECIPIENT_KINDS = ["admins", "all_pm"] as const;
-export type RecipientKind = (typeof RECIPIENT_KINDS)[number];
-export const RECIPIENT_LABEL: Record<RecipientKind, string> = { admins: "All admins", all_pm: "All PMs" };
 export const MAX_NAMED = 50;
 export const RUN_TIME_TEXT = "06:00 Manila, every day";
 
-export type DueTodaySettings = { enabled: boolean; recipientRoles: RecipientKind[]; recipientProfileIds: string[]; lastRunAt: string | null };
+/** Task 649: the reminder takes the same six roles as every Desk section (src/lib/desk/recipients.ts). */
+export type DueTodaySettings = { enabled: boolean; recipientRoles: DeskRecipientRole[]; recipientProfileIds: string[]; lastRunAt: string | null };
 export const DEFAULT_SETTINGS: DueTodaySettings = { enabled: false, recipientRoles: [], recipientProfileIds: [], lastRunAt: null };
 export const SETTINGS_COLS = "enabled, recipient_roles, recipient_profile_ids, last_run_at";
 
@@ -23,7 +23,7 @@ type Row = { enabled?: unknown; recipient_roles?: unknown; recipient_profile_ids
 /** A row (or none) → settings. Anything missing or invalid falls back to the default; unknown roles are dropped. Never throws. */
 export function parseSettingsRow(row: Row | null | undefined): DueTodaySettings {
   if (!row) return DEFAULT_SETTINGS;
-  const roles = Array.isArray(row.recipient_roles) ? (row.recipient_roles.filter((r) => (RECIPIENT_KINDS as readonly unknown[]).includes(r)) as RecipientKind[]) : [];
+  const roles = Array.isArray(row.recipient_roles) ? normalizeRoles(row.recipient_roles) : [];
   const ids = Array.isArray(row.recipient_profile_ids) ? row.recipient_profile_ids.filter((x): x is string => typeof x === "string") : [];
   return { enabled: row.enabled === true, recipientRoles: [...new Set(roles)], recipientProfileIds: [...new Set(ids)], lastRunAt: typeof row.last_run_at === "string" ? row.last_run_at : null };
 }
@@ -38,8 +38,8 @@ export function validatePatch(body: unknown): { ok: true; set: Record<string, un
   for (const k of Object.keys(b)) if (!["enabled", "recipient_roles", "recipient_profile_ids"].includes(k)) return { ok: false, error: `Unknown setting "${k.slice(0, 40)}"` };
   if (b.enabled !== undefined) { if (typeof b.enabled !== "boolean") return { ok: false, error: "enabled must be true or false" }; set.enabled = b.enabled; }
   if (b.recipient_roles !== undefined) {
-    if (!Array.isArray(b.recipient_roles) || b.recipient_roles.some((r) => !(RECIPIENT_KINDS as readonly unknown[]).includes(r))) return { ok: false, error: "recipient_roles may only hold admins and all_pm" };
-    set.recipient_roles = [...new Set(b.recipient_roles as string[])];
+    if (!Array.isArray(b.recipient_roles) || b.recipient_roles.some((r) => !isAcceptedRole(r))) return { ok: false, error: `recipient_roles may only hold: ${DESK_RECIPIENT_ROLES.join(", ")}` };
+    set.recipient_roles = normalizeRoles(b.recipient_roles);
   }
   if (b.recipient_profile_ids !== undefined) {
     const ids = b.recipient_profile_ids;
@@ -60,7 +60,11 @@ export function skipReason(s: DueTodaySettings, now: Date): SkipReason | null {
 }
 
 // ── The three groups ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-export type DueItem = { facts: TicketFacts; customerName: string | null };
+export type DueItem = {
+  facts: TicketFacts; customerName: string | null;
+  /** Task 649: the ticket's customer (customers.customer_id) and its thread's staff authors, for the ticket-scoped roles. Absent = none known. */
+  customerId?: string | null; assignees?: readonly string[];
+};
 export type DueLine = {
   id: string; displayId: string; subject: string; customer: string | null; severity: string;
   /** Manila date (YYYY-MM-DD) of the leg that put the ticket in its group. */
@@ -119,18 +123,39 @@ export const hasContent = (g: Groups): boolean => g.total > 0;
 
 // ── Who gets it ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type StaffRow = { id: string; role: string | null };
+/** Task 649: Assignees, Assigned PMs and Project owner PM get only the tickets that are theirs; the other roles and named people get every ticket. */
+export type ReminderAudience = Pick<DueTodaySettings, "recipientRoles" | "recipientProfileIds">;
+
 /**
- * The chosen people: all admins / all PMs when picked, plus the named profiles. Clients and anyone with no role are never included; inactive staff are dropped;
- * and so is a role that may not open Desk › Inbox (`canView`), because the list names tickets and customers. `staff` is every profile that could match.
+ * recipient id → their list of items (in the input order), before any inactive / client / access filtering. Someone reached by a whole-group role or by name gets
+ * every item; otherwise each person gets the items that resolve to them through a ticket-scoped role (assignees = the thread's staff, assigned PM = the customer's PMs else
+ * `fallback`, project owner PM = owners of the customer's projects). A ticket with no customer never uses the PM fallback. Pure.
  */
-export function pickRecipients(s: Pick<DueTodaySettings, "recipientRoles" | "recipientProfileIds">, staff: readonly StaffRow[], inactive: ReadonlySet<string>, canView: (role: string) => boolean): { ids: string[]; skippedNoAccess: number } {
-  const named = new Set(s.recipientProfileIds);
-  const chosen = staff.filter((p) => {
-    if (!p.role || p.role === "client") return false;
-    if (named.has(p.id)) return true;
-    if (s.recipientRoles.includes("admins") && (p.role === "admin" || p.role === "super_admin")) return true;
-    return s.recipientRoles.includes("all_pm") && p.role === "pm";
-  });
+export function recipientLists(items: readonly DueItem[], s: ReminderAudience, dir: DeskDirectory, fallback: TicketPmFallback): Map<string, DueItem[]> {
+  const roles = normalizeRoles(s.recipientRoles);
+  const scoped = roles.filter(isTicketScoped);
+  const group = roles.filter((r) => !isTicketScoped(r));
+  const everyone = new Set(resolveDeskRecipients(group, s.recipientProfileIds, { projectId: null, assignees: [] }, dir, fallback));
+  const out = new Map<string, DueItem[]>();
+  for (const id of everyone) out.set(id, [...items]);
+  if (!scoped.length) return out;
+  const own = new Map<string, DueItem[]>();
+  for (const it of items) {
+    const ctx = { projectId: null, assignees: it.assignees ?? [], customerId: it.customerId ?? null };
+    for (const id of resolveDeskRecipients(scoped, [], ctx, dir, fallback)) if (!everyone.has(id)) own.set(id, [...(own.get(id) ?? []), it]);
+  }
+  for (const [id, list] of own) out.set(id, list);
+  return out;
+}
+
+/**
+ * Task 649: the final filter over already-resolved ids (the reminder's, from recipientLists): clients and people with no role are never included; inactive staff are dropped;
+ * and so is a role that may not open Desk › Inbox (`canView`), because the list names tickets and customers. `staff` holds a row for each id that exists as a profile.
+ * Used by the reminder and, since task 649 PR3, the AI triage digest (it replaced pickRecipients, which resolved only admins / all_pm).
+ */
+export function filterDeskRecipients(ids: Iterable<string>, staff: readonly StaffRow[], inactive: ReadonlySet<string>, canView: (role: string) => boolean): { ids: string[]; skippedNoAccess: number } {
+  const wanted = new Set(ids);
+  const chosen = staff.filter((p) => wanted.has(p.id) && p.role && p.role !== "client");
   const active = chosen.filter((p) => !inactive.has(p.id));
   const ok = active.filter((p) => canView(p.role!));
   return { ids: [...new Set(ok.map((p) => p.id))], skippedNoAccess: active.length - ok.length };

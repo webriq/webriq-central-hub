@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { SharePicker, type SharePerson, type ShareRoleOption } from "@/components/share-picker";
 import {
-  CHECK_LABEL, ON_HOLD_DAYS, RECIPIENT_KINDS, RECIPIENT_LABEL, STALE_DAYS, TOGGLE_CHECKS, type RecipientKind, type RunDays, type TicketCheckSettings as Settings, type ToggleCheck,
+  CHECK_LABEL, ON_HOLD_DAYS, STALE_DAYS, TOGGLE_CHECKS, type RecipientKind, type RunDays, type TicketCheckSettings as Settings, type ToggleCheck,
 } from "@/lib/desk/ticket-check";
+import { DESK_RECIPIENT_ROLES, DESK_ROLE_LABEL } from "@/lib/desk/recipients";
 
 // Task 625 — Settings › Ticket check (admins only): the daily check of Desk › Tickets (05:00 Manila), what it looks for, and who is told.
 // Every control saves at once through PATCH /api/v2/settings/ticket-check (the same pattern as Desk triage). Before migration 245 every control is
@@ -24,9 +25,14 @@ const RUN_TEXT: Record<RunDays, { label: string; help: string }> = {
   weekdays: { label: "Mon–Fri", help: "Runs at 05:00 Manila on weekdays. Nothing is sent on Saturday and Sunday." },
   daily: { label: "Every day", help: "Runs at 05:00 Manila every day, weekends included." },
 };
-const ROLE_OPTIONS: ShareRoleOption[] = RECIPIENT_KINDS.map((k) => ({ value: k, label: RECIPIENT_LABEL[k] }));
+const ROLE_OPTIONS: ShareRoleOption[] = DESK_RECIPIENT_ROLES.map((k) => ({ value: k, label: DESK_ROLE_LABEL[k] }));
 const ROLE_HELP: Record<RecipientKind, string> = {
-  assignees: "Only their own tickets.", project_pm: "Tickets on projects where they are a PM member.", all_pm: "Every ticket.", admins: "Every ticket.",
+  assignees: "Only the tickets they are assigned to.",
+  assigned_pm: "Only tickets on projects where they are a PM member.",
+  project_owner_pm: "Only tickets on projects they own.",
+  all_pm: "Every ticket.",
+  all_developers: "Every ticket.",
+  admins: "Every ticket.",
 };
 
 type Patch = Record<string, unknown>;
@@ -166,7 +172,7 @@ export function TicketCheckSettings({ initial, people, migrated, missingText }: 
           </div>
           {noRecipients && <p className="mt-1 text-[12px] text-[#8A5A00]">Nobody is picked, so nothing will be sent.</p>}
           <ul className="mt-2 space-y-0.5 text-[12px] text-[#5F6A88]">
-            {RECIPIENT_KINDS.map((k) => <li key={k}><span className="font-semibold text-[#3A4565]">{RECIPIENT_LABEL[k]}:</span> {ROLE_HELP[k]}</li>)}
+            {DESK_RECIPIENT_ROLES.map((k) => <li key={k}><span className="font-semibold text-[#3A4565]">{DESK_ROLE_LABEL[k]}:</span> {ROLE_HELP[k]}</li>)}
             <li><span className="font-semibold text-[#3A4565]">Named people:</span> every ticket.</li>
           </ul>
         </div>

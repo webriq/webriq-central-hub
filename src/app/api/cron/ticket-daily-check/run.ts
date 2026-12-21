@@ -9,7 +9,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { createNotification } from "@/lib/notifications";
 import { filterRecipientsForProject, loadTestScope } from "@/lib/test-data";
 import { getInactiveHubUserIds } from "@/lib/users/status";
-import { loadDirectory } from "@/lib/escalation/run";
+import { loadDeskDirectory } from "@/lib/desk/recipients-server";
 import { loadEmailDelivery, loadFullNames } from "@/lib/escalation/email-delivery";
 import { sendErrorForConsole } from "@/lib/escalation/email-test";
 import { fetchAll, fetchByIds, MeasureUnavailable } from "@/lib/scorecard/paginate";
@@ -70,7 +70,6 @@ export async function runTicketCheck(now: Date): Promise<RunResult> {
     let test: Flagged[];
     let onHoldSource: RunResult["onHoldSource"];
     let dir: Directory;
-    let admins: string[];
     try {
       const loaded = await loadTickets();
       onHoldSource = loaded.onHoldSource;
@@ -79,9 +78,7 @@ export async function runTicketCheck(now: Date): Promise<RunResult> {
       test = flagged.filter((f) => f.ticket.isTest);
       if (!main.length && !test.length) return { ok: true, sent: false, reason: "nothing flagged", flagged: 0, testFlagged: 0, onHoldSource };
       const projectIds = [...new Set(flagged.map((f) => f.ticket.projectId).filter((x): x is string => !!x))];
-      const d = await loadDirectory(projectIds);
-      admins = await loadAdmins();
-      dir = { adminIds: new Set(admins), pmIds: new Set(d.pmIds), projectPmIds: d.projectPmIds };
+      dir = await loadDeskDirectory(projectIds); // task 649: all six roles (admins, PMs, developers, project PMs and owners); a read error fails closed below
     } catch (err) {
       await restore();
       return fail("load", err);
@@ -215,11 +212,6 @@ async function loadTickets(): Promise<{ tickets: TicketRow[]; onHoldSource: "sta
     });
   }
   return { tickets, onHoldSource };
-}
-
-async function loadAdmins(): Promise<string[]> {
-  const rows = await fetchAll<{ id: string }>("profiles", (from, to) => adminClient.from("profiles").select("id").in("role", ["admin", "super_admin"]).order("id").range(from, to));
-  return rows.map((r) => r.id);
 }
 
 /** role + is_test_user of each recipient; clients are left out. Throws on error (fail closed). */

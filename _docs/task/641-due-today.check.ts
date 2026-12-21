@@ -5,13 +5,17 @@ import Module from "node:module";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { fake, tables, errors, reset, type Row } from "./641-fake-db";
-import { groupDue, hasContent, manilaYmd, parseSettingsRow, pickRecipients, reminderNotification, renderReminderEmail, skipReason, validatePatch, LIST_CAP, type DueItem, type DueTodaySettings } from "../../src/lib/desk/due-today";
+import { groupDue, hasContent, manilaYmd, parseSettingsRow, filterDeskRecipients, recipientLists, reminderNotification, renderReminderEmail, skipReason, validatePatch, LIST_CAP, type DueItem, type DueTodaySettings } from "../../src/lib/desk/due-today";
 import { buildCard } from "../../src/lib/scorecard/ticket-sla-card";
 import { pickVersion, type SlaVersion } from "../../src/lib/scorecard/sla-versions";
 import { ticketFacts, runningHold, type SlaRulesFor, type TicketSlaRow } from "../../src/lib/scorecard/ticket-sla";
 import type { SlaSeverity } from "../../src/lib/scorecard/severity";
 
 let n = 0;
+
+/** Task 649 PR3: pickRecipients was replaced by recipientLists + filterDeskRecipients; this is the same question asked the new way (roles and named people → ids). */
+const pickRecipients = (s: { recipientRoles: string[]; recipientProfileIds: string[] }, staff: { id: string; role: string | null }[], inactive: ReadonlySet<string>, canView: (r: string) => boolean) =>
+  filterDeskRecipients(recipientLists([], s as never, { pmIds: staff.filter((p) => p.role === "pm").map((p) => p.id), adminIds: staff.filter((p) => p.role === "admin" || p.role === "super_admin").map((p) => p.id), projectPmIds: new Map() }, { mode: "all_pm", profileIds: [] }).keys(), staff, inactive, canView);
 const ok = async (name: string, fn: () => void | Promise<void>) => { await fn(); n++; console.log("PASS", name); };
 
 // ── Stubs for the modules that touch the outside world ──

@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { DigestRecipientsPicker, type DigestProps } from "./_desk-triage-digest";
+import { AlertRecipientsPicker, type AlertProps } from "./_desk-triage-alerts";
 import { TRIAGE_MODES, thresholdDecision, type TriageMode } from "@/lib/desk/triage";
 
 // Task 596 — Settings › Desk triage (admins only): the AI triage switch for new Desk email threads and the non-ticket confidence threshold.
 const MODE_TEXT: Record<TriageMode, { label: string; help: string }> = {
   off: { label: "Off", help: "No AI. New email and StackShift tickets come in exactly as before." },
   dry_run: { label: "Dry run", help: "The AI answers and the answer is stored, but nothing changes: priority stays Normal, nothing is tagged, no alerts. Run in dry run for 1 week, then compare with the report before switching to live." },
-  live: { label: "Live", help: "The AI tags confident non-tickets (no “ticket created” email to the sender). The two switches below decide whether it also sets the priority and alerts the customer's PMs about an upset client." },
+  live: { label: "Live", help: "The AI tags confident non-tickets (no “ticket created” email to the sender). The two switches below decide whether it also sets the priority and alerts the people picked under Mood alerts about an upset client." },
 };
 
 // Task 630: the two parts of Live that can be switched off on their own. They apply only in Live and only to new tickets.
@@ -23,14 +24,14 @@ const SWITCH_TEXT: Record<SwitchKey, { label: string; on: string; off: string }>
     off: "The AI's answer is still stored and shown, but the priority is left alone: Normal for email, the help desk's own priority for StackShift tickets.",
   },
   mood_alerts: {
-    label: "Alert PMs about upset clients",
-    on: "The customer's PMs get an in-app and email alert when a client is irate, or frustrated on a High or Critical ticket.",
+    label: "Alert about upset clients",
+    on: "The people picked under Mood alerts (by default the customer's PMs) get an in-app, push and email alert when a client is irate, or frustrated on a High or Critical ticket.",
     off: "No alert is sent. The client's mood is still stored and shown.",
   },
 };
 const SWITCHES_MISSING = "The two switches need migration 255, which is not applied yet. Until then both count as on.";
 
-export function DeskTriage({ initial, migrated, switchesReady, digest, missingText }: { initial: { mode: TriageMode; threshold: number; aiPriority: boolean; moodAlerts: boolean }; migrated: boolean; switchesReady: boolean; digest: DigestProps; missingText: string }) {
+export function DeskTriage({ initial, migrated, switchesReady, digest, alerts, missingText }: { initial: { mode: TriageMode; threshold: number; aiPriority: boolean; moodAlerts: boolean }; migrated: boolean; switchesReady: boolean; digest: DigestProps; alerts: AlertProps; missingText: string }) {
   const [mode, setMode] = useState<TriageMode>(initial.mode);
   const [threshold, setThreshold] = useState(String(initial.threshold));
   // savedRef = the last value the server confirmed (the prop `initial` never changes after load, so it can't be the comparison or the undo target).
@@ -204,6 +205,7 @@ export function DeskTriage({ initial, migrated, switchesReady, digest, missingTe
               ))}
             </div>
           </fieldset>
+          <AlertRecipientsPicker ready={migrated && alerts.ready} value={alerts.value} people={alerts.people} blocked={alerts.blocked} />
           <DigestRecipientsPicker ready={migrated && digest.ready} value={digest.value} people={digest.people} blocked={digest.blocked} />
           {error && <p role="alert" className="text-[12px] text-[#C0392B]">{error}</p>}
       </div>

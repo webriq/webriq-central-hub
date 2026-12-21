@@ -7,6 +7,8 @@ import { parseSettingsRow, SETTINGS_COLS, validatePatch } from "@/lib/desk/ticke
 // RLS (admins read and update) is the second gate. Before 245 (42P01 / 42703 / PGRST205 / PGRST204): 409 { error: "not_migrated" } (the section shows
 // "Needs migration 245"), never a 500.
 const MISSING = new Set(["42P01", "42703", "PGRST205", "PGRST204"]);
+const CHECK_VIOLATION = "23514";
+const NEEDS_263 = "Needs migration 263 (the new recipient roles). Nothing was saved.";
 
 async function admin() {
   const supabase = await createClient();
@@ -51,6 +53,8 @@ export async function PATCH(req: NextRequest) {
     .select("id");
   if (error) {
     if (MISSING.has(error.code)) return NextResponse.json({ error: "not_migrated" }, { status: 409 });
+    // Task 649: the six roles need migration 263 (it widens the recipient_roles CHECK). Until then a save that holds a new role is refused here, not a 500.
+    if (error.code === CHECK_VIOLATION && "recipient_roles" in set) return NextResponse.json({ error: NEEDS_263 }, { status: 409 });
     console.error("[api/v2/settings/ticket-check] update failed:", error.message);
     return NextResponse.json({ error: "Failed to save the ticket check settings" }, { status: 500 });
   }

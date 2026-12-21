@@ -52,6 +52,9 @@ export type DigestItem = {
   kindAt: string | null;
   /** Task 618 — the AI said a developer can't start without more from the client (null/absent: not flagged, or migration 244 not applied). */
   needsInfo?: { missing: string[] } | null;
+  /** Task 649 — the ticket's customer and the staff who wrote in its thread, for the ticket-scoped digest recipients (src/lib/desk/digest-recipients.ts digestLists). Absent = none known. */
+  customerId?: string | null;
+  assignees?: readonly string[];
 };
 
 export type ReviewLine = { inboxId: string; ticketNumber: number | null; subject: string; senderDomain: string; note: string; confidence: number; via?: string };

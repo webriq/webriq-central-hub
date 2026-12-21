@@ -1,16 +1,19 @@
 // Task 603 — the AI triage daily review digest run. Reads 596's inbox_triage rows (and their inbox fields) since the last digest, builds the
 // digest (src/lib/desk/triage-digest.ts, pure) and sends it to the people chosen in Settings › Desk triage (task 646; default admins and PMs): in-app (type desk_triage_digest) plus email following
 // escalation_settings.email_mode. Test-customer tickets are left out of everyone's digest and go, in-app only, to the Test Users among the
-// recipients. No AI calls, no tagging. adminClient: cron service job under src/app/api/cron/** (documented exception).
+// recipients. Task 649: whole-group roles and named people get the full digest; Assignees, Assigned PMs and Project owner PM get a digest of only their own tickets. No AI calls, no tagging. adminClient: cron service job under src/app/api/cron/** (documented exception).
 // Never throws. Triage off, migration 235/238 missing, nothing triaged, or already sent today → nothing sent.
 import { adminClient } from "@/lib/supabase/admin";
 import { createNotification } from "@/lib/notifications";
 import { loadTestScope } from "@/lib/test-data";
 import { loadPermissions } from "@/lib/permissions/load";
 import { hasPermission } from "@/lib/permissions/can";
-import { fetchAll, fetchByIds } from "@/lib/scorecard/paginate";
-import { pickRecipients, type StaffRow } from "@/lib/desk/due-today";
-import { DEFAULT_DIGEST_RECIPIENTS, DIGEST_COLS, isDigestColumnMissing, parseDigestRow, type DigestRecipients } from "@/lib/desk/digest-recipients";
+import { fetchByIds } from "@/lib/scorecard/paginate";
+import { filterDeskRecipients, type StaffRow } from "@/lib/desk/due-today";
+import { isTicketScoped, normalizeRoles } from "@/lib/desk/recipients";
+import { loadDeskDirectory } from "@/lib/desk/recipients-server";
+import { loadThreadStaff, loadTicketPmFallback } from "@/lib/escalation/run";
+import { DEFAULT_DIGEST_RECIPIENTS, DIGEST_COLS, digestLists, isDigestColumnMissing, parseDigestRow, type DigestRecipients } from "@/lib/desk/digest-recipients";
 import {
   clampMissing, isTriageMissing, NEEDS_INFO_COLS, parseMode, parseMood, parseThreshold, senderDomainOf, SEVERITIES, TRIAGE_REASONS, withNeedsInfoFallback,
   type Severity, type TriageReason,
@@ -69,16 +72,22 @@ export async function runTriageDigest(now: Date): Promise<DigestResult> {
     const period = { start: start.toISOString(), end: nowIso };
     let main: Digest;
     let test: Digest;
-    let recipients: string[];
-    let testRecipients: string[];
+    let people: Map<string, { main: Digest; test: Digest | null }>;
     try {
       const scope = await loadTestScope(); // fails closed (throws): never count test rows by accident
       const items = await loadItems(start.toISOString(), new Set(scope.customerIds));
       main = buildDigest(items.filter((i) => !i.isTest), { start, end: now, threshold });
       test = buildDigest(items.filter((i) => i.isTest), { start, end: now, threshold });
       if (!digestHasContent(main) && !digestHasContent(test)) return { ok: true, sent: false, reason: "nothing triaged", period, triaged: 0, testTriaged: 0 };
-      recipients = await loadRecipients();
-      testRecipients = digestHasContent(test) ? await testUsersAmong(recipients) : [];
+      const lists = await loadAudience(await loadDigestRecipients(), items);
+      const testUsers = new Set(digestHasContent(test) ? await testUsersAmong([...lists.keys()]) : []);
+      people = new Map();
+      for (const [id, list] of lists) {
+        const own = { start, end: now, threshold };
+        const m = buildDigest(list.filter((i) => !i.isTest), own);
+        const t = testUsers.has(id) ? buildDigest(list.filter((i) => i.isTest), own) : null;
+        people.set(id, { main: m, test: t && digestHasContent(t) ? t : null });
+      }
     } catch (err) {
       await restore();
       return fail("load", err);
@@ -96,16 +105,14 @@ export async function runTriageDigest(now: Date): Promise<DigestResult> {
         console.error(`[cron/desk-triage-digest] in-app to ${id} failed:`, err);
       }
     };
-    if (digestHasContent(main)) {
-      const n = digestNotification(main);
-      for (const id of recipients) await notify(id, n);
+    const mine = new Map<string, Digest>();
+    let testRecipients = 0;
+    for (const [id, p] of people) {
+      if (digestHasContent(p.main)) { mine.set(id, p.main); await notify(id, digestNotification(p.main)); }
+      if (p.test) { testRecipients++; await notify(id, digestNotification(p.test, "AI triage digest (test data)")); }
     }
-    if (testRecipients.length) {
-      const n = digestNotification(test, "AI triage digest (test data)");
-      for (const id of testRecipients) await notify(id, n);
-    }
-    const email = digestHasContent(main) ? await sendEmails(recipients, main) : { mode: "skipped", sent: 0, failed: 0 };
-    return { ok: true, sent: inApp > 0, period, triaged: main.triaged, testTriaged: test.triaged, recipients: recipients.length, testRecipients: testRecipients.length, inAppFailed, email };
+    const email = digestHasContent(main) ? await sendEmails(mine) : { mode: "skipped", sent: 0, failed: 0 };
+    return { ok: true, sent: inApp > 0, period, triaged: main.triaged, testTriaged: test.triaged, recipients: people.size, testRecipients, inAppFailed, email };
   } catch (err) {
     return fail("run", err);
   }
@@ -200,6 +207,7 @@ async function loadItems(since: string, testCustomers: ReadonlySet<string>): Pro
       kindSource: src === "manual" || src === "ai" ? src : null,
       kindAt: i.not_a_ticket_at ?? null,
       needsInfo: t.ticket === "TICKET" && t.needs_info === true ? { missing: clampMissing(t.needs_info_missing) } : null,
+      customerId: i.customer_id,
     });
   }
   return items;
@@ -223,20 +231,35 @@ async function readInactive(): Promise<Set<string>> {
 }
 
 /**
- * Task 646: the people chosen in Settings › Desk triage (default: every admin, super admin and PM) through 641's pickRecipients: clients, deactivated staff and roles without
- * desk.view_inbox (can(), through loadPermissions) get nothing. Nobody chosen → nobody (no fallback). Throws on a read error (fail closed).
+ * Task 649: who gets which digest. The chosen roles and named people are resolved per item (digestLists: whole-group roles and named people get every item; the
+ * ticket-scoped roles get the items that are theirs; the directory, the PM fallback setting and the thread authors are read only when a chosen role needs them), then
+ * clients, deactivated staff and roles without desk.view_inbox (can(), through loadPermissions) are dropped. Nobody chosen → nobody (no fallback). Throws on a read error
+ * (fail closed). With only All admins / All PMs / named people this is the same audience, and the same full digest, as before 649.
  */
-export async function loadRecipients(): Promise<string[]> {
-  const chosen = await loadDigestRecipients();
-  const settings = { recipientRoles: chosen.roles, recipientProfileIds: chosen.profileIds };
-  const roles = [...(chosen.roles.includes("admins") ? ["admin", "super_admin"] : []), ...(chosen.roles.includes("all_pm") ? ["pm"] : [])];
-  const byRole = roles.length ? await fetchAll<StaffRow>("profiles", (from, to) => adminClient.from("profiles").select("id, role").in("role", roles as never).order("id").range(from, to)) : [];
-  const named = await fetchByIds<StaffRow>("profiles", chosen.profileIds, (chunk, from, to) => adminClient.from("profiles").select("id, role").in("id", chunk).order("id").range(from, to));
-  const staff = [...new Map([...byRole, ...named].map((p) => [p.id, p])).values()];
+async function loadAudience(chosen: DigestRecipients, items: readonly DigestItem[]): Promise<Map<string, DigestItem[]>> {
+  const roles = normalizeRoles(chosen.roles);
+  const scoped = roles.filter(isTicketScoped);
+  let list = [...items];
+  if (roles.includes("assignees")) {
+    const threads = await loadThreadStaff(items.map((i) => i.inboxId));
+    list = items.map((i) => ({ ...i, assignees: threads.get(i.inboxId) ?? [] }));
+  }
+  const customerIds = roles.includes("assigned_pm") || roles.includes("project_owner_pm") ? [...new Set(items.map((i) => i.customerId).filter((c): c is string => !!c))] : [];
+  const dir = await loadDeskDirectory([], customerIds);
+  const fallback = roles.includes("assigned_pm") && scoped.length ? await loadTicketPmFallback() : { mode: "all_pm" as const, profileIds: [] };
+  const lists = digestLists(list, roles, chosen.profileIds, dir, fallback);
+  const ids = [...lists.keys()];
+  const staff = await fetchByIds<StaffRow>("profiles", ids, (chunk, from, to) => adminClient.from("profiles").select("id, role").in("id", chunk).order("id").range(from, to));
   const inactive = await readInactive();
   const allowed = new Map<string, boolean>();
   for (const role of new Set(staff.map((p) => p.role).filter((r): r is string => !!r))) allowed.set(role, hasPermission(await loadPermissions(role, adminClient), "desk.view_inbox")); // no session on pg_cron: read role_permissions with the service client
-  return pickRecipients(settings, staff, inactive, (role) => allowed.get(role) === true).ids;
+  const keep = new Set(filterDeskRecipients(ids, staff, inactive, (role) => allowed.get(role) === true).ids);
+  return new Map([...lists].filter(([id]) => keep.has(id)));
+}
+
+/** The people the chosen audience reaches (task 646's contract, kept for its check): with no items, whole-group roles and named people only. */
+export async function loadRecipients(): Promise<string[]> {
+  return [...(await loadAudience(await loadDigestRecipients(), [])).keys()];
 }
 
 async function testUsersAmong(ids: readonly string[]): Promise<string[]> {
@@ -248,11 +271,13 @@ async function testUsersAmong(ids: readonly string[]): Promise<string[]> {
 
 // Task 615: email follows the escalation email rule, mode and "Send emails to" (loadEmailDelivery): in test mode every email goes to the
 // redirect list, marked "[TEST for <name>]", and no console line shows a redirect address.
-async function sendEmails(recipients: readonly string[], digest: Digest): Promise<{ mode: string; sent: number; failed: number; test_to: boolean }> {
+async function sendEmails(digests: ReadonlyMap<string, Digest>): Promise<{ mode: string; sent: number; failed: number; test_to: boolean }> {
   const { mode, redirect } = await loadEmailDelivery("cron/desk-triage-digest");
   const test_to = !!redirect;
   if (mode === "off") return { mode, sent: 0, failed: 0, test_to };
-  const { data: users, error } = await adminClient.from("hub_users").select("id, email").in("id", recipients as string[]);
+  const recipients = [...digests.keys()];
+  if (!recipients.length) return { mode, sent: 0, failed: 0, test_to };
+  const { data: users, error } = await adminClient.from("hub_users").select("id, email").in("id", recipients);
   if (error) {
     console.error("[cron/desk-triage-digest] staff email lookup failed:", error.message);
     return { mode, sent: 0, failed: recipients.length, test_to };
@@ -268,7 +293,7 @@ async function sendEmails(recipients: readonly string[], digest: Digest): Promis
       continue;
     }
     try {
-      await sendTriageDigestEmail(u.email, digest, redirectTo ? { to: redirectTo, fullName: names.get(u.id) ?? null } : null);
+      await sendTriageDigestEmail(u.email, digests.get(u.id)!, redirectTo ? { to: redirectTo, fullName: names.get(u.id) ?? null } : null);
       sent++;
     } catch (err) {
       failed++;
