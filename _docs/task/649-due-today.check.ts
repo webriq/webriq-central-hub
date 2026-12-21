@@ -5,7 +5,7 @@ import Module from "node:module";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { fake, tables, errors, reset, type Row } from "./641-fake-db";
-import { filterDeskRecipients, groupDue, parseSettingsRow, pickRecipients, recipientLists, validatePatch, type DueItem } from "../../src/lib/desk/due-today";
+import { filterDeskRecipients, groupDue, parseSettingsRow, recipientLists, validatePatch, type DueItem, type StaffRow } from "../../src/lib/desk/due-today";
 import { DESK_RECIPIENT_ROLES, type DeskDirectory } from "../../src/lib/desk/recipients";
 import { pickVersion, type SlaVersion } from "../../src/lib/scorecard/sla-versions";
 import { ticketFacts, type SlaRulesFor, type TicketSlaRow } from "../../src/lib/scorecard/ticket-sla";
@@ -37,6 +37,19 @@ const row = (id: string, o: Partial<TicketSlaRow> = {}): TicketSlaRow => ({ id, 
 const item = (id: string, customerId: string | null, assignees?: string[]): DueItem => ({
   facts: ticketFacts({ row: row(id), events: [], forTicket, holidays: new Set(), nowIso: FRI, lastReply: null, override: null }), customerName: customerId ? `Co ${customerId}` : null, customerId, assignees,
 });
+/** A frozen copy of the pre-649 pickRecipients (admins / all_pm by role, plus named people), kept here as the reference the new path must match. */
+function oldPickRecipients(s: { recipientRoles: readonly string[]; recipientProfileIds: readonly string[] }, staff: readonly StaffRow[], inactive: ReadonlySet<string>, canView: (role: string) => boolean) {
+  const named = new Set(s.recipientProfileIds);
+  const chosen = staff.filter((p) => {
+    if (!p.role || p.role === "client") return false;
+    if (named.has(p.id)) return true;
+    if (s.recipientRoles.includes("admins") && (p.role === "admin" || p.role === "super_admin")) return true;
+    return s.recipientRoles.includes("all_pm") && p.role === "pm";
+  });
+  const active = chosen.filter((p) => !inactive.has(p.id));
+  const ok = active.filter((p) => canView(p.role!));
+  return { ids: [...new Set(ok.map((p) => p.id))], skippedNoAccess: active.length - ok.length };
+}
 const idsOf = (l: DueItem[] | undefined) => (l ?? []).map((i) => i.facts.id).join("");
 
 const dir: DeskDirectory = {
@@ -90,13 +103,13 @@ async function main() {
   });
 
   // ── {all_pm} (and admins / named) is exactly what it sent before 649 ──
-  await ok("default {all_pm}: the same recipients, the same full list, the same skipped count as pickRecipients on the same items", () => {
+  await ok("default {all_pm}: the same recipients, the same full list, the same skipped count as the pre-649 rule (a frozen copy of pickRecipients) on the same items", () => {
     const staff = [{ id: "pmA", role: "pm" }, { id: "pmB", role: "pm" }, { id: "pmC", role: "pm" }, { id: "gone", role: "pm" }, { id: "hr", role: "pm" }, { id: "adm1", role: "admin" }, { id: "dev1", role: "developer" }, { id: "cli", role: "client" }];
     const d: DeskDirectory = { ...dir, pmIds: ["pmA", "pmB", "pmC", "gone", "hr"] };
     const can = (r: string) => r !== "developer";
     const gone = new Set(["gone"]);
     for (const s of [set(["all_pm"]), set(["admins", "all_pm"], ["dev1", "cli"]), set(["admins"]), set([], ["pmA"])]) {
-      const old = pickRecipients(s as never, staff, gone, can);
+      const old = oldPickRecipients(s, staff, gone, can);
       const lists = recipientLists(items, s, d, FB);
       const now = filterDeskRecipients(lists.keys(), staff, gone, can);
       assert.deepEqual(now.ids.sort(), old.ids.sort(), JSON.stringify(s));
@@ -190,6 +203,10 @@ async function main() {
     assert.equal(notes.length + emails.length, 0); assert.equal((tables.desk_due_today_settings[0] as Row).last_run_at, null);
     setup(["assigned_pm"]); errors.project_members = { code: "XX000", message: "down" };
     assert.equal((await runDueToday(NOW)).reason, "load failed"); assert.equal(notes.length, 0);
+    setup(["assigned_pm"]); errors.projects = { code: "XX000", message: "down" };
+    const p = await runDueToday(NOW);
+    assert.deepEqual([p.ok, p.sent, p.reason], [false, false, "load failed"], "a failing customer-projects read must not widen Assigned PMs to the fallback");
+    assert.equal(notes.length + emails.length, 0); assert.equal((tables.desk_due_today_settings[0] as Row).last_run_at, null);
   });
   await ok("run: only the reads a role needs happen (All PMs does not read thread authors or customer projects)", async () => {
     setup(["all_pm"]); const { log } = await import("./641-fake-db");
@@ -206,8 +223,8 @@ async function main() {
     const ui = readFileSync("src/app/(hub)/settings/_desk-due-today.tsx", "utf8");
     assert.ok(ui.includes("DESK_RECIPIENT_ROLES.map((k) => ({ value: k, label: DESK_ROLE_LABEL[k] }))") && ui.includes("ROLE_HELP"));
     const run = readFileSync("src/app/api/cron/desk-due-today/run.ts", "utf8");
-    assert.ok(run.includes("filterDeskRecipients") && !run.includes("pickRecipients"), "the reminder uses the new filter; pickRecipients stays for the digest");
-    assert.ok(readFileSync("src/app/api/cron/desk-triage-digest/run.ts", "utf8").includes("pickRecipients"), "the digest is unchanged in PR2");
+    assert.ok(run.includes("filterDeskRecipients") && !run.includes("pickRecipients"), "the reminder uses the new filter");
+    assert.ok(readFileSync("src/app/api/cron/desk-triage-digest/run.ts", "utf8").includes("filterDeskRecipients") && !readFileSync("src/lib/desk/due-today.ts", "utf8").includes("export function pickRecipients"), "since PR3 both runs use filterDeskRecipients and pickRecipients is gone");
   });
   console.log(`649 due-today check: ${n} ok`);
 }

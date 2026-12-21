@@ -28,6 +28,7 @@ import { historyLines, latestVersion, type SlaVersion } from "@/lib/scorecard/sl
 import { SLA_SEVERITIES } from "@/lib/scorecard/severity";
 import { DEFAULT_SETTINGS as DEFAULT_REPLY_SETTINGS, loadReplySettings } from "@/lib/desk/reply-settings";
 import { parseSettingsRow as parseTicketCheck, SETTINGS_COLS as TICKET_CHECK_COLS, type TicketCheckSettings as TicketCheckValue } from "@/lib/desk/ticket-check";
+import { ALERT_COLS, DEFAULT_ALERT_RECIPIENTS, isAlertColumnMissing, parseAlertRow, type AlertRecipients } from "@/lib/desk/alert-recipients";
 import { DEFAULT_DIGEST_RECIPIENTS, DIGEST_COLS, isDigestColumnMissing, parseDigestRow, type DigestRecipients } from "@/lib/desk/digest-recipients";
 import { DEFAULT_THRESHOLD, isTriageMissing, parseMode, parseSwitch, parseThreshold, readTriageSettingsRow, type TriageMode } from "@/lib/desk/triage";
 import { resolveSection, SECTION_DESCRIPTION, visibleSections, type SectionKey } from "./_sections";
@@ -97,7 +98,7 @@ async function ActiveSection({ section, isAdmin, migrated }: { section: SectionK
       return <ProjectScopeEditor canEdit />;
     case "desk-triage": {
       const triage = await loadDeskTriage();
-      return <DeskTriage initial={triage.settings} migrated={triage.migrated} switchesReady={triage.switchesReady} digest={{ ready: triage.digestReady, value: triage.digest, people: triage.people, blocked: triage.blocked }} missingText="Migration 235 (email triage) is not applied yet." />;
+      return <DeskTriage initial={triage.settings} migrated={triage.migrated} switchesReady={triage.switchesReady} digest={{ ready: triage.digestReady, value: triage.digest, people: triage.people, blocked: triage.blocked }} alerts={{ ready: triage.alertReady, value: triage.alerts, people: triage.people, blocked: triage.blocked }} missingText="Migration 235 (email triage) is not applied yet." />;
     }
     case "ticket-check": {
       const check = await loadTicketCheck();
@@ -276,7 +277,7 @@ async function loadEscalation(): Promise<{ rules: RuleRow[]; settings: SettingsR
 // (`switchesReady` false = the two switches are shown disabled, both on).
 type DeskTriageSettings = { mode: TriageMode; threshold: number; aiPriority: boolean; moodAlerts: boolean };
 // Task 646: the digest recipients (migration 262) are read on their own; before 262 `digestReady` is false and the picker is disabled showing the default.
-type DigestState = { digestReady: boolean; digest: DigestRecipients; people: SharePerson[]; blocked: Record<string, "deactivated" | "no_access"> };
+type DigestState = { digestReady: boolean; digest: DigestRecipients; alertReady: boolean; alerts: AlertRecipients; people: SharePerson[]; blocked: Record<string, "deactivated" | "no_access"> };
 async function loadDeskTriage(): Promise<{ settings: DeskTriageSettings; migrated: boolean; switchesReady: boolean } & DigestState> {
   const supabase = await createClient();
   const { row, error, switchesReady } = await readTriageSettingsRow(
@@ -284,18 +285,25 @@ async function loadDeskTriage(): Promise<{ settings: DeskTriageSettings; migrate
   );
   if (error) {
     if (!isTriageMissing(error)) console.warn("[settings] desk triage read failed:", (error as { message?: string }).message);
-    return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD, aiPriority: true, moodAlerts: true }, migrated: false, switchesReady: false, digestReady: false, digest: DEFAULT_DIGEST_RECIPIENTS, people: [], blocked: {} };
+    return { settings: { mode: "off", threshold: DEFAULT_THRESHOLD, aiPriority: true, moodAlerts: true }, migrated: false, switchesReady: false, digestReady: false, digest: DEFAULT_DIGEST_RECIPIENTS, alertReady: false, alerts: DEFAULT_ALERT_RECIPIENTS, people: [], blocked: {} };
   }
   const { data: digestRow, error: digestError } = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }> } } })
     .from("desk_triage_settings").select(DIGEST_COLS).maybeSingle();
   if (digestError && !isDigestColumnMissing(digestError)) console.warn("[settings] desk triage digest recipients read failed:", digestError.message);
   const digestReady = !digestError;
-  const { people, blocked } = digestReady ? await loadDeskPeople() : { people: [], blocked: {} };
+  // Task 649: the mood alert recipients (migration 263) are read on their own too; before 263 `alertReady` is false and that picker is disabled showing the default.
+  const { data: alertRow, error: alertError } = await (supabase as unknown as { from: (t: string) => { select: (c: string) => { maybeSingle: () => PromiseLike<{ data: unknown; error: { code?: string; message: string } | null }> } } })
+    .from("desk_triage_settings").select(ALERT_COLS).maybeSingle();
+  if (alertError && !isAlertColumnMissing(alertError)) console.warn("[settings] desk triage alert recipients read failed:", alertError.message);
+  const alertReady = !alertError;
+  const { people, blocked } = digestReady || alertReady ? await loadDeskPeople() : { people: [], blocked: {} };
   return {
     settings: { mode: parseMode(row?.mode), threshold: parseThreshold(row?.nonticket_threshold), aiPriority: parseSwitch(row?.ai_priority), moodAlerts: parseSwitch(row?.mood_alerts) },
     migrated: true,
     switchesReady,
     digestReady,
+    alertReady,
+    alerts: alertReady ? parseAlertRow(alertRow as Record<string, unknown> | null) : DEFAULT_ALERT_RECIPIENTS,
     digest: digestReady ? parseDigestRow(digestRow as Record<string, unknown> | null) : DEFAULT_DIGEST_RECIPIENTS,
     people,
     blocked,

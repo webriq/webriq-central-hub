@@ -10,10 +10,6 @@ import { isAcceptedRole, isTicketScoped, normalizeRoles, resolveDeskRecipients, 
 import type { TicketPmFallback } from "@/lib/escalation/plan";
 
 // ── Settings ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The two roles the Desk triage DIGEST still offers (task 646; it moves to the six roles in task 649 PR3). The reminder itself uses DeskRecipientRole. */
-export const RECIPIENT_KINDS = ["admins", "all_pm"] as const;
-export type RecipientKind = (typeof RECIPIENT_KINDS)[number];
-export const RECIPIENT_LABEL: Record<RecipientKind, string> = { admins: "All admins", all_pm: "All PMs" };
 export const MAX_NAMED = 50;
 export const RUN_TIME_TEXT = "06:00 Manila, every day";
 
@@ -127,23 +123,6 @@ export const hasContent = (g: Groups): boolean => g.total > 0;
 
 // ── Who gets it ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export type StaffRow = { id: string; role: string | null };
-/**
- * The chosen people: all admins / all PMs when picked, plus the named profiles. Clients and anyone with no role are never included; inactive staff are dropped;
- * and so is a role that may not open Desk › Inbox (`canView`), because the list names tickets and customers. `staff` is every profile that could match.
- */
-export function pickRecipients(s: Pick<DueTodaySettings, "recipientRoles" | "recipientProfileIds">, staff: readonly StaffRow[], inactive: ReadonlySet<string>, canView: (role: string) => boolean): { ids: string[]; skippedNoAccess: number } {
-  const named = new Set(s.recipientProfileIds);
-  const chosen = staff.filter((p) => {
-    if (!p.role || p.role === "client") return false;
-    if (named.has(p.id)) return true;
-    if (s.recipientRoles.includes("admins") && (p.role === "admin" || p.role === "super_admin")) return true;
-    return s.recipientRoles.includes("all_pm") && p.role === "pm";
-  });
-  const active = chosen.filter((p) => !inactive.has(p.id));
-  const ok = active.filter((p) => canView(p.role!));
-  return { ids: [...new Set(ok.map((p) => p.id))], skippedNoAccess: active.length - ok.length };
-}
-
 /** Task 649: Assignees, Assigned PMs and Project owner PM get only the tickets that are theirs; the other roles and named people get every ticket. */
 export type ReminderAudience = Pick<DueTodaySettings, "recipientRoles" | "recipientProfileIds">;
 
@@ -172,7 +151,7 @@ export function recipientLists(items: readonly DueItem[], s: ReminderAudience, d
 /**
  * Task 649: the final filter over already-resolved ids (the reminder's, from recipientLists): clients and people with no role are never included; inactive staff are dropped;
  * and so is a role that may not open Desk › Inbox (`canView`), because the list names tickets and customers. `staff` holds a row for each id that exists as a profile.
- * Same rules as pickRecipients (which the digest still uses until PR3), applied to ids instead of roles.
+ * Used by the reminder and, since task 649 PR3, the AI triage digest (it replaced pickRecipients, which resolved only admins / all_pm).
  */
 export function filterDeskRecipients(ids: Iterable<string>, staff: readonly StaffRow[], inactive: ReadonlySet<string>, canView: (role: string) => boolean): { ids: string[]; skippedNoAccess: number } {
   const wanted = new Set(ids);

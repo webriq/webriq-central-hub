@@ -3,6 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getSettingsViewer } from "@/lib/test-data";
 import { TRIAGE_MODES, triageWriteFailure, type TriageMode } from "@/lib/desk/triage";
 import { validateDigestPatch } from "@/lib/desk/digest-recipients";
+import { validateAlertPatch } from "@/lib/desk/alert-recipients";
+
+const CHECK_VIOLATION = "23514";
+const NEEDS_263 = "Needs migration 263 (the new recipient roles). Nothing was saved.";
 
 // Task 596 — Settings › Desk triage: PATCH { mode?: off|dry_run|live, nonticket_threshold?: 50-100, ai_priority?: boolean, mood_alerts?: boolean (task 630) }. admin / super_admin only; written with
 // the session client so migration 235's RLS (admin update) is the second gate. Before 235: 409 { error: "not_migrated" } (the section shows
@@ -34,14 +38,18 @@ export async function PATCH(req: NextRequest) {
   }
   const digest = validateDigestPatch((body ?? {}) as Record<string, unknown>);
   if (!digest.ok) return NextResponse.json({ error: digest.error }, { status: 400 });
-  if (!Object.keys(patch).length && !digest.set) return NextResponse.json({ error: "Send mode, nonticket_threshold, ai_priority, mood_alerts or the digest recipients" }, { status: 400 });
+  const alerts = validateAlertPatch((body ?? {}) as Record<string, unknown>);
+  if (!alerts.ok) return NextResponse.json({ error: alerts.error }, { status: 400 });
+  if (!Object.keys(patch).length && !digest.set && !alerts.set) return NextResponse.json({ error: "Send mode, nonticket_threshold, ai_priority, mood_alerts, the digest recipients or the mood alert recipients" }, { status: 400 });
 
   const { data, error } = await supabase
     .from("desk_triage_settings")
-    .update({ ...patch, ...digest.set, updated_by: user.id, updated_at: new Date().toISOString() })
+    .update({ ...patch, ...digest.set, ...alerts.set, updated_by: user.id, updated_at: new Date().toISOString() })
     .eq("id", true)
     .select("id");
   if (error) {
+    // Task 649: the six roles need migration 263 (it widens the digest roles CHECK and adds the alert columns): refused here, not as a 500.
+    if (error.code === CHECK_VIOLATION && (digest.set || alerts.set)) return NextResponse.json({ error: NEEDS_263 }, { status: 409 });
     const f = triageWriteFailure(error, "Failed to save the Desk triage settings");
     if (f.status === 500) console.error("[api/v2/settings/desk-triage] update failed:", error.message);
     return NextResponse.json(f.body, { status: f.status });

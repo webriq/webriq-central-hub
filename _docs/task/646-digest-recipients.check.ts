@@ -5,9 +5,13 @@ import Module from "node:module";
 import path from "node:path";
 import { fake, tables, errors, reset, type Row } from "./641-fake-db";
 import { DEFAULT_DIGEST_RECIPIENTS, isDigestColumnMissing, parseDigestRow, validateDigestPatch } from "../../src/lib/desk/digest-recipients";
-import { pickRecipients, type StaffRow } from "../../src/lib/desk/due-today";
+import { filterDeskRecipients, recipientLists, type StaffRow } from "../../src/lib/desk/due-today";
 
 let n = 0;
+
+/** Task 649 PR3: pickRecipients was replaced by recipientLists + filterDeskRecipients; this asks the same question the new way (roles and named people → ids). */
+const pickRecipients = (s: { recipientRoles: readonly string[]; recipientProfileIds: string[] }, staff: readonly StaffRow[], inactive: ReadonlySet<string>, canView: (r: string) => boolean) =>
+  filterDeskRecipients(recipientLists([], s as never, { pmIds: staff.filter((p) => p.role === "pm").map((p) => p.id), adminIds: staff.filter((p) => p.role === "admin" || p.role === "super_admin").map((p) => p.id), projectPmIds: new Map() }, { mode: "all_pm", profileIds: [] }).keys(), staff, inactive, canView);
 const ok = async (name: string, fn: () => void | Promise<void>) => { await fn(); n++; console.log("PASS", name); };
 
 const W = path.resolve(__dirname, "../..");
@@ -78,7 +82,7 @@ async function main() {
     assert.equal(isDigestColumnMissing(null), false);
   });
 
-  await ok("default audience through pickRecipients = today's rule (admins + super admins + PMs, minus deactivated; clients, developers and hr never)", () => {
+  await ok("default audience through recipientLists + filterDeskRecipients = today's rule (admins + super admins + PMs, minus deactivated; clients, developers and hr never)", () => {
     const r = pickRecipients({ recipientRoles: DEFAULT_DIGEST_RECIPIENTS.roles, recipientProfileIds: [] }, staff, inactive, canView);
     assert.deepEqual(sorted(r.ids), sorted([ADMIN, SUPER, PM1, PM2]));
   });

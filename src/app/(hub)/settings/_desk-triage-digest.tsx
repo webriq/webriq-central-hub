@@ -5,12 +5,20 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SharePicker, type SharePerson, type ShareRoleOption } from "@/components/share-picker";
-import { RECIPIENT_KINDS, RECIPIENT_LABEL, type RecipientKind } from "@/lib/desk/due-today";
+import { DESK_RECIPIENT_ROLES, DESK_ROLE_LABEL, type DeskRecipientRole } from "@/lib/desk/recipients";
 import { DEFAULT_DIGEST_RECIPIENTS, type DigestRecipients } from "@/lib/desk/digest-recipients";
 
 // Task 646 — Settings › Desk triage › "Send the daily review to": who gets the 08:00 AI triage digest (task 603). Saves at once through PATCH /api/v2/settings/desk-triage
 // (digest_recipient_roles + digest_recipient_profile_ids together; roles null = back to the default audience). Before migration 262 the picker is disabled and shows the default.
-const ROLE_OPTIONS: ShareRoleOption[] = RECIPIENT_KINDS.map((k) => ({ value: k, label: RECIPIENT_LABEL[k] }));
+const ROLE_OPTIONS: ShareRoleOption[] = DESK_RECIPIENT_ROLES.map((k) => ({ value: k, label: DESK_ROLE_LABEL[k] }));
+const ROLE_HELP: Record<DeskRecipientRole, string> = {
+  assignees: "Only the tickets they have replied on.",
+  assigned_pm: "Only the tickets of their customers (the customers' PMs; a customer with no PM follows Settings › Escalation).",
+  project_owner_pm: "Only the tickets of customers whose projects they own.",
+  all_pm: "The full digest.",
+  all_developers: "The full digest.",
+  admins: "The full digest.",
+};
 export type DigestProps = { ready: boolean; value: DigestRecipients; people: SharePerson[]; blocked: Record<string, "deactivated" | "no_access"> };
 
 export function DigestRecipientsPicker({ ready, value, people, blocked }: DigestProps) {
@@ -69,7 +77,7 @@ export function DigestRecipientsPicker({ ready, value, people, blocked }: Digest
           emptyLabel="Nobody"
           onChange={(next) => {
             const prev = v;
-            const roles = next.roles as RecipientKind[];
+            const roles = next.roles as DeskRecipientRole[];
             setV({ custom: true, roles, profileIds: next.userIds });
             void save({ digest_recipient_roles: roles, digest_recipient_profile_ids: next.userIds }, () => setV(prev));
           }}
@@ -92,6 +100,11 @@ export function DigestRecipientsPicker({ ready, value, people, blocked }: Digest
           {skipped.map((id) => <li key={id}><span className="font-semibold">{nameOf.get(id) ?? "Someone"}</span> won&apos;t receive it: {blocked[id] === "deactivated" ? "deactivated" : "no Desk Inbox access"}.</li>)}
         </ul>
       )}
+      <ul className="mt-2 space-y-0.5 text-[12px] text-[#5F6A88]">
+        {DESK_RECIPIENT_ROLES.map((k) => <li key={k}><span className="font-semibold text-[#3A4565]">{DESK_ROLE_LABEL[k]}:</span> {ROLE_HELP[k]}</li>)}
+        <li><span className="font-semibold text-[#3A4565]">Named people:</span> the full digest.</li>
+        <li>Assignees and PMs see only their own tickets; spam and newsletters appear only in the full digest.</li>
+      </ul>
       <p className="mt-2 text-[12px] text-[#5F6A88]"><span className="font-semibold text-[#3A4565]">Skipped always:</span> clients, deactivated users, and anyone whose role can&apos;t open Desk › Inbox.</p>
     </div>
   );

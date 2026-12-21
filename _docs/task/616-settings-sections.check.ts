@@ -34,11 +34,11 @@ ok("page: only the active section's loader runs, and admin sections are guarded 
   assert.ok(page.includes('if (section === "test-data" || !isAdmin) {'), "a non-admin always gets Test data");
   assert.ok(page.includes("resolveSection((await searchParams).section, viewer.isAdmin)"));
 });
-ok("nav: links with aria-current, sticky on md, scrollable pills on phones", () => {
+ok("nav: links with aria-current, sticky on lg (task 648), scrollable pills below it", () => {
   const nav = readFileSync("src/app/(hub)/settings/_settings-nav.tsx", "utf8");
   assert.equal(nav.split('aria-current={on ? "page" : undefined}').length - 1, 2);
-  assert.ok(nav.includes("md:sticky md:top-6"));
-  assert.ok(nav.includes("overflow-x-auto") && nav.includes("md:hidden") && nav.includes("hidden space-y-1"));
+  assert.ok(nav.includes("lg:sticky lg:top-6"));
+  assert.ok(nav.includes("overflow-x-auto") && nav.includes("lg:hidden") && nav.includes("hidden space-y-1"));
   assert.ok(!/bg-background|dark:/.test(nav));
 });
 ok("Team Performance link goes to Projects that count", () => {

@@ -63,6 +63,8 @@ export type DeskTicketCtx = {
   customerId?: string | null;
   /** True for anything that is not a real ticket (spam, newsletter): ticket-scoped roles never use the PM fallback for it. */
   noFallback?: boolean;
+  /** A mood alert is always about a real ticket, and today it reaches the PM fallback even when the ticket has no customer: keep that (task 649 PR3). */
+  fallbackWithoutCustomer?: boolean;
 };
 
 /** Customer id → the owners among the members of that customer's projects (`projects` already excludes test data and deleted ones). */
@@ -94,7 +96,7 @@ export function resolveDeskRecipients(
     pmIds: [...dir.pmIds], developerIds: [...(dir.developerIds ?? [])], projectPmIds: dir.projectPmIds, projectOwnerIds: dir.projectOwnerIds ?? new Map(), customerPmIds: dir.customerPmIds,
   };
   const rule: Rule = { level: "critical", recipient_roles: chosen.filter((r): r is RecipientRole => r !== "admins"), recipient_profile_ids: [], channels: ["in_app"], is_active: true };
-  const effective = ctx.noFallback || (!ctx.projectId && !ctx.customerId) ? NO_PM_FALLBACK : fallback;
+  const effective = ctx.noFallback || (!ctx.projectId && !ctx.customerId && !ctx.fallbackWithoutCustomer) ? NO_PM_FALLBACK : fallback;
   for (const id of resolveRecipients(rule, { projectId: ctx.projectId, assignees: ctx.assignees, customerId: ctx.customerId ?? null }, planDir, effective)) out.add(id);
   return [...out].sort();
 }

@@ -13,8 +13,10 @@ import { setTicketKind } from "./ticket-kind-server";
 import { sendMoodAlertEmail } from "@/lib/email/mood-alert-email";
 import { loadEmailDelivery, loadFullNames } from "@/lib/escalation/email-delivery";
 import { sendErrorForConsole } from "@/lib/escalation/email-test";
-import { loadDirectory, loadTicketPmFallback } from "@/lib/escalation/run";
-import { resolveRecipients, type Rule } from "@/lib/escalation/plan";
+import { loadThreadStaff, loadTicketPmFallback } from "@/lib/escalation/run";
+import { loadDeskDirectory, loadReachable } from "./recipients-server";
+import { ALERT_COLS, alertAudience, DEFAULT_ALERT_RECIPIENTS, isAlertColumnMissing, parseAlertRow, type AlertRecipients } from "./alert-recipients";
+import { normalizeRoles } from "./recipients";
 import {
   buildTriagePrompt, DEFAULT_THRESHOLD, isStaffDomain, isTriageMissing, MOOD_LABEL, needsInfoColumns, parseMode, parseSwitch, parseThreshold, parseTriage, prepareTriageText,
   readTriageSettingsRow, routeTriage, senderDomainOf, TRIAGE_SYSTEM_PROMPT, TriageSchema, withNeedsInfoFallback, type Triage, type TriageMode, type TriageRoute,
@@ -188,11 +190,19 @@ export async function recordTriage(inboxId: string, t: ThreadTriage): Promise<vo
   }
 }
 
-const ALERT_RULE: Rule = { level: "critical", recipient_roles: ["assigned_pm"], recipient_profile_ids: [], channels: ["in_app", "email"], is_active: true };
+/** The audience chosen in Settings › Desk triage › Mood alerts (migration 263). NULL = never chosen = the customer's PMs, else the Escalation fallback (today). A missing column gives the default; any other read error throws (nobody is told). */
+async function loadAlertRecipients(): Promise<AlertRecipients> {
+  const { data, error } = await adminClient.from("desk_triage_settings").select(ALERT_COLS as "id").maybeSingle();
+  if (error) {
+    if (isAlertColumnMissing(error)) return DEFAULT_ALERT_RECIPIENTS;
+    throw new Error(`alert recipients read failed: ${error.message}`);
+  }
+  return parseAlertRow(data as unknown as Parameters<typeof parseAlertRow>[0]);
+}
 
 /**
- * Allen's mood rule: IRATE, or FRUSTRATED on a HIGH/CRITICAL ticket → the customer's PMs (592: the PMs of the customer's projects, else the
- * Settings fallback), in-app plus email. Email follows escalation_settings.email_mode (off / dry_run / live) and, task 615, its "Send emails
+ * Allen's mood rule: IRATE, or FRUSTRATED on a HIGH/CRITICAL ticket → the people chosen in Settings (task 649; default: the customer's PMs, 592: the PMs of the customer's
+ * projects, else the Settings fallback), minus deactivated people, clients and roles without desk.view_inbox; in-app plus email. A whole-group role pushes to everyone in it. Email follows escalation_settings.email_mode (off / dry_run / live) and, task 615, its "Send emails
  * to" redirect (loadEmailDelivery: test mode sends to the redirect list, marked "[TEST for <name>]"). At most once per ticket
  * (inbox_triage.alerted_at is claimed first). A test customer's ticket tells Test Users only, in-app only. Never throws.
  */
@@ -212,9 +222,12 @@ export async function alertMood(inboxId: string, t: ThreadTriage, ticket: { tick
 
     const customerId = t.customerId;
     const isTest = customerId ? await customerIsTest(customerId) : false;
-    const dir = await loadDirectory([], customerId ? [customerId] : []);
+    const chosen = await loadAlertRecipients();
+    const roles = normalizeRoles(chosen.roles);
+    const dir = await loadDeskDirectory([], roles.some((r) => r === "assigned_pm" || r === "project_owner_pm") && customerId ? [customerId] : []); // reads only what a chosen role needs; a read error is caught below: nobody is told
     const fallback = await loadTicketPmFallback();
-    let recipients = resolveRecipients(ALERT_RULE, { projectId: null, assignees: [], customerId }, dir, fallback);
+    const assignees = roles.includes("assignees") ? (await loadThreadStaff([inboxId])).get(inboxId) ?? [] : [];
+    let recipients = await loadReachable(alertAudience(chosen, { customerId, assignees }, dir, fallback));
     if (isTest === null) recipients = []; // lookup failed: tell nobody (R15)
     else if (isTest) recipients = await testUsersAmong(recipients);
     if (recipients.length === 0) {
