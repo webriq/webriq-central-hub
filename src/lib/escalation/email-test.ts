@@ -126,17 +126,104 @@ export function scrubTestTo(message: string, to: string | readonly string[] | nu
   return asList(to).reduce((m, a) => (a ? m.replace(new RegExp(reEsc(a), "gi"), "[test address]") : m), message);
 }
 
-/** Task 613 QA fix — the console line for a failed send. In test mode only a scrubbed message, never the error object (nodemailer's
- *  .rejected / .response carry the redirect addresses); otherwise the error as before. */
+/**
+ * Task 652 — masks every address-like text (a***@domain: first letter and the domain stay, so the log still says which domain failed).
+ * Plain, <angle>, "quoted" local parts and any case. SMTP and API errors often echo the recipient.
+ * The lookbehind keeps the scan linear: a match can only start at the beginning of a run of local-part characters (without it, 100 KB of "a" took seconds).
+ */
+const LOCAL = "A-Za-z0-9._%+'!#$&*/=?^`{|}~-";
+const ADDRESS_RE = new RegExp(
+  `(?:"[^"\\r\\n]{1,64}"|(?<![${LOCAL}])[${LOCAL}]+)@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+`,
+  "g",
+);
+/** Each scanned or returned piece of an error: scanned up to SCAN_MAX; a longer one is returned cut at PART_MAX (masked first, then cut) plus "…". */
+const SCAN_MAX = 65_536;
+const PART_MAX = 4_096;
+// Named maskEmailAddresses on purpose: src/lib/desk/triage.ts has a different maskAddresses (…@domain, for AI prompts).
+export function maskEmailAddresses(text: string): string {
+  return text.slice(0, SCAN_MAX).replace(ADDRESS_RE, (m) => {
+    const at = m.lastIndexOf("@");
+    const local = m.slice(0, at).replace(/^"/, "");
+    return `${local.charAt(0)}***${m.slice(at)}`;
+  });
+}
+const cap = (t: string) => (t.length > PART_MAX ? `${t.slice(0, PART_MAX)}…` : t);
+
+const MAX_DEPTH = 4;
+const MAX_ITEMS = 10;
+type Bag = Record<string, unknown>;
+const isBag = (x: unknown): x is Bag => typeof x === "object" && x !== null;
+
+const MAX_KEYS = 30;
+/** True when any string reachable from the error (own enumerable props, message, cause, AggregateError.errors, arrays; depth <= 4, <= 10 items, <= 30 keys)
+ *  holds an address, is too long to scan, or lies beyond a limit (fail closed: past a cap an address may be there, so the scrubbed string is printed). */
+function hasAddress(x: unknown, depth = 0, seen = new Set<unknown>()): boolean {
+  if (typeof x === "string") return x.length > SCAN_MAX || new RegExp(ADDRESS_RE.source).test(x);
+  if (!isBag(x)) return false;
+  if (depth > MAX_DEPTH) return true;
+  if (seen.has(x)) return false;
+  seen.add(x);
+  const own = Object.keys(x);
+  if (own.length > MAX_KEYS) return true;
+  for (const k of new Set([...own, "message", "cause", "errors"])) {
+    const v = x[k];
+    if (Array.isArray(v)) {
+      if (v.length > MAX_ITEMS || v.some((e) => hasAddress(e, depth + 1, seen))) return true;
+    } else if (hasAddress(v, depth + 1, seen)) return true;
+  }
+  return false;
+}
+
+/** The short reason of an error and its causes: provider code, message, SMTP response, then "← cause" and AggregateError members. Unmasked: callers mask it. */
+function describe(x: unknown, depth = 0): string {
+  if (typeof x === "string") return x;
+  if (!isBag(x)) return String(x);
+  const msg = typeof x.message === "string" ? x.message : isBag(x.error) || typeof x.error === "string" ? describe(x.error, depth + 1) : "";
+  const code = typeof x.code === "string" ? x.code : null;
+  const response = typeof x.response === "string" && !msg.includes(x.response) ? x.response : null;
+  let out = [msg, response].filter(Boolean).join(" | ");
+  if (code && !out.includes(code)) out = out ? `${code}: ${out}` : code;
+  if (depth < MAX_DEPTH) {
+    if (x.cause != null) out += ` ← ${describe(x.cause, depth + 1)}`;
+    if (Array.isArray(x.errors) && x.errors.length) out += ` [${x.errors.slice(0, MAX_ITEMS).map((e) => describe(e, depth + 1)).join("; ")}]`;
+  }
+  return out || (depth === 0 ? Object.prototype.toString.call(x) : "");
+}
+
+/** The error as a scrubbed one-line string: the test-redirect addresses first ("[test address]"), then every other address masked, each part capped. */
+export function sendErrorText(reason: unknown, to: string | readonly string[] | null): string {
+  try {
+    return cap(maskEmailAddresses(scrubTestTo(describe(reason).slice(0, SCAN_MAX), to)));
+  } catch {
+    return UNREADABLE; // these run inside the callers' catch blocks: a throw here would end their send loops
+  }
+}
+/** Fixed text when an error cannot be read (a throwing getter or Proxy): never throws, never an address. */
+const UNREADABLE = "[send error could not be read]";
+
+/** Task 613 QA fix + task 652 — the console line for a failed send. Never prints an email address (not from the message, the SMTP .response, .rejected,
+ *  .envelope, nor a nested .cause / AggregateError member). Test mode: always the scrubbed string, never the error object. Normal mode: the error as before
+ *  when no address is anywhere in it; otherwise the scrubbed string (provider code, short reason, causes). */
 export function sendErrorForConsole(reason: unknown, to: string | readonly string[] | null): unknown {
-  if (!asList(to).length) return reason;
-  const msg = reason instanceof Error ? reason.message : typeof reason === "object" && reason && "message" in reason ? String((reason as { message: unknown }).message) : String(reason);
-  return scrubTestTo(msg, to);
+  try {
+    if (!asList(to).length && !hasAddress(reason)) return reason;
+    return sendErrorText(reason, to);
+  } catch {
+    return UNREADABLE;
+  }
+}
+
+function safeLogError(error: string, to: string | readonly string[] | null): string {
+  try {
+    return cap(maskEmailAddresses(scrubTestTo(String(error), to)));
+  } catch {
+    return UNREADABLE;
+  }
 }
 
 /** detail of one email log row: item count, test_to, and a scrubbed error. Never the redirect addresses. */
 export function emailLogDetail(items: number, to: string | readonly string[] | null, error?: string): Record<string, unknown> {
-  return { items, test_to: asList(to).length > 0, ...(error !== undefined ? { error: scrubTestTo(error, to) } : {}) };
+  return { items, test_to: asList(to).length > 0, ...(error !== undefined ? { error: safeLogError(error, to) } : {}) };
 }
 
 /** Settings › Escalation notice for the env override; null when it is off. */
