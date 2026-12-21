@@ -103,7 +103,7 @@ export function DigestRecipientsPicker({ ready, value, people, blocked }: Digest
       <ul className="mt-2 space-y-0.5 text-[12px] text-[#5F6A88]">
         {DESK_RECIPIENT_ROLES.map((k) => <li key={k}><span className="font-semibold text-[#3A4565]">{DESK_ROLE_LABEL[k]}:</span> {ROLE_HELP[k]}</li>)}
         <li><span className="font-semibold text-[#3A4565]">Named people:</span> the full digest.</li>
-        <li>Assignees and PMs see only their own tickets; spam and newsletters appear only in the full digest.</li>
+        <li>Assignees, Assigned PMs and Project owner PMs see only their own tickets; spam, newsletters and tickets with no customer appear only in the full digest.</li>
       </ul>
       <p className="mt-2 text-[12px] text-[#5F6A88]"><span className="font-semibold text-[#3A4565]">Skipped always:</span> clients, deactivated users, and anyone whose role can&apos;t open Desk › Inbox.</p>
     </div>

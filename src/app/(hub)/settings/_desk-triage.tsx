@@ -12,7 +12,7 @@ import { TRIAGE_MODES, thresholdDecision, type TriageMode } from "@/lib/desk/tri
 const MODE_TEXT: Record<TriageMode, { label: string; help: string }> = {
   off: { label: "Off", help: "No AI. New email and StackShift tickets come in exactly as before." },
   dry_run: { label: "Dry run", help: "The AI answers and the answer is stored, but nothing changes: priority stays Normal, nothing is tagged, no alerts. Run in dry run for 1 week, then compare with the report before switching to live." },
-  live: { label: "Live", help: "The AI tags confident non-tickets (no “ticket created” email to the sender). The two switches below decide whether it also sets the priority and alerts the customer's PMs about an upset client." },
+  live: { label: "Live", help: "The AI tags confident non-tickets (no “ticket created” email to the sender). The two switches below decide whether it also sets the priority and alerts the people picked under Mood alerts about an upset client." },
 };
 
 // Task 630: the two parts of Live that can be switched off on their own. They apply only in Live and only to new tickets.

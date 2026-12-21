@@ -153,4 +153,24 @@ ok("task 612: pages show counted projects only; alerts and chips still cover eve
   const esc = stepWith("escalations-page", "Team Performance › Escalations lists the escalated items that count", true);
   assert.ok(esc.includes("tasks on counted projects") && esc.includes("no customer") && esc.includes("projects that don't count"));
 });
+ok("task 649: the Settings steps name the six Desk recipient roles and the Mood alerts picker", () => {
+  const roles = ["Assignees", "Assigned PMs", "Project owner PM", "All PMs", "All developers", "All admins"];
+  const tc = stepWith("settings", "Ticket check (Settings", true);
+  const reminder = stepWith("settings", "Desk reminder (Settings", true);
+  for (const r of roles) { assert.ok(tc.includes(r), `ticket check: ${r}`); assert.ok(reminder.includes(r), `reminder: ${r}`); }
+  assert.equal(tc.includes("Project PMs"), false, "the old Ticket check wording is gone");
+  assert.ok(tc.includes("named people") && reminder.includes("named people"));
+  assert.ok(reminder.includes("staff who replied in the thread") && reminder.includes("owner of the customer's projects"));
+  assert.equal(reminder.includes("Everyone chosen gets the same full list"), false, "per-person lists");
+  const overview = stepWith("settings", "Admins only.", true);
+  assert.ok(overview.includes("Mood alerts go to") && overview.includes("phone push") && overview.includes("without Desk › Inbox access"));
+  const digest = DESK_TICKET_STEPS.map((s) => s.text).find((t) => t.includes("AI triage digest arrives"))!;
+  assert.ok(digest.includes("Settings › Desk triage") && digest.includes("all admins and all PMs") && digest.includes("only their own tickets") && digest.includes("only in the full digest"));
+  assert.equal(digest.includes("for admins and PMs at 08:00"), false, "the old fixed audience is gone");
+  assert.equal(digest.includes("Assignees and PMs get"), false, "All PMs get the full digest, so the scoped roles are named");
+  assert.ok(digest.includes("Assigned PMs and Project owner PMs get a digest of only their own tickets") && digest.includes("all PMs, all developers and named people get the full one") && digest.includes("tickets with no customer") && digest.includes("check that the people alerted"));
+  assert.equal(tc.includes("the PM roles") || reminder.includes("the PM roles"), false, "no PM-roles shorthand");
+  assert.ok(DESK_TICKET_STEPS[3].text.includes("Settings › Desk triage"), "mood chip step points to the picker");
+  assert.ok(DESK_TICKET_STEPS[3].text.includes('"Alert about upset clients"') && !DESK_TICKET_STEPS[3].text.includes("Alert PMs about"), "the switch label matches Settings (PR3 rename)");
+});
 console.log(`${n} ok`);
