@@ -270,8 +270,8 @@ async function main() {
     const route = readFileSync("src/app/api/v2/settings/desk-triage/route.ts", "utf8");
     assert.ok(route.includes("CHECK_VIOLATION && (digest.set || alerts.set)") && route.includes("Needs migration 263") && route.includes("...alerts.set"));
     const ui = readFileSync("src/app/(hub)/settings/_desk-triage-alerts.tsx", "utf8");
-    assert.ok(ui.includes("save({ alert_recipient_roles: null }") && !/alert_recipient_roles: \["assigned_pm"\]/.test(ui) && ui.includes("phone push to everyone in that group"));
-    assert.ok(readFileSync("src/app/(hub)/settings/_desk-triage-digest.tsx", "utf8").includes("spam and newsletters appear only in the full digest"));
+    assert.ok(ui.includes("save({ alert_recipient_roles: null }") && !/alert_recipient_roles: \["assigned_pm"\]/.test(ui) && ui.includes("a whole-group role pushes to the whole group"));
+    assert.ok(readFileSync("src/app/(hub)/settings/_desk-triage-digest.tsx", "utf8").includes("spam, newsletters and tickets with no customer appear only in"));
     assert.ok(readFileSync("src/lib/desk/triage-server.ts", "utf8").includes("loadReachable(") && !readFileSync("src/lib/desk/triage-server.ts", "utf8").includes("ALERT_RULE"));
   });
   console.log(`649 alerts+digest check: ${n} ok`);

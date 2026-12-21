@@ -104,7 +104,7 @@ export function AlertRecipientsPicker({ ready, value, people, blocked }: AlertPr
       <ul className="mt-2 space-y-0.5 text-[12px] text-[#5F6A88]">
         {DESK_RECIPIENT_ROLES.map((k) => <li key={k}><span className="font-semibold text-[#3A4565]">{DESK_ROLE_LABEL[k]}:</span> {ROLE_HELP[k]}</li>)}
         <li><span className="font-semibold text-[#3A4565]">Named people:</span> every alert.</li>
-        <li><span className="font-semibold text-[#3A4565]">Whole-group roles</span> (All PMs, All developers, All admins) send a phone push to everyone in that group.</li>
+        <li>Everyone picked gets a phone push, so a whole-group role pushes to the whole group.</li>
       </ul>
       <p className="mt-2 text-[12px] text-[#5F6A88]"><span className="font-semibold text-[#3A4565]">Skipped always:</span> clients, deactivated users, and anyone whose role can&apos;t open Desk › Inbox.</p>
     </div>

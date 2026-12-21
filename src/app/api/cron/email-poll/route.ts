@@ -19,6 +19,7 @@ import { subjectsMatch } from "@/lib/email/subject";
 import { pollSentFolder, type SentPollResult } from "@/lib/email/sent-ingest";
 import { notifyCustomerTicketCreated } from "@/lib/desk/customer-view-access";
 import { DEFAULT_THRESHOLD } from "@/lib/desk/triage";
+import { retryMoodAlerts } from "@/lib/desk/alert-retry";
 import {
   alertMood, createTriageBudget, loadTriageSettings, logTriageCall, recordTriage, triageNewThread,
   type ThreadTriage, type TriageBudget, type TriageSettings,
@@ -46,6 +47,15 @@ export async function POST(req: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // Task 650 — resend mood alerts that failed (alertMood released its claim). It lives HERE because inbox_triage covers every channel (email, Desk poll,
+  // StackShift) and this is the most frequent Desk cron (every 5 min); if the email poll is ever moved or removed, move this call with it. Placed before the
+  // Zoho calls so a mail outage cannot skip it; retryMoodAlerts never throws and stops after ~20 s.
+  try {
+    await retryMoodAlerts();
+  } catch {
+    /* never fails or slows the poll */
   }
 
   const folderId = process.env.ZOHO_MAIL_INBOX_FOLDER_ID;
