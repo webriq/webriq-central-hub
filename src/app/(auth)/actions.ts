@@ -340,7 +340,7 @@ export async function inviteUser(
   email: string,
   fullName: string,
   role: "admin" | "hr" | "pm" | "developer" | "super_admin"
-): Promise<{ tempPassword?: string; error?: string }> {
+): Promise<{ tempPassword?: string; error?: string; emailSent?: false }> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated." };
@@ -380,7 +380,14 @@ export async function inviteUser(
     await adminClient.from("profiles").update({ role, full_name: fullName }).eq("id", data.user.id);
   }
 
-  await sendInvitationEmail(email, fullName, tempPassword);
+  // Task 667 — the account exists by now: a failed send must not throw (the raw mail error can quote the address, and the admin would never see the temp
+  // password). Log it masked and return the password with emailSent:false so the page can say "share it yourself".
+  try {
+    await sendInvitationEmail(email, fullName, tempPassword);
+  } catch (e) {
+    console.error("[inviteUser] invitation email failed:", emailErrorForLog(e));
+    return { tempPassword, emailSent: false };
+  }
   return { tempPassword };
 }
 
