@@ -4,6 +4,7 @@ import { transporter, FROM } from "@/lib/email/mailer";
 import { dispatchTicketSoon } from "./dispatch";
 import { shouldNotifyCustomer } from "./stepdown-logic";
 import { isSiteSignedOff } from "./parity";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 // Task 446 — a staff reply on a direct (channel='stackshift') ticket. There is no Zoho Mail thread to
 // reply into, so the reply is just a public staff message: inserting it fires the
@@ -56,7 +57,7 @@ export async function replyOnDirectTicket(params: {
           html: bodyHtml,
         });
       } catch (err) {
-        console.error("[stackshift-support] customer reply email failed:", err);
+        console.error("[stackshift-support] customer reply email failed:", emailErrorForLog(err));
       }
     }
   });

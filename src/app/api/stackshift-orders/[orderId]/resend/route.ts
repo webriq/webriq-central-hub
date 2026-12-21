@@ -5,6 +5,7 @@ import { getOrderNotificationRecipients } from "@/lib/stackshift-orders/recipien
 import { sendStackShiftOrderNotification } from "@/lib/email/stackshift-order-notification";
 import { mapServicesToClassifications } from "@/lib/stackshift-orders/service-map";
 import { normalizeClassifications } from "@/config/customer-phases";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 // Task 375 — manual resend of the staff notification email for an existing order (e.g. the
 // original send failed silently, or a reviewer needs to loop someone back in). Unlike the
@@ -50,7 +51,7 @@ export async function POST(
       needsReview: !mapped.validCombo,
     });
   } catch (err) {
-    console.error("[stackshift-order] resend failed:", err);
+    console.error("[stackshift-order] resend failed:", emailErrorForLog(err));
     return NextResponse.json({ error: "Failed to send notification email" }, { status: 500 });
   }
 

@@ -76,7 +76,8 @@ ok("613 QA fix: a failed send logs only a scrubbed message in test mode, never t
   const out = sendErrorForConsole(err, [TEST]);
   assert.equal(typeof out, "string");
   assert.equal(String(out).toLowerCase().includes(TEST), false);
-  assert.equal(sendErrorForConsole(err, null), err, "normal mode: the error as before");
+  assert.ok(!String(sendErrorForConsole(err, null)).toLowerCase().includes(TEST), "normal mode (task 652): the address is masked too");
+  const clean = new Error("connect ETIMEDOUT"); assert.equal(sendErrorForConsole(clean, null), clean, "no address anywhere: the error as before");
   const list = ["a@x.co", "B@Y.co"];
   assert.equal(sendErrorForConsole({ message: "rejected a@x.co and b@y.co" }, list), "rejected [test address] and [test address]");
   assert.equal(sendErrorForConsole("raw a@x.co", list), "raw [test address]");
@@ -191,6 +192,6 @@ ok("615: no console line in test mode carries the redirect address", () => {
   const line = sendErrorForConsole(e, to);
   assert.equal(typeof line, "string");
   assert.ok(!/a@x\.co|allen\.test@x\.co/i.test(String(line)), String(line));
-  assert.equal(sendErrorForConsole(e, null), e, "normal recipients: the error as before");
+  assert.ok(!/a@x\.co|allen\.test@x\.co/i.test(String(sendErrorForConsole(e, null))), "normal recipients (task 652): masked, not the raw error");
 });
 console.log(`613/614/615 email test mode check: ${n} ok`);

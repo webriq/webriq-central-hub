@@ -1,5 +1,6 @@
 import { adminClient } from "@/lib/supabase/admin";
 import { sendAccountLockedEmail, type AuthEmailBrand } from "@/lib/email/mailer";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 export const MAX_OTP_ATTEMPTS = 4;
 export const OTP_LOCK_DURATION_MS = 60 * 60 * 1000; // 1 hour
@@ -49,7 +50,7 @@ export async function registerOtpFailure(
     try {
       await sendAccountLockedEmail(email, brand);
     } catch (e) {
-      console.error("[registerOtpFailure] lockout email failed:", e);
+      console.error("[registerOtpFailure] lockout email failed:", emailErrorForLog(e));
     }
     return { attemptsRemaining: 0, locked: true, lockedUntil };
   }

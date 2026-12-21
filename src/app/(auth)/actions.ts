@@ -9,6 +9,7 @@ import { setGateCookie, clearGateCookie } from "@/lib/auth/gate-cookies";
 import { checkOtpLockout, registerOtpFailure, resetOtpAttempts } from "@/lib/auth/otp-lockout";
 import { getDepartmentHome, isPathAllowedForDepartment } from "@/lib/auth/department-map";
 import { isHubUserActive } from "@/lib/users/status";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 import { HELPDESK_LOGIN, HELPDESK_SET_PASSWORD, HELPDESK_VERIFY, isHelpdeskAccount, safeHelpdeskReturnTo } from "@/lib/helpdesk/paths";
 import { findActiveHelpdeskUserByEmail, isActiveHelpdeskClient, markHelpdeskUserJoined } from "@/lib/helpdesk/client-users";
 import { HELPDESK_CANNOT_SIGN_IN, HELPDESK_LINK_EXPIRED, HELPDESK_STAFF_REFUSED } from "@/lib/helpdesk/copy";
@@ -165,7 +166,7 @@ export async function postLoginGate(
     try {
       await sendOtpEmail(user.email!, code, surface);
     } catch (emailErr) {
-      console.error("[postLoginGate] OTP email FAILED:", emailErr);
+      console.error("[postLoginGate] OTP email FAILED:", emailErrorForLog(emailErr));
       warning = "We couldn't send the verification email. Use \"Resend code\" to try again.";
     }
 
@@ -286,7 +287,7 @@ export async function requestPasswordReset(email: string, surface: AuthSurface =
       try {
         await sendPasswordResetOtpEmail(target.email, code, surface);
       } catch (e) {
-        console.error("[requestPasswordReset] email failed:", e);
+        console.error("[requestPasswordReset] email failed:", emailErrorForLog(e));
       }
     }
   }

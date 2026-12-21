@@ -4,6 +4,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { sendDriveShareEmail } from "@/lib/email/drive-share-notification";
 import { resolveShareRecipients, type ShareGrantee } from "./resolve-recipients";
 import { buildShareCopy, type ShareItemKind, type SharePermission } from "./share-copy";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 export const DRIVE_SHARE_EVENT = "drive_share";
 const EMAIL_CONCURRENCY = 5;
@@ -36,7 +37,7 @@ async function deliver(sharerId: string, sharerName: string, itemName: string, n
     const results = await Promise.allSettled(batch.map((r) =>
       sendDriveShareEmail({ to: r.email, recipientName: r.name, sharerName, itemName, copy })));
     results.forEach((res, idx) => {
-      if (res.status === "rejected") console.error(`[drive-share] email to recipient ${batch[idx].id} failed:`, res.reason);
+      if (res.status === "rejected") console.error(`[drive-share] email to recipient ${batch[idx].id} failed:`, emailErrorForLog(res.reason));
     });
   }
 }

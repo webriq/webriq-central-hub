@@ -3,7 +3,7 @@ import { adminClient } from "@/lib/supabase/admin";
 import { loadTestScope } from "@/lib/test-data";
 import { createNotification } from "@/lib/notifications";
 import { sendEscalationEmail } from "@/lib/email/escalation-email";
-import { emailLogDetail, parseTestTo, resolveRedirect, sendErrorForConsole, TEST_TO_ENV } from "./email-test";
+import { emailLogDetail, parseTestTo, resolveRedirect, sendErrorForConsole, sendErrorText, TEST_TO_ENV } from "./email-test";
 import { buildItemHref, buildProjectHref } from "@/lib/projects/deep-links";
 import { V2_ROUTES } from "@/config/constants";
 import {
@@ -468,7 +468,7 @@ export async function runEscalation(opts: { scope: Scope; dryRun: boolean; now?:
             if (r.status === "rejected") console.error(`[escalation] email to ${batch[idx][0]} failed:`, sendErrorForConsole(r.reason, redirectTo));
             // The log keeps the REAL recipient and test_to; the test address is never stored (scrubbed from errors too).
             logs.push({ ...base, kind: "email", status: r.status === "fulfilled" ? "ok" : "failed", recipient_ids: [batch[idx][0]], channels: ["email"], dry_run: false,
-              detail: emailLogDetail(batch[idx][1].length, redirectTo, r.status === "rejected" ? String(r.reason?.message ?? r.reason) : undefined) });
+              detail: emailLogDetail(batch[idx][1].length, redirectTo, r.status === "rejected" ? sendErrorText(r.reason, redirectTo) : undefined) });
           });
         }
       } else if (action === "dry_run") {

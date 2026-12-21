@@ -11,6 +11,7 @@ import {
   parseRecipients,
   type ForwardedMessage,
 } from "@/lib/desk/outbound-mail";
+import { sendErrorText } from "@/lib/escalation/email-test";
 
 // Task 628 — the send-and-record bodies of POST /api/desk/tickets/[ticketId]/reply and /forward, moved here VERBATIM so a
 // scheduled send (QStash callback, cron, Send now) goes through exactly the code Send uses. The routes keep auth, the role
@@ -172,7 +173,7 @@ export async function sendDeskReply(args: {
     }
     messageId = result.messageId;
   } catch (e) {
-    console.error("[api/desk/tickets/[ticketId]/reply] send failed:", e instanceof Error ? e.message : e);
+    console.error("[api/desk/tickets/[ticketId]/reply] send failed:", sendErrorText(e, null));
     return { ok: false as const, status: 502, error: e instanceof Error ? e.message : "Failed to send reply" };
   }
 
@@ -318,7 +319,7 @@ export async function sendDeskForward(args: {
       attachments: uploaded,
     });
   } catch (e) {
-    console.error("[api/desk/tickets/[ticketId]/forward] send failed:", e instanceof Error ? e.message : e);
+    console.error("[api/desk/tickets/[ticketId]/forward] send failed:", sendErrorText(e, null));
     return { ok: false as const, status: 502, error: e instanceof Error ? e.message : "Failed to forward" };
   }
 

@@ -7,6 +7,7 @@ import { mapServicesToClassifications } from "@/lib/stackshift-orders/service-ma
 import { verifyIncomingObject } from "@/lib/stackshift-orders/uploads";
 import { getOrderNotificationRecipients } from "@/lib/stackshift-orders/recipients";
 import { sendStackShiftOrderNotification } from "@/lib/email/stackshift-order-notification";
+import { emailErrorForLog } from "@/lib/escalation/email-test";
 
 // Task 347 — records a StackShift Order Form submission and notifies the review queue.
 // Does NOT create customers/projects — that's a deliberate human action from
@@ -137,7 +138,7 @@ export async function POST(req: NextRequest) {
       .update({ notification_sent_at: new Date().toISOString() })
       .eq("id", order.id);
   } catch (err) {
-    console.error("[stackshift-order] notification email failed:", err);
+    console.error("[stackshift-order] notification email failed:", emailErrorForLog(err));
   }
 
   return NextResponse.json({ ok: true, orderId: order.id }, { status: 201 });
