@@ -1,4 +1,4 @@
-// Task 616 — the Settings sidebar (md and up: a sticky list; phones: a scrollable row of pills). Links only, so the URL holds the section
+// Task 616 — the Settings sidebar (lg and up: a sticky list; below lg, phones and tablets: a scrollable row of pills, so the content keeps the width beside the hub sidebar; task 648). Links only, so the URL holds the section
 // and back/forward and reload keep it. Server Component (no state).
 import Link from "next/link";
 import { FlaskConical, KeyRound, BellRing, FolderCheck, Sparkles, ClipboardCheck, MessageSquareText, Cable, Timer, AlarmClock, type LucideIcon } from "lucide-react";
@@ -12,9 +12,9 @@ const ICON: Record<SectionKey, LucideIcon> = {
 
 export function SettingsNav({ sections, active }: { sections: readonly SettingsSection[]; active: SectionKey }) {
   return (
-    <nav aria-label="Settings sections" className="md:sticky md:top-6 md:w-60 md:shrink-0 md:self-start">
-      {/* Phones: one row of pills, scrolled sideways inside itself (never the page). */}
-      <PillRow active={active} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-light sm:-mx-8 sm:px-8 md:hidden">
+    <nav aria-label="Settings sections" className="lg:sticky lg:top-6 lg:w-60 lg:shrink-0 lg:self-start">
+      {/* Phones and tablets (below lg): one row of pills, scrolled sideways inside itself (never the page). */}
+      <PillRow active={active} className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-light sm:-mx-8 sm:px-8 lg:hidden">
         {sections.map((s) => {
           const Icon = ICON[s.key];
           const on = s.key === active;
@@ -35,8 +35,8 @@ export function SettingsNav({ sections, active }: { sections: readonly SettingsS
           );
         })}
       </PillRow>
-      {/* md and up: the sidebar. */}
-      <ul className="hidden space-y-1 rounded-xl border border-[#E2E7F2] bg-white p-2 md:block">
+      {/* lg and up: the sidebar. */}
+      <ul className="hidden space-y-1 rounded-xl border border-[#E2E7F2] bg-white p-2 lg:block">
         {sections.map((s) => {
           const Icon = ICON[s.key];
           const on = s.key === active;

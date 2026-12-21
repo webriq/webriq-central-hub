@@ -81,7 +81,7 @@ export function TicketCheckSettings({ initial, people, migrated, missingText }: 
   const noRecipients = s.recipientRoles.length === 0 && s.recipientProfileIds.length === 0;
 
   return (
-    <section aria-labelledby="ticket-check" className="rounded-xl border border-[#E2E7F2] bg-white p-5">
+    <section aria-labelledby="ticket-check" className="@container min-w-0 rounded-xl border border-[#E2E7F2] bg-white p-5">
       <h2 id="ticket-check" className="text-[15px] font-semibold text-[#0B1533]">Ticket check</h2>
       <p className="mt-1 text-[13px] text-[#5F6A88]">
         Every morning at 05:00 Manila the Hub looks at every ticket in Desk › Tickets that is not closed and tells people about the ones that need a look. It only reports: it never changes a ticket.
@@ -100,7 +100,7 @@ export function TicketCheckSettings({ initial, people, migrated, missingText }: 
 
         <fieldset disabled={locked} aria-disabled={locked}>
           <legend className="text-[12px] font-semibold text-[#3A4565]">Run on</legend>
-          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <div className="mt-2 grid gap-2 @xl:grid-cols-2">
             {(Object.keys(RUN_TEXT) as RunDays[]).map((d) => (
               <label key={d} className={cn("rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-[#007BFF]/40", locked ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-[#F4F6FB]", s.runDays === d ? "border-[#007BFF] bg-[#F0F6FF]" : "border-[#E2E7F2]")}>
                 <span className="flex items-center gap-2">
@@ -115,7 +115,7 @@ export function TicketCheckSettings({ initial, people, migrated, missingText }: 
 
         <fieldset disabled={locked} aria-disabled={locked}>
           <legend className="text-[12px] font-semibold text-[#3A4565]">What it looks for</legend>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+          <ul className="mt-2 grid gap-2 @xl:grid-cols-2">
             {TOGGLE_CHECKS.map((k) => (
               <li key={k}>
                 <label className={cn("flex h-full items-start gap-2 rounded-lg border border-[#E2E7F2] p-3", locked ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:bg-[#F4F6FB]")}>
