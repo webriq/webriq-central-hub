@@ -3,6 +3,7 @@ import { excludingDeleted } from "@/lib/desk/inbox-deleted";
 import { createNotification } from "@/lib/notifications";
 import { deskCan } from "@/lib/desk/permissions";
 import { V2_ROUTES } from "@/config/constants";
+import { maskEmailAddresses, sendErrorText } from "@/lib/escalation/email-test";
 import { sendDeskForward, sendDeskReply, type SendResult } from "@/lib/desk/send-reply";
 import { SENDING_STALE_MS, CRON_BATCH } from "@/lib/desk/schedule-rules";
 import type { Database } from "@/types/database";
@@ -121,15 +122,18 @@ export async function deliverScheduledReply(id: string, opts: { version?: number
             minAttachments: row.expected_attachments ?? undefined,
           });
   } catch (e) {
-    result = { ok: false, status: 500, error: e instanceof Error ? e.message : "Send failed" };
+    result = { ok: false, status: 500, error: e instanceof Error || (typeof e === "object" && e !== null && "message" in e) ? sendErrorText(e, null) : "Send failed" };
   }
   if (result.ok) {
     await finish(row, { status: "sent", sent_message_id: row.mode === "reply" ? result.id : null, error: null });
     return { outcome: "sent" };
   }
-  await finish(row, { status: "failed", error: result.error.slice(0, 500) });
-  await notifyAuthor(row, result.error);
-  return { outcome: "failed", error: result.error };
+  // Task 667 — one masked reason for everything downstream (the stored error, the notice, the QStash log and response, send-now's 502, the red line):
+  // the provider's text can quote a recipient's address.
+  const reason = maskEmailAddresses(result.error);
+  await finish(row, { status: "failed", error: reason.slice(0, 500) });
+  await notifyAuthor(row, reason);
+  return { outcome: "failed", error: reason };
 }
 
 /** Cron: fail rows stuck in 'sending' (never retried) and tell their authors. */

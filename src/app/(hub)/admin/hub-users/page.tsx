@@ -20,7 +20,7 @@ export default function HubUsersPage() {
   const [role, setRole] = useState<Role>("pm");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ tempPassword: string; email: string } | null>(null);
+  const [result, setResult] = useState<{ tempPassword: string; email: string; emailSent: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -29,19 +29,23 @@ export default function HubUsersPage() {
     setResult(null);
     setLoading(true);
 
-    const res = await inviteUser(email, fullName, role);
+    try {
+      const res = await inviteUser(email, fullName, role);
 
-    if (res.error) {
-      setError(res.error);
-      setLoading(false);
-      return;
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+
+      setResult({ tempPassword: res.tempPassword!, email, emailSent: res.emailSent !== false });
+      setFullName("");
+      setEmail("");
+      setRole("pm");
+    } catch {
+      setError("Something went wrong. The account may have been created: check the user list before trying again.");
+    } finally {
+      setLoading(false); // never leave the button stuck, whatever the action does
     }
-
-    setResult({ tempPassword: res.tempPassword!, email });
-    setFullName("");
-    setEmail("");
-    setRole("pm");
-    setLoading(false);
   }
 
   async function handleCopy() {
@@ -139,8 +143,14 @@ export default function HubUsersPage() {
       {result && (
         <div className="mt-8 rounded-lg border border-border bg-card p-5 space-y-3">
           <p className="text-sm font-medium text-foreground">
-            Invitation sent to <span className="text-brand-orange">{result.email}</span>
+            {result.emailSent ? "Invitation sent to " : "Account created for "}
+            <span className="text-brand-orange">{result.email}</span>
           </p>
+          {!result.emailSent && (
+            <p role="status" className="text-xs text-amber-600">
+              The account was created, but the invitation email could not be sent. Share this temporary password yourself.
+            </p>
+          )}
           <div className="space-y-1.5">
             <p className="text-xs text-muted-foreground">Temporary password (shown once):</p>
             <div className="flex items-center gap-2">
