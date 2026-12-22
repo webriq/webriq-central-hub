@@ -269,7 +269,7 @@ const A = { customerAsset: { mimeType: null as string | null } };
   await ok("the register refusal reaches the user: both signed-upload callers throw the server message into the queue, and the browser pre-check runs before the sign call", () => {
     const src = (p: string) => readFileSync(p, "utf8");
     for (const p of ["src/app/(hub)/projects/_shared/_use-customer-assets.ts", "src/app/(hub)/projects/[classification]/[projectId]/onboarding-workspace/_onboarding-wizard-v2.tsx"]) {
-      const t = src(p); assert.ok(t.includes("throw new Error(body?.error ?? `Couldn't save ${uploaded.filename}"), p); assert.equal(t.includes("if (!assetRes.ok) return;"), false, p);
+      const t = src(p); assert.ok(t.includes("body?.error ?? `Couldn't save ${uploaded.filename}") && t.includes("throw assetRes.status === 400 ? new UploadRefusedError(message) : new Error(message)"), p); assert.equal(t.includes("if (!assetRes.ok) return;"), false, p);
     }
     const q = src("src/app/(hub)/projects/[classification]/[projectId]/onboarding-workspace/_upload-queue.tsx");
     assert.ok(q.indexOf("clientPreCheckCustomerAsset(file)") > 0 && q.indexOf("clientPreCheckCustomerAsset(file)") < q.indexOf("const signRes = await fetch(signUrl"));

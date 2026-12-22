@@ -26,7 +26,8 @@ import {
 // Must run server-side — a client-only check (client-signature-check.ts) is a UX nicety and is
 // trivially bypassed by a direct API call.
 
-export type VerifyFileResult = { ok: true } | { ok: false; reason: string };
+// `transient`: the check couldn't run (the stored file couldn't be read back), so nothing is known about the file itself — callers answer 5xx so a client may retry.
+export type VerifyFileResult = { ok: true } | { ok: false; reason: string; transient?: boolean };
 
 // Task 669 — customer-asset mode. Same checker, wider extension table (svg/xml/ico/fonts/eps/psd/
 // ai/fig, see config/customer-asset-types.ts) and one extra rule: an extension the table doesn't

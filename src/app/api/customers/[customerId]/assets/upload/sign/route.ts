@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { isHardBlockedFilename } from "@/config/attachment-types";
+import { isProjectIdForAssetPath } from "@/lib/uploads/customer-asset-check";
 import {
   ALLOWED_MIME_TYPES,
   MAX_FILE_SIZE,
@@ -36,6 +37,10 @@ export async function POST(
     const size = typeof body?.size === "number" ? body.size : null;
     const mimeType = typeof body?.mimeType === "string" ? body.mimeType : null;
     const projectId = typeof body?.project_id === "string" ? body.project_id : null;
+    // Task 670 — project_id becomes a path segment: only a uuid, so `../<other customer>` can't steer the signed path.
+    if (projectId && !isProjectIdForAssetPath(projectId)) {
+      return NextResponse.json({ error: "Invalid project_id" }, { status: 400 });
+    }
 
     if (!filename || size === null || !mimeType) {
       return NextResponse.json({ error: "filename, size and mimeType are required" }, { status: 400 });

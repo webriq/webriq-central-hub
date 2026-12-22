@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { uploadViaSignedUrl } from "@/app/(hub)/projects/[classification]/[projectId]/onboarding-workspace/_upload-queue";
+import { uploadViaSignedUrl, UploadRefusedError } from "@/app/(hub)/projects/[classification]/[projectId]/onboarding-workspace/_upload-queue";
 import type { AssetRow, AssetFolder, StaffPerson } from "@/app/(hub)/projects/[classification]/[projectId]/onboarding-workspace/_wizard-v2-types";
 
 // Task 359 — the data half of _shared/_files-tab.tsx, extracted so that file stays a thin render
@@ -55,7 +55,8 @@ export function useCustomerAssets(customerId: string, projectId: string) {
     if (!assetRes.ok) {
       // Task 669 — the register step can refuse a file (content check): show its message in the queue instead of dropping the file silently.
       const body = await assetRes.json().catch(() => null);
-      throw new Error(body?.error ?? `Couldn't save ${uploaded.filename} (${assetRes.status})`);
+      const message = body?.error ?? `Couldn't save ${uploaded.filename} (${assetRes.status})`;
+      throw assetRes.status === 400 ? new UploadRefusedError(message) : new Error(message);
     }
     const newAsset: AssetRow = await assetRes.json();
     setAssets((prev) => [...prev, newAsset]);

@@ -53,7 +53,7 @@ export async function verifyUploadedObject(
 
   if (signErr || !signed?.signedUrl) {
     await remove();
-    return { ok: false, reason: "Uploaded file could not be read back for verification." };
+    return { ok: false, reason: "Uploaded file could not be read back for verification.", transient: true };
   }
 
   let head: Buffer;
@@ -63,7 +63,7 @@ export async function verifyUploadedObject(
     head = Buffer.from(await res.arrayBuffer());
   } catch {
     await remove();
-    return { ok: false, reason: "Uploaded file could not be read back for verification." };
+    return { ok: false, reason: "Uploaded file could not be read back for verification.", transient: true };
   }
 
   const result = await verifyFile(head, filename, options);
