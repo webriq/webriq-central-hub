@@ -13,6 +13,7 @@ import { adminClient } from "@/lib/supabase/admin"; // admin tool: needs an unfi
 import { fetchZohoWithRetry, getZohoAccessToken } from "@/lib/zoho";
 import { buildCustomerNameMap, extractZohoCustomerName, readFromZoho } from "@/lib/migrate/zoho-import";
 import { ALLOWED_MIME_TYPES, MAX_FILE_SIZE } from "@/lib/uploads/customer-asset-storage";
+import { checkCustomerAssetBytes } from "@/lib/uploads/customer-asset-check";
 import {
   assignLocalPaths, buildProjectTrees, classifyFile, matchHubProject, resolveFolderName,
   type DocItem, type HubProjectRow, type ProjectTree, type TreeFile,
@@ -179,6 +180,9 @@ export async function POST(request: Request) {
         const bytes = dl.buf.byteLength;
         if (bytes === 0) { inc("filesFailed"); errors.push(`${where}: empty download`); return; }
         if (bytes > MAX_FILE_SIZE) { inc("filesImportable", -1); inc("filesTooLarge"); await skipToLocal(f.id, { ...entry, reason: "too-large" }, dl.buf); return; } // the export's declared size was wrong
+        // Task 669 — same content check as the upload routes; a refused file is reported, not stored.
+        const check = await checkCustomerAssetBytes(dl.buf, fileName, mime);
+        if (!check.ok) { inc("filesFailed"); errors.push(`${where}: refused by the content check (${check.reason})`); return; }
         const storagePath = `${customerId}/${projectId}/zoho-wd/${f.id}_${fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-150)}`;
         const { error: upErr } = await adminClient.storage.from(BUCKET).upload(storagePath, dl.buf, { contentType: mime, upsert: true });
         if (upErr) { inc("filesFailed"); errors.push(`${where}: storage upload failed: ${upErr.message}`); return; }

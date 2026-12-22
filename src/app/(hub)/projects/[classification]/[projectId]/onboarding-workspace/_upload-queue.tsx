@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { CloudUpload, AlertCircle, Check, RotateCw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { resolveUploadMime } from "@/config/upload-mime";
+import { clientPreCheckCustomerAsset } from "@/lib/uploads/client-signature-check";
 import { textPrimary, textMuted, formatFileSize } from "./_shared-ui";
 
 export type QueueItem = { id: string; file: File; folderId: string; status: "uploading" | "done" | "error"; progress: number; error?: string };
@@ -62,6 +63,11 @@ export async function uploadViaSignedUrl(
   onProgress?: (pct: number) => void
 ): Promise<{ path: string; filename: string; size: number; mimeType: string }> {
   const mimeType = resolveUploadMime(file) || "application/octet-stream"; // task 451: fonts/design files resolve by extension
+
+  // Task 669 — refuse a program or a binary posing as text before uploading up to 200 MB; the register
+  // step re-checks the stored bytes on the server (this one is a UX nicety, not the control).
+  const pre = await clientPreCheckCustomerAsset(file);
+  if (!pre.ok) throw new Error(`${file.name} was refused: ${pre.reason}`);
 
   const signRes = await fetch(signUrl, {
     method: "POST",

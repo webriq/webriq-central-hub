@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { mustDownloadFile } from "@/lib/uploads/inline-safety";
 
 // On-demand 60s signed URL for one ticket comment attachment (task 236) — mirrors
 // .../tasks/[taskId]/comments/[commentId]/attachments/[attachmentId]/file-url/route.ts exactly:
@@ -34,7 +35,9 @@ export async function GET(
 
   // Task 368, R6 — ?download=1 (kebab "Download" action) forces Content-Disposition: attachment,
   // mirroring the sibling task/ticket-attachment file-url routes' existing force-download option.
-  const downloadParam = new URL(req.url).searchParams.get("download") === "1";
+  const downloadParam =
+    new URL(req.url).searchParams.get("download") === "1" ||
+    mustDownloadFile(attachment.filename, null); // task 669: html/svg/xml/js/ts/zip/rar always download
   const { data: signed, error: signError } = await supabase.storage
     .from("project-assets")
     .createSignedUrl(attachment.storage_path, 60, downloadParam ? { download: attachment.filename } : undefined);

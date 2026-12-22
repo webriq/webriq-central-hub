@@ -14,7 +14,11 @@
 
 import { POWERPOINT_EXTENSION_INFO } from "./powerpoint-types";
 
-export type AttachmentCategory = "image" | "pdf" | "word" | "excel" | "powerpoint" | "zip" | "rar" | "text" | "video";
+// Task 669: icon/font/psd/eps/ai/fig are customer-asset-only categories (see customer-asset-types.ts);
+// no EXTENSION_INFO entry below uses them, so the attachment surfaces are unchanged.
+export type AttachmentCategory =
+  | "image" | "pdf" | "word" | "excel" | "powerpoint" | "zip" | "rar" | "text" | "video"
+  | "icon" | "font" | "psd" | "eps" | "ai" | "fig";
 
 export interface ExtensionInfo {
   category: AttachmentCategory;

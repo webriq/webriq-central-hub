@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { isHardBlockedFilename } from "@/config/attachment-types";
 import {
   ALLOWED_MIME_TYPES,
   MAX_FILE_SIZE,
@@ -38,6 +39,11 @@ export async function POST(
 
     if (!filename || size === null || !mimeType) {
       return NextResponse.json({ error: "filename, size and mimeType are required" }, { status: 400 });
+    }
+    // Task 669 — refuse hard-blocked names (exe, dll, sh, bat, ...) before any bytes are uploaded; the
+    // content check itself runs at the register step, once the bytes are in Storage.
+    if (isHardBlockedFilename(filename)) {
+      return NextResponse.json({ error: "This file type isn't allowed." }, { status: 400 });
     }
     if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
       return NextResponse.json(

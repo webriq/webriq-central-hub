@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveUploadMime } from "@/config/upload-mime";
 import { adminClient } from "@/lib/supabase/admin";
+import { checkCustomerAssetBytes } from "@/lib/uploads/customer-asset-check";
 import type { ProductName } from "@/types/hub";
 import { POWERPOINT_MIME_TYPES } from "@/config/powerpoint-types";
 
@@ -103,6 +104,12 @@ export async function POST(request: NextRequest) {
     // Upload using admin client to bypass RLS (upload API is publicly accessible for onboarding)
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+
+    // Task 669 — content check before the bytes are stored (same helper as the customer-asset routes).
+    const check = await checkCustomerAssetBytes(buffer, file.name, mimeType);
+    if (!check.ok) {
+      return NextResponse.json({ error: `${file.name} was refused: ${check.reason}` }, { status: 400 });
+    }
 
     const { error: uploadError } = await adminClient.storage
       .from("onboarding-assets")

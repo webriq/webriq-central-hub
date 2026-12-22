@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
+import { checkCustomerAssetBytes } from "@/lib/uploads/customer-asset-check";
 import { adminClient } from "@/lib/supabase/admin";
 import { ALLOWED_MIME_TYPES, MAX_FILE_SIZE, buildCustomerAssetPath } from "@/lib/uploads/customer-asset-storage";
 
@@ -52,6 +53,12 @@ export async function POST(
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
+
+    // Task 669 — content check before the bytes are stored (same helper as the register step).
+    const check = await checkCustomerAssetBytes(buffer, file.name, file.type);
+    if (!check.ok) {
+      return NextResponse.json({ error: `${file.name} was refused: ${check.reason}` }, { status: 400 });
+    }
 
     const { error: uploadError } = await adminClient.storage
       .from("customer-assets")

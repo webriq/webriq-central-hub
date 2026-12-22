@@ -1,3 +1,4 @@
+import { mustDownloadFile } from "@/lib/uploads/inline-safety";
 import { NextRequest, NextResponse } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { requireOrderReviewer } from "../../_auth";
@@ -31,7 +32,7 @@ export async function GET(
 
   const { data: signed, error } = await adminClient.storage
     .from("project-assets")
-    .createSignedUrl(path, 60, download ? { download: filename ?? true } : undefined);
+    .createSignedUrl(path, 60, download || mustDownloadFile(filename, null) ? { download: filename ?? true } : undefined);
   if (error || !signed) {
     console.error("[stackshift-order] signed URL error:", error);
     return NextResponse.json({ error: "Failed to generate file URL" }, { status: 500 });

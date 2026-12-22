@@ -182,7 +182,11 @@ export default function OnboardingWizardV2({
         file_size: uploaded.size, file_mime_type: uploaded.mimeType, phase_number: 1, project_id: project.id, folder_id: folderId,
       }),
     });
-    if (!assetRes.ok) return;
+    if (!assetRes.ok) {
+      // Task 669 — the register step can refuse a file (content check): show its message in the queue instead of dropping the file silently.
+      const body = await assetRes.json().catch(() => null);
+      throw new Error(body?.error ?? `Couldn't save ${uploaded.filename} (${assetRes.status})`);
+    }
     const newAsset: AssetRow = await assetRes.json();
     setAssets((prev) => [...prev, newAsset]);
 
