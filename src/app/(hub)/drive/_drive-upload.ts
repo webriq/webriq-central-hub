@@ -1,5 +1,6 @@
 import { resolveUploadMime } from "@/config/upload-mime";
 import type { DriveFileRow } from "@/lib/drive/types";
+import { UploadRefusedError } from "@/app/(hub)/projects/[classification]/[projectId]/onboarding-workspace/_upload-queue";
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
   try {
@@ -23,7 +24,12 @@ export async function uploadToDrive(file: File, folderId: string | null, onProgr
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ filename: file.name, size: file.size, mimeType, folderId }),
   });
-  if (!signRes.ok) throw new Error(await errorMessage(signRes, `Upload failed (${signRes.status})`));
+  if (!signRes.ok) {
+    // Task 670 — the sign step's 400s (unsupported type, too large) can't succeed on a retry: the queue shows Dismiss.
+    // The register step's errors stay plain Errors, so they keep Retry.
+    const message = await errorMessage(signRes, `Upload failed (${signRes.status})`);
+    throw signRes.status === 400 ? new UploadRefusedError(message) : new Error(message);
+  }
   const { path, signedUrl } = (await signRes.json()) as { path: string; signedUrl: string };
 
   await new Promise<void>((resolve, reject) => {

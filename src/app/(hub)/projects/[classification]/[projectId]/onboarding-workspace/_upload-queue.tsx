@@ -7,7 +7,13 @@ import { resolveUploadMime } from "@/config/upload-mime";
 import { clientPreCheckCustomerAsset } from "@/lib/uploads/client-signature-check";
 import { textPrimary, textMuted, formatFileSize } from "./_shared-ui";
 
-export type QueueItem = { id: string; file: File; folderId: string; status: "uploading" | "done" | "error"; progress: number; error?: string };
+export type QueueItem = { id: string; file: File; folderId: string; status: "uploading" | "done" | "error"; progress: number; error?: string; refused?: boolean };
+
+// Task 670 — an upload the server (or the browser pre-check) turned down on its content or name. Trying the same file
+// again can only fail the same way, so the queue offers "Dismiss" for it and keeps "Retry" for network/server errors.
+export class UploadRefusedError extends Error {
+  readonly refused = true;
+}
 
 // XHR, not fetch — fetch has no upload-progress event, and mockup 04 needs a real per-file
 // progress bar. Same endpoint/contract as the prior fetch-based call, just a different transport
@@ -67,7 +73,7 @@ export async function uploadViaSignedUrl(
   // Task 669 — refuse a program or a binary posing as text before uploading up to 200 MB; the register
   // step re-checks the stored bytes on the server (this one is a UX nicety, not the control).
   const pre = await clientPreCheckCustomerAsset(file);
-  if (!pre.ok) throw new Error(`${file.name} was refused: ${pre.reason}`);
+  if (!pre.ok) throw new UploadRefusedError(`${file.name} was refused: ${pre.reason}`);
 
   const signRes = await fetch(signUrl, {
     method: "POST",
@@ -82,7 +88,7 @@ export async function uploadViaSignedUrl(
     } catch {
       /* non-JSON error body — keep the generic message */
     }
-    throw new Error(message);
+    throw signRes.status === 400 ? new UploadRefusedError(message) : new Error(message);
   }
   const { path, signedUrl } = (await signRes.json()) as { path: string; signedUrl: string };
 
@@ -118,7 +124,7 @@ export function useUploadQueue(
     (id: string, file: File, folderId: string) => {
       uploadFile(file, folderId, (pct) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, progress: pct } : it))))
         .then(() => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "done", progress: 100 } : it))))
-        .catch((err: Error) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "error", error: err.message } : it))));
+        .catch((err: Error) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, status: "error", error: err.message, refused: err instanceof UploadRefusedError } : it))));
     },
     [uploadFile]
   );
@@ -137,7 +143,7 @@ export function useUploadQueue(
       setItems((prev) => {
         const target = prev.find((it) => it.id === id);
         if (target) runUpload(id, target.file, target.folderId);
-        return prev.map((it) => (it.id === id ? { ...it, status: "uploading", progress: 0, error: undefined } : it));
+        return prev.map((it) => (it.id === id ? { ...it, status: "uploading", progress: 0, error: undefined, refused: undefined } : it));
       });
     },
     [runUpload]
@@ -173,7 +179,12 @@ export function UploadQueuePanel({ items, onRetry, onDismiss }: { items: QueueIt
             {item.status === "error" && <p className="text-[10.5px] text-[#C0392B]">{item.error ?? "Upload failed"}</p>}
           </div>
           {item.status === "uploading" && <span className="font-mono text-[10.5px] text-[#5F6A88] w-8 text-right shrink-0">{item.progress}%</span>}
-          {item.status === "error" && (
+          {item.status === "error" && item.refused && (
+            <button type="button" onClick={() => onDismiss(item.id)} className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[#007BFF] bg-transparent border-none cursor-pointer hover:underline">
+              <X size={11} /> Dismiss
+            </button>
+          )}
+          {item.status === "error" && !item.refused && (
             <button type="button" onClick={() => onRetry(item.id)} className="shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold text-[#007BFF] bg-transparent border-none cursor-pointer hover:underline">
               <RotateCw size={11} /> Retry
             </button>

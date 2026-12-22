@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { checkCustomerAssetBytes } from "@/lib/uploads/customer-asset-check";
+import { checkCustomerAssetBytes, isLegacyProjectSegment } from "@/lib/uploads/customer-asset-check";
 import { adminClient } from "@/lib/supabase/admin";
 import { ALLOWED_MIME_TYPES, MAX_FILE_SIZE, buildCustomerAssetPath } from "@/lib/uploads/customer-asset-storage";
 
@@ -29,6 +29,11 @@ export async function POST(
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const projectId = formData.get("project_id") as string | null;
+    // Task 670 — project_id becomes a path segment: a uuid or one safe segment such as a display id (the legacy wizard
+    // sends `project.project_id ?? project.id`); never dots or slashes. The sign route stays uuid-only.
+    if (projectId && !isLegacyProjectSegment(projectId)) {
+      return NextResponse.json({ error: "Invalid project_id" }, { status: 400 });
+    }
 
     if (!file) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });

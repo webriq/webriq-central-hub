@@ -11,7 +11,7 @@ import { currentDisplayDay } from "@/lib/programme/calendar";
 import { AssetRow, AssetFolder, DeliverableRow, InternalDeliverableRow, StaffPerson, WizardV2Project, WizardTabKey } from "./_wizard-v2-types";
 import { textPrimary, textMuted, cardCls } from "./_shared-ui";
 import { WorkspaceHeader } from "./_workspace-header";
-import { uploadViaSignedUrl } from "./_upload-queue";
+import { uploadViaSignedUrl, UploadRefusedError } from "./_upload-queue";
 import { BusinessInfoTab } from "./_business-info-tab";
 import { FilesTab } from "./_files-tab";
 import { AccessTab } from "./_access-tab";
@@ -185,7 +185,8 @@ export default function OnboardingWizardV2({
     if (!assetRes.ok) {
       // Task 669 — the register step can refuse a file (content check): show its message in the queue instead of dropping the file silently.
       const body = await assetRes.json().catch(() => null);
-      throw new Error(body?.error ?? `Couldn't save ${uploaded.filename} (${assetRes.status})`);
+      const message = body?.error ?? `Couldn't save ${uploaded.filename} (${assetRes.status})`;
+      throw assetRes.status === 400 ? new UploadRefusedError(message) : new Error(message);
     }
     const newAsset: AssetRow = await assetRes.json();
     setAssets((prev) => [...prev, newAsset]);

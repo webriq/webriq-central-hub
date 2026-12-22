@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { collectFolderSubtree } from "@/lib/uploads/customer-asset-folder-tree";
+import { adminClient } from "@/lib/supabase/admin";
+import { removeCustomerAssetObjectsIfUnused } from "@/lib/uploads/customer-asset-check";
 
 async function getRequesterRole(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
@@ -171,6 +173,8 @@ export async function DELETE(
     }
 
     const subtreeFolderIds = subtreeFolders.map((f) => f.id);
+    // Task 670 — the paths are captured before the delete; the stored files go after it (see below).
+    const subtreeFilePaths = subtreeAssets.map((a) => a.file_path);
     const { error: deleteAssetsError } = await supabase
       .from("customer_assets")
       .delete()
@@ -180,6 +184,10 @@ export async function DELETE(
       console.error("DELETE .../assets/folders/[folderId] subtree asset delete error:", deleteAssetsError);
       return NextResponse.json({ error: "Failed to delete folder" }, { status: 500 });
     }
+
+    // The rows are gone: remove each stored file inside this customer's folder that no other row still uses.
+    // Storage trouble is logged and never fails the request.
+    await removeCustomerAssetObjectsIfUnused(adminClient, customerId, subtreeFilePaths, "DELETE .../assets/folders/[folderId]");
 
     const { error: deleteError } = await supabase
       .from("customer_asset_folders")

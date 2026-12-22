@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 
 type FolderRow = { id: string; is_system: boolean; allowed_roles: string[] | null; allowed_user_ids: string[] | null };
-type AssetRow = { id: string; allowed_roles: string[] | null; allowed_user_ids: string[] | null };
+type AssetRow = { id: string; file_path: string | null; allowed_roles: string[] | null; allowed_user_ids: string[] | null };
 
 // Task 371 — recursive folder delete needs the full subtree (not just direct children) so the
 // route can authorize every nested folder/file before deleting anything. `parent_folder_id` is
@@ -29,7 +29,7 @@ export async function collectFolderSubtree(
   const allFolderIds = folders.map((f) => f.id);
   const { data: assets, error: assetsError } = await supabase
     .from("customer_assets")
-    .select("id, allowed_roles, allowed_user_ids")
+    .select("id, file_path, allowed_roles, allowed_user_ids")
     .in("folder_id", allFolderIds);
   if (assetsError) return { error: "Failed to look up files in folder subtree" };
 
