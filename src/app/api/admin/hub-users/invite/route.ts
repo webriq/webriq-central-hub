@@ -128,12 +128,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Failed to create user record." }, { status: 500 });
   }
 
-  // Belt-and-suspenders — user_metadata.role already seeded this via handle_new_user(),
-  // but set it explicitly so this route doesn't silently depend on trigger internals.
-  await adminClient
+  // handle_new_user() always creates the profile as "client" (migration 265), so this update is the only thing that
+  // gives the account its staff role and department. If it fails the account must not look finished: the hub_users row
+  // (role set above) and the invite flow exist, so keep the account and tell the admin to set the role from Hub Users.
+  const { error: profileErr } = await adminClient
     .from("profiles")
     .update({ role: PROFILE_ROLE[role], full_name: fullName, department_id: department.id })
     .eq("id", newUserId);
+
+  if (profileErr) {
+    console.error("[hub-users/invite] profiles role update failed:", profileErr.message, profileErr);
+    return NextResponse.json(
+      { error: "User created, but their role and department were not set (the account is still a client). Open their row in Hub Users and set the role, then send the invite." },
+      { status: 500 }
+    );
+  }
 
   const { data: linkData, error: linkErr } = await adminClient.auth.admin.generateLink({
     type: "recovery",
