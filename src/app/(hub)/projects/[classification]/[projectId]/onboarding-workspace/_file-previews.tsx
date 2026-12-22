@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { POWERPOINT_MIME_TYPES, POWERPOINT_PREVIEWABLE_MIME_TYPES } from "@/config/powerpoint-types";
 import { FONT_MIME_TYPES } from "@/config/font-types";
 import { DESIGN_MIME_LABELS, isBrowserImage } from "@/config/design-file-types";
+import { mustDownloadFile } from "@/lib/uploads/inline-safety";
 import { cardCls, textPrimary, textMuted } from "./_shared-ui";
 
 const WORD_MIME_TYPES = ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
@@ -211,7 +212,9 @@ function PreviewBody({ mime, fileName, url }: { mime: string; fileName: string; 
   if (mime === "text/html") return <HtmlPreview url={url} interactive />;
   if (mime === "text/csv") return <CsvPreview url={url} />;
   if (mime === "text/markdown") return <MarkdownPreview url={url} interactive />;
-  if (mime === "text/plain") return <iframe src={url} title={fileName} sandbox="" className="w-full h-full border-0 bg-white" />;
+  // Task 669 — a risky name (.ts, .js, .xml ...) stored as text/plain is served as a download, so an iframe would
+  // only trigger a save; it falls through to the "Preview not available" panel and the Download action.
+  if (mime === "text/plain" && !mustDownloadFile(fileName, mime)) return <iframe src={url} title={fileName} sandbox="" className="w-full h-full border-0 bg-white" />;
   return (
     <div className="w-full h-full flex items-center justify-center px-6 text-center">
       <span className={cn("text-[12.5px]", textMuted)}>Preview not available for this file type.</span>

@@ -1,6 +1,19 @@
 import { fileTypeFromBuffer } from "file-type";
 import { extensionInfoFor, isHardBlockedFilename, type AttachmentCategory } from "@/config/attachment-types";
-import { detectDangerousSignature, detectKnownSignature, looksLikeBinary } from "./magic-bytes";
+import { customerAssetExtensionInfoFor, describeAssetFile } from "@/config/customer-asset-types";
+import {
+  detectAssetSignature,
+  detectBinaryBehindBom,
+  detectDangerousSignature,
+  detectKnownSignature,
+  hasPdfHeaderNearStart,
+  hasPostScriptHeader,
+  hasPngOrBmpHeader,
+  hasPsHeader,
+  hasUtf16Bom,
+  looksLikeBinary,
+  looksLikeUtf16Text,
+} from "./magic-bytes";
 
 // Server-side authoritative attachment checker (task 273, Requirement C). This is HEURISTIC
 // corruption/mismatch/spoofing detection, NOT virus-signature scanning — it does not check
@@ -14,6 +27,22 @@ import { detectDangerousSignature, detectKnownSignature, looksLikeBinary } from 
 // trivially bypassed by a direct API call.
 
 export type VerifyFileResult = { ok: true } | { ok: false; reason: string };
+
+// Task 669 — customer-asset mode. Same checker, wider extension table (svg/xml/ico/fonts/eps/psd/
+// ai/fig, see config/customer-asset-types.ts) and one extra rule: an extension the table doesn't
+// know is NOT "Unsupported" (the customer-asset allow list is MIME-based, so e.g. notes.log as
+// text/plain was always accepted) — it gets the program check, plus the text check when the
+// declared MIME is text. Attachment callers pass no options and behave exactly as before.
+export type VerifyFileOptions = { customerAsset?: { mimeType?: string | null } };
+
+function isTextMime(mime: string | null | undefined): boolean {
+  const base = (mime ?? "").split(";")[0].trim().toLowerCase();
+  return base.startsWith("text/") || base === "application/json" || base === "application/xml" || base === "application/javascript";
+}
+
+function corrupted(label: string): VerifyFileResult {
+  return { ok: false, reason: `File appears corrupted — its contents don't match a valid ${label} file.` };
+}
 
 // Binary categories with a real, checkable magic-byte signature. Plain "text" category files
 // (TXT/MD/CSV/JSON/HTML/CSS/JS/TS) have no fixed signature — they're checked differently below.
@@ -51,21 +80,51 @@ const OFFICE_CATEGORIES: ReadonlySet<AttachmentCategory> = new Set(["word", "exc
 
 const SAMPLE_BYTES = 4096;
 
-export async function verifyFile(buffer: Buffer, filename: string): Promise<VerifyFileResult> {
+export async function verifyFile(buffer: Buffer, filename: string, options?: VerifyFileOptions): Promise<VerifyFileResult> {
   if (isHardBlockedFilename(filename)) {
     return { ok: false, reason: "This file type isn't allowed." };
   }
 
-  const info = extensionInfoFor(filename);
-  if (!info) {
+  const asset = options?.customerAsset;
+  let info = asset ? customerAssetExtensionInfoFor(filename) : extensionInfoFor(filename);
+  if (!info && asset && isTextMime(asset.mimeType)) {
+    info = { category: "text", mime: asset.mimeType ?? "text/plain", label: "text" };
+  }
+  if (!info && !asset) {
     return { ok: false, reason: "Unsupported file type." };
   }
 
   const sample = buffer.subarray(0, Math.min(SAMPLE_BYTES, buffer.length));
+  // customer-asset mode picks a/an by the spoken label ("an ICO file"); attachment wording stays as it was
+  const what = info ? (asset ? describeAssetFile(info.label) : `a ${info.label} file`) : "a file of the declared type";
 
-  const dangerous = detectDangerousSignature(sample);
+  // A UTF-16 BOM must not hide a program: look behind it too, at offset 2 and at 3 (a program shifted by one byte).
+  const dangerous = detectDangerousSignature(sample) ?? (asset && hasUtf16Bom(sample) ? detectDangerousSignature(sample.subarray(2)) ?? detectDangerousSignature(sample.subarray(3)) : null);
   if (dangerous) {
-    return { ok: false, reason: `File appears to be an executable (${dangerous}), not a ${info.label} file.` };
+    return { ok: false, reason: `File appears to be an executable (${dangerous}), not ${what}.` };
+  }
+
+  // Customer asset with an extension and MIME the table has no rule for: the program check above is all there is.
+  if (!info) return { ok: true };
+
+  if (asset) {
+    const category = info.category;
+    if (category === "icon" && hasPngOrBmpHeader(sample)) return { ok: true }; // favicons are often a PNG/BMP named .ico
+    if (category === "icon" || category === "font" || category === "psd") {
+      return detectAssetSignature(sample)?.category === category ? { ok: true } : corrupted(info.label);
+    }
+    if (category === "fig") {
+      // Real .fig files are a "fig-kiwi"/"fig-jam" container, or (newer exports) a ZIP wrapping canvas.fig.
+      const zip = detectKnownSignature(sample)?.category === "zip";
+      return detectAssetSignature(sample)?.category === "fig" || zip ? { ok: true } : corrupted(info.label);
+    }
+    if (category === "ai") {
+      // Illustrator saves PDF-compatible files; pre-CS ones are PostScript.
+      const ok = hasPdfHeaderNearStart(sample) || hasPostScriptHeader(sample) || detectAssetSignature(sample)?.category === "dos-eps";
+      return ok ? { ok: true } : corrupted(info.label);
+    }
+    if (category === "eps" && detectAssetSignature(sample)?.category === "dos-eps") return { ok: true };
+    // eps otherwise falls through to the text check below (PostScript is text).
   }
 
   if (BINARY_CATEGORIES.has(info.category)) {
@@ -97,14 +156,27 @@ export async function verifyFile(buffer: Buffer, filename: string): Promise<Veri
   // Plain-text category (TXT/MD/CSV/JSON/HTML/CSS/JS/TS) — no fixed signature exists, so the
   // check is: does this look like plausible text, and does it NOT match any known binary
   // signature (catches e.g. a renamed image/archive/legacy-office file, not just executables).
-  const knownBinary = detectKnownSignature(sample);
+  const bom = asset && hasUtf16Bom(sample);
+  // behind a UTF-16 BOM the signature tables (offset 0 only) would be shifted past a JPEG/PNG/ZIP/PDF disguise
+  const knownBinary = detectKnownSignature(sample) ?? (asset ? detectAssetSignature(sample) : null) ?? (bom ? detectBinaryBehindBom(sample) : null);
   if (knownBinary) {
     return {
       ok: false,
       reason: `File extension claims a text format (${info.label}) but its contents look like ${knownBinary.label}. It may be corrupted or mislabeled.`,
     };
   }
-  if (looksLikeBinary(sample)) {
+  if (bom) {
+    // A UTF-16 BOM'd file is text ONLY if its decoded code units look like text; the byte-level NUL test never
+    // runs on it (every ASCII character in UTF-16 carries a NUL, and random binary passes that test).
+    if (!looksLikeUtf16Text(sample)) {
+      return { ok: false, reason: "File doesn't look like a valid text file — it may be corrupted or mislabeled." };
+    }
+    return { ok: true };
+  }
+  // Photoshop's Binary-encoded EPS is "%!PS" followed by raw image bytes: no NUL test for it (the program and
+  // known-binary checks above still ran).
+  const psEps = asset && info.category === "eps" && hasPsHeader(sample);
+  if (!psEps && looksLikeBinary(sample)) {
     return { ok: false, reason: "File doesn't look like a valid text file — it may be corrupted or mislabeled." };
   }
 

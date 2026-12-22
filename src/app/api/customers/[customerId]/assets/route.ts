@@ -3,6 +3,8 @@ import { canManageAssets } from "@/lib/customers/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { ASSET_UPLOADER_SELECT, withUploaderName } from "@/lib/uploads/asset-uploader";
+import { isHardBlockedFilename } from "@/config/attachment-types";
+import { verifyStoredCustomerAsset } from "@/lib/uploads/customer-asset-check";
 
 async function getRequesterRole(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
@@ -143,6 +145,28 @@ export async function POST(
     // register a path outside this customer's own tree (the client now sees the path explicitly).
     if (type === "file" && !file_path!.startsWith(`${customerId}/`)) {
       return NextResponse.json({ error: "Invalid file path" }, { status: 400 });
+    }
+
+    // Task 669 — content check at the register step (browser-direct uploads never pass through a
+    // handler, so this is where the bytes first become visible to the server). Reads only the first
+    // 64 KB back from Storage; on a failure the object is deleted and no row is written.
+    if (type === "file") {
+      // A repeated register call for a path some row already uses must never delete that file.
+      const { data: registered, error: registeredError } = await adminClient.from("customer_assets").select("id").eq("file_path", file_path!).limit(1);
+      if (registeredError) {
+        // Can't tell whether a row uses this file: never risk deleting it. The file stays; the upload can be retried.
+        console.error("POST /api/customers/[customerId]/assets registered-path lookup error:", registeredError);
+        return NextResponse.json({ error: "Couldn't verify the uploaded file right now. Please try again." }, { status: 500 });
+      }
+      const alreadyRegistered = !!registered?.length;
+      if (isHardBlockedFilename(file_path!) || isHardBlockedFilename(file_name!)) {
+        if (!alreadyRegistered) await adminClient.storage.from("customer-assets").remove([file_path!]);
+        return NextResponse.json({ error: "This file type isn't allowed." }, { status: 400 });
+      }
+      const check = await verifyStoredCustomerAsset(adminClient, "customer-assets", file_path!, file_name!, file_mime_type, alreadyRegistered);
+      if (!check.ok) {
+        return NextResponse.json({ error: `${file_name} was refused and removed: ${check.reason}` }, { status: 400 });
+      }
     }
 
     const row = {

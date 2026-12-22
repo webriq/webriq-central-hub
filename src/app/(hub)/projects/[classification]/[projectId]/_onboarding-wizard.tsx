@@ -32,6 +32,7 @@ import { stepKeyToWizardParams } from "./_wizard-step-params";
 const CodeMirror = dynamic(() => import("@uiw/react-codemirror"), { ssr: false });
 import { getPhaseByNumber, internalDeliverablesForSubPhase } from "@/config/customer-phases";
 import { isBrowserImage } from "@/config/design-file-types";
+import { mustDownloadFile } from "@/lib/uploads/inline-safety";
 import type { InternalDeliverableConfig } from "@/config/customer-phases";
 import type { OnboardingInternalDeliverableRow, Database } from "@/types/database";
 import type { ProgrammeDeliverableRow } from "@/lib/programme/view-model";
@@ -5070,7 +5071,9 @@ function FilePreview({ file, url, previewSize }: { file: AssetRow; url: string; 
     return <MarkdownFilePreview url={url} />;
   }
 
-  if (mime === "text/plain") {
+  // Task 669 — a risky name (.ts, .js, .xml ...) stored as text/plain is served as a download, so an iframe would
+  // only trigger a save; it falls through to the "Preview not available" panel and the Download action.
+  if (mime === "text/plain" && !mustDownloadFile(fileName, mime)) {
     // Plain text is supposed to show as literal text, so the server's Content-Type (also
     // text/plain here) doesn't need the srcDoc workaround used for text/html above.
     return <iframe src={url} title={fileName} sandbox="" className="w-full h-full border-0 bg-white" />;

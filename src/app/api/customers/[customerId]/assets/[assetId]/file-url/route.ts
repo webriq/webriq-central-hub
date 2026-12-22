@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { adminClient } from "@/lib/supabase/admin";
 import { canAccessAsset } from "@/lib/uploads/asset-access";
+import { mustDownloadFile } from "@/lib/uploads/inline-safety";
 
 export async function GET(
   request: NextRequest,
@@ -15,7 +16,7 @@ export async function GET(
     const { customerId, assetId } = await params;
     const { data: asset, error } = await supabase
       .from("customer_assets")
-      .select("type, file_path, file_name, allowed_roles, allowed_user_ids")
+      .select("type, file_path, file_name, file_mime_type, allowed_roles, allowed_user_ids")
       .eq("id", assetId)
       .eq("customer_id", customerId)
       .maybeSingle();
@@ -39,7 +40,10 @@ export async function GET(
     // ?download=1 (Notes card's Download button) sets Content-Disposition: attachment via
     // Supabase Storage's own `download` option, so the browser saves the file with its real
     // name instead of navigating to it — the eye/preview button omits this param.
-    const download = new URL(request.url).searchParams.get("download") === "1";
+    // Task 669 — html, svg, xml, js/ts, zip, rar ... always download (Content-Disposition: attachment),
+    // even without ?download=1, so a stored page or script never opens inline from the Storage domain.
+    // Images (SVG through <img> can't run script) and PDF keep previewing.
+    const download = new URL(request.url).searchParams.get("download") === "1" || mustDownloadFile(asset.file_name, asset.file_mime_type);
     const { data: signed, error: signError } = await adminClient.storage
       .from("customer-assets")
       .createSignedUrl(asset.file_path, 60, download ? { download: asset.file_name ?? true } : undefined);

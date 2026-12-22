@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { verifyFile, type VerifyFileResult } from "./verify-file";
+import { verifyFile, type VerifyFileOptions, type VerifyFileResult } from "./verify-file";
 
 // Task 339 — server helpers for the browser-direct attachment upload path.
 //
@@ -39,14 +39,20 @@ export async function verifyUploadedObject(
   supabase: SupabaseClient,
   storagePath: string,
   filename: string,
-  bucket: string = BUCKET
+  bucket: string = BUCKET,
+  // Task 669 — customer assets pass `{ customerAsset: { mimeType } }` and `deleteOnFail: false` when
+  // the path is already registered to a row (never delete a file an existing row points at).
+  options?: VerifyFileOptions & { deleteOnFail?: boolean }
 ): Promise<VerifyFileResult> {
+  const remove = async () => {
+    if (options?.deleteOnFail !== false) await supabase.storage.from(bucket).remove([storagePath]);
+  };
   const { data: signed, error: signErr } = await supabase.storage
     .from(bucket)
     .createSignedUrl(storagePath, 60);
 
   if (signErr || !signed?.signedUrl) {
-    await supabase.storage.from(bucket).remove([storagePath]);
+    await remove();
     return { ok: false, reason: "Uploaded file could not be read back for verification." };
   }
 
@@ -56,13 +62,13 @@ export async function verifyUploadedObject(
     if (!res.ok && res.status !== 206) throw new Error(`read status ${res.status}`);
     head = Buffer.from(await res.arrayBuffer());
   } catch {
-    await supabase.storage.from(bucket).remove([storagePath]);
+    await remove();
     return { ok: false, reason: "Uploaded file could not be read back for verification." };
   }
 
-  const result = await verifyFile(head, filename);
+  const result = await verifyFile(head, filename, options);
   if (!result.ok) {
-    await supabase.storage.from(bucket).remove([storagePath]);
+    await remove();
   }
   return result;
 }
